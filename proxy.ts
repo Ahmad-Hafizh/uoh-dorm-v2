@@ -1,0 +1,71 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { getCookieCache, getSessionCookie } from "better-auth/cookies";
+import { auth } from "@/lib/auth";
+
+/**
+ * Optimistic route protection (replaces the client-side redirects in AuthGuard/GuestGuard).
+ *
+ * This is NOT the security boundary: data endpoints must still check the session and role
+ * themselves. Proxy only decides where to send the user before a page renders.
+ */
+
+const PUBLIC_ROUTES = ["/login"];
+
+// Route prefix -> roles allowed (DB stores roles in UPPERCASE).
+const ROLE_RESTRICTED: Record<string, string[]> = {
+  "/students": ["ADMIN", "STAFF"],
+  "/staff": ["ADMIN"],
+};
+
+const matches = (pathname: string, route: string) =>
+  pathname === route || pathname.startsWith(`${route}/`);
+
+type ProxyUser = { id: string; role?: string | null };
+
+/**
+ * Resolve the signed-in user. Reads Better Auth's signed cookie cache first (no DB);
+ * only when that has expired does it fall back to a session lookup.
+ */
+async function getUser(request: NextRequest): Promise<ProxyUser | null> {
+  const cached = await getCookieCache(request);
+  if (cached?.user) return cached.user as ProxyUser;
+  if (!getSessionCookie(request)) return null;
+  const session = await auth.api.getSession({ headers: request.headers });
+  return (session?.user as ProxyUser | undefined) ?? null;
+}
+
+export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const redirect = (to: string) =>
+    NextResponse.redirect(new URL(to, request.url));
+
+  // Guest-only pages: send signed-in users home. Validates the session so a stale
+  // cookie can't bounce between "/" and "/login".
+  if (PUBLIC_ROUTES.some((r) => matches(pathname, r))) {
+    return (await getUser(request)) ? redirect("/") : NextResponse.next();
+  }
+
+  // Everything else needs a session. Presence of the cookie is enough here;
+  // AuthGuard sends the user back to /login if it turns out to be invalid.
+  if (!getSessionCookie(request)) return redirect("/login");
+
+  // Role-restricted pages: fail closed when the role is unknown.
+  const restricted = Object.keys(ROLE_RESTRICTED).find((r) =>
+    matches(pathname, r),
+  );
+  if (restricted) {
+    const user = await getUser(request);
+    if (!user) return redirect("/login");
+    if (!ROLE_RESTRICTED[restricted].includes(user.role ?? ""))
+      return redirect("/");
+  }
+
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: [
+    // All pages except API routes, Next internals and static files.
+    "/((?!api|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|.*\\.[\\w]+$).*)",
+  ],
+};

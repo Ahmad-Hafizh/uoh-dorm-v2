@@ -1,0 +1,179 @@
+import axios from "axios";
+import { useEffect, useState, useMemo } from "react";
+import { api, formatApiError } from "@/lib/api";
+import { useI18n } from "@/context/I18nContext";
+import { useAuth } from "@/context/AuthContext";
+import { toast } from "sonner";
+import { ComplaintPriority, ComplaintCategory, Complaint, StaffUser } from "./types";
+
+export function useComplaintsPage() {
+  const { t, lang } = useI18n();
+  const { user } = useAuth();
+  const isStaff = !!user && (user.role === "admin" || user.role === "staff");
+  const isAdmin = !!user && user.role === "admin";
+  // Data states
+  const [rows, setRows] = useState<Complaint[]>([]);
+  // true once the first load succeeded; until then pages show skeletons
+  const [loaded, setLoaded] = useState(false);
+  const [categories, setCategories] = useState<ComplaintCategory[]>([]);
+  const [staffList, setStaffList] = useState<StaffUser[]>([]);
+  const [loading, setLoading] = useState(false);
+  // Filters & Views
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [priorityFilter, setPriorityFilter] = useState("ALL");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
+  // Modals
+  const [openNew, setOpenNew] = useState(false);
+  const [selectedTicket, setSelectedTicket] = useState<Complaint | null>(null);
+  const [openCategoriesModal, setOpenCategoriesModal] = useState(false);
+  // New ticket form
+  const [form, setForm] = useState<{
+    category_id: string;
+    title: string;
+    description: string;
+    location_details: string;
+    priority: ComplaintPriority;
+    attachments: string[];
+  }>({
+    category_id: "",
+    title: "",
+    description: "",
+    location_details: "",
+    priority: "MEDIUM",
+    attachments: [],
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const load = async () => {
+    setLoading(true);
+    try {
+      const [{ data: cData }, { data: catData }] = await Promise.all([
+        api.get("/complaints"),
+        api.get("/complaint-categories").catch(() => ({ data: [] })),
+      ]);
+      setRows(cData);
+      setLoaded(true);
+      setCategories(catData || []);
+
+      if (isStaff) {
+        api
+          .get("/staff")
+          .then((r) => setStaffList(r.data || []))
+          .catch(() => {});
+      }
+    } catch (e) {
+      if (loaded)
+        toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+  // Submit new ticket
+  const submitTicket = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!form.category_id && categories.length > 0) {
+      toast.error(lang === "ar" ? "يرجى اختيار تصنيف الشكوى" : "Please select a category");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await api.post("/complaints", form);
+      toast.success(t("ticket_submitted"));
+      setOpenNew(false);
+      setForm({
+        category_id: categories[0]?.id || "",
+        title: "",
+        description: "",
+        location_details: "",
+        priority: "MEDIUM",
+        attachments: [],
+      });
+      load();
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+  // Filter complaints
+  const filteredRows = useMemo(() => {
+    return rows.filter((r) => {
+      if (statusFilter !== "ALL" && r.status !== statusFilter) return false;
+      if (priorityFilter !== "ALL" && r.priority !== priorityFilter) return false;
+      if (categoryFilter !== "ALL" && r.category_id !== categoryFilter) return false;
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const matchTitle = (r.title || "").toLowerCase().includes(q);
+        const matchNumber = (r.ticket_number || "").toLowerCase().includes(q);
+        const matchLoc = (r.location_details || "").toLowerCase().includes(q);
+        const matchStudent = (r.student_name || "").toLowerCase().includes(q);
+        if (!matchTitle && !matchNumber && !matchLoc && !matchStudent) return false;
+      }
+      return true;
+    });
+  }, [rows, statusFilter, priorityFilter, categoryFilter, search]);
+  const openTicketDetail = async (ticket: Complaint) => {
+    try {
+      const { data } = await api.get(`/complaints/${ticket.id}`);
+      setSelectedTicket(data);
+    } catch {
+      setSelectedTicket(ticket);
+    }
+  };
+  const refreshCurrentTicket = async (id: string) => {
+    try {
+      const { data } = await api.get(`/complaints/${id}`);
+      setSelectedTicket(data);
+      load();
+    } catch {}
+  };
+
+  return {
+    loaded,
+    t,
+    lang,
+    user,
+    isStaff,
+    isAdmin,
+    rows,
+    setRows,
+    categories,
+    setCategories,
+    staffList,
+    setStaffList,
+    loading,
+    setLoading,
+    search,
+    setSearch,
+    statusFilter,
+    setStatusFilter,
+    priorityFilter,
+    setPriorityFilter,
+    categoryFilter,
+    setCategoryFilter,
+    viewMode,
+    setViewMode,
+    openNew,
+    setOpenNew,
+    selectedTicket,
+    setSelectedTicket,
+    openCategoriesModal,
+    setOpenCategoriesModal,
+    form,
+    setForm,
+    submitting,
+    setSubmitting,
+    load,
+    submitTicket,
+    filteredRows,
+    openTicketDetail,
+    refreshCurrentTicket,
+  };
+}
+
+export type ComplaintsPageState = ReturnType<typeof useComplaintsPage>;

@@ -1,0 +1,186 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../prisma/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  STAFF
+  STUDENT
+}
+
+model User {
+  id            String   @id
+  universityId  String?  @unique
+  name          String
+  email         String? 
+  emailVerified Boolean  @default(false)
+  image         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Better Auth admin plugin fields (server-set only)
+  role       Role      @default(STUDENT)
+  banned     Boolean?  @default(false)
+  banReason  String?
+  banExpires DateTime?
+
+  sessions Session[]
+  accounts Account[]
+  student  Student? 
+
+  @@unique([email])
+  @@map("user")
+}
+
+// ─── Student profile ─────────────────────────────────────────────
+
+enum ResidenceStatus {
+  INSIDE_SAKAN
+  OUTSIDE_SAKAN
+}
+
+enum AcademicStatus {
+  ACTIVE
+  ON_LEAVE
+}
+
+
+model Student {
+  userId String @id
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Identity & contact (English name is user.name)
+  arabicName  String?
+  nationality String?
+  phone       String?
+  arrivalDate DateTime? @db.Date
+
+  // Academic
+  programId      String?
+  program        Program?       @relation(fields: [programId], references: [id], onDelete: Restrict)
+  academicYear   String?
+  academicStatus AcademicStatus @default(ACTIVE)
+
+  // Housing
+  residenceStatus ResidenceStatus @default(INSIDE_SAKAN)
+  roomNumber      String? // when INSIDE_SAKAN
+  address         String? // when OUTSIDE_SAKAN
+
+  // Admin
+  adminNotes String?
+
+  documents StudentDocument[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([programId])
+  @@map("student")
+}
+
+/// Study programs, managed by admins and staff. Deactivate instead of deleting once in use.
+model Program {
+  id       String    @id @default(uuid())
+  nameEn   String    @unique
+  nameAr   String?   @unique
+  active   Boolean   @default(true)
+  students Student[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("program")
+}
+
+// ─── Student documents ───────────────────────────────────────────
+
+enum StudentDocumentType {
+  PASSPORT
+  RESIDENCY // Iqomah (number starts with 2) or student visa (3 or 4)
+  PHOTO
+  HIGH_SCHOOL_CERTIFICATE
+  BANK_IBAN_LETTER
+  UNIVERSITY_CARD // number is the student's universityId, so only file + dates
+}
+
+/// A student's document: its details and/or uploaded file, at most one per type.
+/// number / issuedBy are used by PASSPORT and RESIDENCY; dates by the card-like types.
+model StudentDocument {
+  studentId String
+  student   Student             @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  type      StudentDocumentType
+  fileUrl   String? // uploaded image or PDF; details can come first
+
+  number    String? // passport no. / residency no. (10 digits)
+  issuedAt  DateTime? @db.Date
+  expiresAt DateTime? @db.Date
+  issuedBy  String? // passport issuing office
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@id([studentId, type])
+  @@unique([type, number]) // no two students share a passport / residency number
+  @@index([type, expiresAt]) // "expiring soon" lists
+  @@map("student_document")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  impersonatedBy String? // admin plugin
+
+  @@unique([token])
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
