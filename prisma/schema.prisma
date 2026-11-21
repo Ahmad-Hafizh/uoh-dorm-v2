@@ -25,6 +25,9 @@ model User {
   email         String? 
   emailVerified Boolean  @default(false)
   image         String?
+  // Set for accounts created with an initial password (students); cleared by
+  // POST /api/account/change-password. Exposed in the session (lib/auth.ts additionalFields).
+  mustChangePassword Boolean @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

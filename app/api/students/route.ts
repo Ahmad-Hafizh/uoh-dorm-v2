@@ -8,6 +8,8 @@ import { parseCreateStudent, studentInclude, toStudentDto } from "@/lib/server/s
 export const GET = handle(async () => {
   await requireRole("ADMIN", "STAFF");
   const rows = await prisma.student.findMany({
+    // Only current students; promoted users keep their Student row but are listed under staff.
+    where: { user: { role: "STUDENT" } },
     include: studentInclude,
     orderBy: { createdAt: "desc" },
   });
@@ -16,7 +18,9 @@ export const GET = handle(async () => {
 
 /**
  * POST /api/students — create a student account and profile in one transaction (ADMIN, STAFF).
- * The university ID is the login ID (user.universityId); email is optional. See createStudents.
+ * Takes only the registration-sheet fields (see parseCreateStudent); the rest is filled in by
+ * editing. Without a password the initial one is the university ID ("S202120"); the student
+ * must change it at first sign-in.
  */
 export const POST = handle(async (req: Request) => {
   await requireRole("ADMIN", "STAFF");

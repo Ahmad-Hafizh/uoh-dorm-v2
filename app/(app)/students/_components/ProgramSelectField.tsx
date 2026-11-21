@@ -20,8 +20,7 @@ export function ProgramSelectField({ state }: { state: StudentsPageState }) {
       render={({ field }) => (
         <div className="space-y-1.5">
           <Label className="text-xs font-semibold">
-            {lang === "ar" ? "البرنامج الأكاديمي" : t("program")}{" "}
-            <span className="text-destructive">*</span>
+            {lang === "ar" ? "البرنامج الأكاديمي" : t("program")}
           </Label>
           <Select value={field.value || ""} onValueChange={field.onChange}>
             <SelectTrigger className="w-full text-xs bg-white" data-testid="program-select">

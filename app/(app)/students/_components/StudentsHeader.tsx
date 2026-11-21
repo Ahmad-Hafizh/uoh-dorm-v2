@@ -11,6 +11,7 @@ import {
 import { Plus, GraduationCap } from "lucide-react";
 import { StudentsPageState } from "../_lib/useStudentsPage";
 import { StudentForm } from "./StudentForm";
+import { StudentsImportDialog } from "./StudentsImportDialog";
 
 export function StudentsHeader({ state }: { state: StudentsPageState }) {
   const { t, rows, isAdmin, setProgramsModalOpen, open, setOpen, openNew, editing } = state;
@@ -35,6 +36,9 @@ export function StudentsHeader({ state }: { state: StudentsPageState }) {
             {t("manage_programs")}
           </Button>
         )}
+
+        {/* Bulk upload from CSV */}
+        <StudentsImportDialog state={state} />
 
         {/* Add / Edit Student Dialog */}
         <Dialog open={open} onOpenChange={setOpen}>

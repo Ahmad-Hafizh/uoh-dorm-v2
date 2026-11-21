@@ -11,6 +11,9 @@ import { auth } from "@/lib/auth";
 
 const PUBLIC_ROUTES = ["/login"];
 
+// Accounts created with an initial password (students) are kept here until they change it.
+const CHANGE_PASSWORD = "/change-password";
+
 // Route prefix -> roles allowed (DB stores roles in UPPERCASE).
 const ROLE_RESTRICTED: Record<string, string[]> = {
   "/students": ["ADMIN", "STAFF"],
@@ -20,7 +23,7 @@ const ROLE_RESTRICTED: Record<string, string[]> = {
 const matches = (pathname: string, route: string) =>
   pathname === route || pathname.startsWith(`${route}/`);
 
-type ProxyUser = { id: string; role?: string | null };
+type ProxyUser = { id: string; role?: string | null; mustChangePassword?: boolean | null };
 
 /**
  * Resolve the signed-in user. Reads Better Auth's signed cookie cache first (no DB);
@@ -42,19 +45,26 @@ export async function proxy(request: NextRequest) {
   // Guest-only pages: send signed-in users home. Validates the session so a stale
   // cookie can't bounce between "/" and "/login".
   if (PUBLIC_ROUTES.some((r) => matches(pathname, r))) {
-    return (await getUser(request)) ? redirect("/") : NextResponse.next();
+    const user = await getUser(request);
+    if (!user) return NextResponse.next();
+    return redirect(user.mustChangePassword ? CHANGE_PASSWORD : "/");
   }
 
   // Everything else needs a session. Presence of the cookie is enough here;
   // AuthGuard sends the user back to /login if it turns out to be invalid.
   if (!getSessionCookie(request)) return redirect("/login");
 
+  // Initial password still in use: only the change-password page is reachable
+  // (the API enforces the same through requireSession).
+  if (matches(pathname, CHANGE_PASSWORD)) return NextResponse.next();
+  const user = await getUser(request);
+  if (user?.mustChangePassword) return redirect(CHANGE_PASSWORD);
+
   // Role-restricted pages: fail closed when the role is unknown.
   const restricted = Object.keys(ROLE_RESTRICTED).find((r) =>
     matches(pathname, r),
   );
   if (restricted) {
-    const user = await getUser(request);
     if (!user) return redirect("/login");
     if (!ROLE_RESTRICTED[restricted].includes(user.role ?? ""))
       return redirect("/");

@@ -1,31 +1,117 @@
+import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { conflict } from "@/lib/server/http";
-import { resolveProgramRefs } from "@/lib/server/programs";
-import { studentInclude, type CreateStudentInput } from "@/lib/server/students";
+import { conflict, HttpError } from "@/lib/server/http";
+import {
+  parseCreateStudent,
+  studentInclude,
+  type CreateStudentInput,
+} from "@/lib/server/students";
 import { formatUniversityId } from "@/lib/university-id";
 
 /**
- * Creates student accounts together with their profiles, all-or-nothing.
+ * Student account creation (single and bulk).
  *
  * Each student is written in one Prisma transaction: `user` (universityId = login username, role
- * STUDENT), its `account` (Better Auth "credential" provider with the password hashed by Better
- * Auth's own hasher, so sign-in verifies it normally), `student`, and its documents. These are the
- * rows Better Auth's admin createUser would write, minus the second round trip that could leave
- * an account without a profile.
+ * STUDENT, mustChangePassword), its `account` (Better Auth "credential" provider with the password
+ * hashed by Better Auth's own hasher, so sign-in verifies it normally), `student`, and its
+ * passport/residency documents. These are the rows Better Auth's admin createUser would write,
+ * minus the second round trip that could leave an account without a profile.
  *
  * Bypasses Better Auth's API, so callers must check permissions themselves (requireRole).
  * Bypasses Better Auth's databaseHooks too (none are configured).
  */
-export async function createStudents(inputs: CreateStudentInput[]) {
-  await assertUnique(inputs);
-  const programIds = await resolveProgramRefs(inputs.map((i) => i.program));
 
+/** Largest bulk upload accepted in one request (password hashing is deliberately slow). */
+export const MAX_BULK_ROWS = 500;
+
+/** Creates one or more students all-or-nothing; any conflict rejects the request (409). */
+export async function createStudents(inputs: CreateStudentInput[]) {
+  const conflicts = await findConflicts(inputs);
+  const first = conflicts.find((c) => c.length);
+  if (first) throw conflict(first[0]);
+  return insertStudents(inputs);
+}
+
+export type BulkSkipped = {
+  row: number;
+  universityId: string | null;
+  reasons: string[];
+};
+
+/**
+ * Bulk upload: validates every row, skips the ones that are incomplete, invalid or conflicting
+ * (duplicate within the file or already registered), and creates the rest in one transaction.
+ * `row` is the 1-based position in `rows`.
+ */
+export async function createStudentsBulk(rows: unknown[]) {
+  if (rows.length > MAX_BULK_ROWS) {
+    throw new HttpError(
+      413,
+      `At most ${MAX_BULK_ROWS} rows per upload; split the file`,
+    );
+  }
+  const skipped: BulkSkipped[] = [];
+  const parsed: { row: number; input: CreateStudentInput }[] = [];
+
+  rows.forEach((raw, i) => {
+    const row = i + 1;
+    const body =
+      raw && typeof raw === "object" && !Array.isArray(raw)
+        ? (raw as Record<string, unknown>)
+        : null;
+    if (!body) {
+      skipped.push({ row, universityId: null, reasons: ["not an object"] });
+      return;
+    }
+    try {
+      parsed.push({ row, input: parseCreateStudent(body) });
+    } catch (e) {
+      const reasons =
+        e instanceof z.ZodError
+          ? e.issues.map(
+              (iss) => `${iss.path.join(".") || "row"}: ${iss.message}`,
+            )
+          : [e instanceof Error ? e.message : "invalid row"];
+      skipped.push({ row, universityId: rawUniversityId(body), reasons });
+    }
+  });
+
+  const conflicts = await findConflicts(parsed.map((p) => p.input));
+  const valid: typeof parsed = [];
+  parsed.forEach((p, i) => {
+    if (conflicts[i].length) {
+      skipped.push({
+        row: p.row,
+        universityId: formatUniversityId(p.input.account.universityId),
+        reasons: conflicts[i],
+      });
+    } else {
+      valid.push(p);
+    }
+  });
+
+  const created = valid.length
+    ? await insertStudents(valid.map((v) => v.input))
+    : [];
+  skipped.sort((a, b) => a.row - b.row);
+  return { created, skipped };
+}
+
+function rawUniversityId(body: Record<string, unknown>) {
+  const v = body.universityId ?? body.university_id;
+  return typeof v === "string" || typeof v === "number" ? String(v) : null;
+}
+
+async function insertStudents(inputs: CreateStudentInput[]) {
   const ctx = await auth.$context;
-  const newId = (model: "user" | "account") => ctx.generateId({ model }) || crypto.randomUUID();
+  const newId = (model: "user" | "account") =>
+    ctx.generateId({ model }) || crypto.randomUUID();
 
   // Hashing is deliberately slow; do it before the transaction so it can't hit the timeout.
-  const hashes = await Promise.all(inputs.map((i) => ctx.password.hash(i.account.password)));
+  const hashes = await Promise.all(
+    inputs.map((i) => ctx.password.hash(i.account.password)),
+  );
 
   return prisma.$transaction(
     inputs.map(({ account, profile, name }, i) => {
@@ -33,7 +119,6 @@ export async function createStudents(inputs: CreateStudentInput[]) {
       return prisma.student.create({
         data: {
           ...profile,
-          ...(programIds[i] ? { program: { connect: { id: programIds[i] } } } : {}),
           user: {
             create: {
               id: userId,
@@ -41,6 +126,7 @@ export async function createStudents(inputs: CreateStudentInput[]) {
               email: account.email,
               name,
               role: "STUDENT",
+              mustChangePassword: true,
               accounts: {
                 create: {
                   id: newId("account"),
@@ -59,42 +145,66 @@ export async function createStudents(inputs: CreateStudentInput[]) {
 }
 
 /**
- * Rejects duplicate university IDs, emails and passport / residency numbers, within the batch and
- * against existing records, so the common failures are reported clearly before anything is
- * written. The unique indexes still
- * guard against races (P2002 is mapped to 409 by lib/server/http).
+ * For each input, the reasons it can't be created: a university ID, passport number or residency
+ * number that repeats an earlier input of the same batch, or that is already registered. The
+ * unique indexes still guard against races (P2002 → 409 in lib/server/http).
  */
-async function assertUnique(inputs: CreateStudentInput[]) {
-  const universityIds = inputs.map((i) => i.account.universityId);
-  const emails = inputs.flatMap((i) => (i.account.email ? [i.account.email] : []));
+async function findConflicts(
+  inputs: CreateStudentInput[],
+): Promise<string[][]> {
+  const reasons: string[][] = inputs.map(() => []);
+  if (!inputs.length) return reasons;
+  const numberOf = (
+    input: CreateStudentInput,
+    type: "PASSPORT" | "RESIDENCY",
+  ) =>
+    input.profile.documents.create.find((d) => d.type === type)?.number ?? null;
 
-  const dupId = universityIds.find((u, i) => universityIds.indexOf(u) !== i);
-  if (dupId) throw conflict(`University ID ${formatUniversityId(dupId)} appears more than once`);
-  const dupEmail = emails.find((e, i) => emails.indexOf(e) !== i);
-  if (dupEmail) throw conflict(`Email ${dupEmail} appears more than once`);
+  const ids = inputs.map((i) => i.account.universityId);
+  const passports = inputs.map((i) => numberOf(i, "PASSPORT"));
+  const residencies = inputs.map((i) => numberOf(i, "RESIDENCY"));
+  const present = (xs: (string | null)[]) => xs.filter((x): x is string => !!x);
 
-  const taken = await prisma.user.findMany({
-    where: { OR: [{ universityId: { in: universityIds } }, { email: { in: emails } }] },
-    select: { universityId: true, email: true },
-  });
-  const takenId = taken.find((t) => t.universityId && universityIds.includes(t.universityId));
-  if (takenId) {
-    throw conflict(`University ID ${formatUniversityId(takenId.universityId)} already exists`);
-  }
-  const takenEmail = taken.find((t) => t.email && emails.includes(t.email));
-  if (takenEmail) throw conflict(`Email ${takenEmail.email} already exists`);
+  const [takenUsers, takenDocs] = await Promise.all([
+    prisma.user.findMany({
+      where: { universityId: { in: ids } },
+      select: { universityId: true },
+    }),
+    prisma.studentDocument.findMany({
+      where: {
+        OR: [
+          { type: "PASSPORT", number: { in: present(passports) } },
+          { type: "RESIDENCY", number: { in: present(residencies) } },
+        ],
+      },
+      select: { type: true, number: true },
+    }),
+  ]);
+  const takenOf = (type: "PASSPORT" | "RESIDENCY") =>
+    new Set(takenDocs.filter((d) => d.type === type).map((d) => d.number));
 
-  for (const type of ["PASSPORT", "RESIDENCY"] as const) {
-    const label = type === "PASSPORT" ? "Passport number" : "Residency number";
-    const numbers = inputs.flatMap((i) =>
-      i.profile.documents.create.flatMap((d) => (d.type === type && d.number ? [d.number] : [])),
-    );
-    const dup = numbers.find((n, i) => numbers.indexOf(n) !== i);
-    if (dup) throw conflict(`${label} ${dup} appears more than once`);
-    const existing = await prisma.studentDocument.findFirst({
-      where: { type, number: { in: numbers } },
-      select: { number: true },
+  const check = (
+    values: (string | null)[],
+    taken: Set<string | null>,
+    label: string,
+    show: (v: string) => string = (v) => v,
+  ) => {
+    const seen = new Set<string>();
+    values.forEach((v, i) => {
+      if (!v) return;
+      if (taken.has(v)) reasons[i].push(`${label} ${show(v)} already exists`);
+      else if (seen.has(v))
+        reasons[i].push(`${label} ${show(v)} repeats an earlier row`);
+      else seen.add(v);
     });
-    if (existing) throw conflict(`${label} ${existing.number} already exists`);
-  }
+  };
+  check(
+    ids,
+    new Set(takenUsers.map((u) => u.universityId)),
+    "University ID",
+    (v) => String(formatUniversityId(v)),
+  );
+  check(passports, takenOf("PASSPORT"), "Passport number");
+  check(residencies, takenOf("RESIDENCY"), "Residency number");
+  return reasons;
 }

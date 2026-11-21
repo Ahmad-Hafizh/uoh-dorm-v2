@@ -41,7 +41,7 @@ export function useStudentsPage() {
     reset,
     formState: { errors },
   } = useForm<StudentFormData>({
-    resolver: customZodResolver(studentFormSchema, Boolean(editing)),
+    resolver: customZodResolver(studentFormSchema),
     defaultValues: EMPTY_FORM,
   });
   const watchedResidencyNumber = watch("residency_number");
@@ -172,14 +172,14 @@ export function useStudentsPage() {
       (resNumber.startsWith("3") || resNumber.startsWith("4") ? "STUDENT_VISA" : "IQOMAH");
 
     reset({
-      email: "",
+      email: r.email || "",
       password: "",
       arabicName: r.arabicName || r.full_name || "",
       englishName: r.englishName || r.full_name || "",
       universityId: String(r.universityId || ""),
       arrivalDate: r.arrivalDate ? String(r.arrivalDate).split("T")[0] : "",
       programStudy: resolvedProgram,
-      academicYear: r.academicYear || r.academic_year || "2026/2027",
+      academicYear: r.academicYear || r.academic_year || "",
       residenceStatus: r.residenceStatus || "INSIDE_SAKAN",
       room_number: r.room_number || "",
       address: r.address || "",
@@ -225,14 +225,41 @@ export function useStudentsPage() {
       };
 
       if (editing) {
-        const { password, email, ...updates } = payload;
-        await api.patch(`/students/${editing.id}`, updates);
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const { password, ...updates } = payload;
+        await api.patch(`/students/${editing.id}`, { ...updates, email: data.email?.trim() || null });
         toast.success(
           lang === "ar" ? "تم تحديث بيانات الطالب بنجاح" : "Student updated successfully",
         );
       } else {
-        await api.post("/students", payload);
-        toast.success(lang === "ar" ? "تمت إضافة الطالب بنجاح" : "Student created successfully");
+        // Creation takes only the registration-sheet fields; the rest is filled in by editing.
+        await api.post("/students", {
+          arabicName: data.arabicName,
+          englishName: data.englishName,
+          universityId: data.universityId,
+          nationality: data.nationality,
+          phone: data.phone,
+          passportNumber: data.passport_number,
+          residencyNumber: data.residency_number,
+          arrivalDate: data.arrivalDate || null,
+          residenceStatus: data.residenceStatus,
+          roomNumber: data.residenceStatus === "INSIDE_SAKAN" ? data.room_number || null : null,
+          password: data.password || null,
+        });
+        const initial = data.password
+          ? null
+          : `S${data.universityId.trim().replace(/^[Ss]/, "")}`;
+        toast.success(
+          lang === "ar" ? "تمت إضافة الطالب بنجاح" : "Student created successfully",
+          initial
+            ? {
+                description:
+                  lang === "ar"
+                    ? `كلمة المرور الأولية: ${initial} (يجب تغييرها عند أول دخول)`
+                    : `Initial password: ${initial} (must be changed at first sign-in)`,
+              }
+            : undefined,
+        );
       }
       setOpen(false);
       load();

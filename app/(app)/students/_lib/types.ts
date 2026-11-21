@@ -15,6 +15,7 @@ export type SortField =
 export type SortOrder = "asc" | "desc";
 export interface Student {
   id: string;
+  email?: string | null;
   arabicName?: string;
   englishName?: string;
   full_name?: string;

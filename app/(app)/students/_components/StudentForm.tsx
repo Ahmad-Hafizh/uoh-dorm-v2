@@ -31,6 +31,7 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
     watchedResidenceStatus,
     setOpen,
     saving,
+    editing,
   } = state;
   return (
     <form
@@ -54,7 +55,9 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
           data-testid="student-arabic-name"
         />
         {errors.arabicName && (
-          <p className="text-[11px] text-destructive">{errors.arabicName.message}</p>
+          <p className="text-[11px] text-destructive">
+            {errors.arabicName.message}
+          </p>
         )}
       </div>
 
@@ -69,7 +72,9 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
           data-testid="student-english-name"
         />
         {errors.englishName && (
-          <p className="text-[11px] text-destructive">{errors.englishName.message}</p>
+          <p className="text-[11px] text-destructive">
+            {errors.englishName.message}
+          </p>
         )}
       </div>
 
@@ -85,40 +90,52 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
           data-testid="student-university-id"
         />
         {errors.universityId && (
-          <p className="text-[11px] text-destructive">{errors.universityId.message}</p>
+          <p className="text-[11px] text-destructive">
+            {errors.universityId.message}
+          </p>
         )}
       </div>
 
       <div className="space-y-1.5">
-        <Label className="text-xs">{lang === "ar" ? "تاريخ الوصول" : t("arrival_date")}</Label>
-        <Input type="date" {...register("arrivalDate")} data-testid="student-arrival-date" />
+        <Label className="text-xs">
+          {lang === "ar" ? "تاريخ الوصول" : t("arrival_date")}
+        </Label>
+        <Input
+          type="date"
+          {...register("arrivalDate")}
+          data-testid="student-arrival-date"
+        />
       </div>
 
-      {/* Academic Status Select */}
-      <Controller
-        control={control}
-        name="academicStatus"
-        render={({ field }) => (
-          <div className="space-y-1.5">
-            <Label className="text-xs">
-              {lang === "ar" ? "الحالة الأكاديمية" : t("academic_status")}
-            </Label>
-            <Select value={field.value} onValueChange={field.onChange}>
-              <SelectTrigger data-testid="academic-status-select">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ACTIVE">
-                  {lang === "ar" ? "منتظم (Active)" : t("status_active")}
-                </SelectItem>
-                <SelectItem value="ON_LEAVE">
-                  {lang === "ar" ? "مجاز / مؤجل (On Leave)" : t("status_on_leave")}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        )}
-      />
+      {/* Academic Status Select (edit only) */}
+      {editing && (
+        <Controller
+          control={control}
+          name="academicStatus"
+          render={({ field }) => (
+            <div className="space-y-1.5">
+              <Label className="text-xs">
+                {lang === "ar" ? "الحالة الأكاديمية" : t("academic_status")}
+              </Label>
+              <Select value={field.value} onValueChange={field.onChange}>
+                <SelectTrigger data-testid="academic-status-select">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ACTIVE">
+                    {lang === "ar" ? "منتظم (Active)" : t("status_active")}
+                  </SelectItem>
+                  <SelectItem value="ON_LEAVE">
+                    {lang === "ar"
+                      ? "مجاز / مؤجل (On Leave)"
+                      : t("status_on_leave")}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        />
+      )}
 
       {/* Residence Status Select */}
       <Controller
@@ -135,10 +152,14 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="INSIDE_SAKAN">
-                  {lang === "ar" ? "داخل السكن (Inside Dorm)" : t("inside_sakan")}
+                  {lang === "ar"
+                    ? "داخل السكن (Inside Dorm)"
+                    : t("inside_sakan")}
                 </SelectItem>
                 <SelectItem value="OUTSIDE_SAKAN">
-                  {lang === "ar" ? "خارج السكن (Outside Dorm)" : t("outside_sakan")}
+                  {lang === "ar"
+                    ? "خارج السكن (Outside Dorm)"
+                    : t("outside_sakan")}
                 </SelectItem>
               </SelectContent>
             </Select>
@@ -150,8 +171,7 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
       {watchedResidenceStatus === "INSIDE_SAKAN" ? (
         <div className="space-y-1.5">
           <Label className="text-xs">
-            {lang === "ar" ? "رقم الغرفة" : t("room_number")}{" "}
-            <span className="text-destructive">*</span>
+            {lang === "ar" ? "رقم الغرفة" : t("room_number")}
           </Label>
           <Input
             {...register("room_number")}
@@ -159,14 +179,15 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
             data-testid="student-room-number"
           />
           {errors.room_number && (
-            <p className="text-[11px] text-destructive">{errors.room_number.message}</p>
+            <p className="text-[11px] text-destructive">
+              {errors.room_number.message}
+            </p>
           )}
         </div>
-      ) : (
+      ) : editing ? (
         <div className="space-y-1.5">
           <Label className="text-xs">
-            {lang === "ar" ? "عنوان السكن" : t("residence_address")}{" "}
-            <span className="text-destructive">*</span>
+            {lang === "ar" ? "عنوان السكن" : t("residence_address")}
           </Label>
           <Input
             {...register("address")}
@@ -174,9 +195,13 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
             data-testid="student-address"
           />
           {errors.address && (
-            <p className="text-[11px] text-destructive">{errors.address.message}</p>
+            <p className="text-[11px] text-destructive">
+              {errors.address.message}
+            </p>
           )}
         </div>
+      ) : (
+        <div className="hidden sm:block" />
       )}
 
       {/* Nationality */}
@@ -206,29 +231,34 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
               </SelectContent>
             </Select>
             {errors.nationality && (
-              <p className="text-[11px] text-destructive">{errors.nationality.message}</p>
+              <p className="text-[11px] text-destructive">
+                {errors.nationality.message}
+              </p>
             )}
           </div>
         )}
       />
 
-      {/* Academic Program & Year */}
-      <ProgramSelectField state={state} />
+      {/* Academic Program & Year (edit only) */}
+      {editing && <ProgramSelectField state={state} />}
 
-      <div className="space-y-1.5">
-        <Label className="text-xs">
-          {lang === "ar" ? "السنة الدراسية" : t("academic_year")}{" "}
-          <span className="text-destructive">*</span>
-        </Label>
-        <Input
-          {...register("academicYear")}
-          className={errors.academicYear ? "border-destructive" : ""}
-          data-testid="student-academic-year"
-        />
-        {errors.academicYear && (
-          <p className="text-[11px] text-destructive">{errors.academicYear.message}</p>
-        )}
-      </div>
+      {editing && (
+        <div className="space-y-1.5">
+          <Label className="text-xs">
+            {lang === "ar" ? "السنة الدراسية" : t("academic_year")}
+          </Label>
+          <Input
+            {...register("academicYear")}
+            className={errors.academicYear ? "border-destructive" : ""}
+            data-testid="student-academic-year"
+          />
+          {errors.academicYear && (
+            <p className="text-[11px] text-destructive">
+              {errors.academicYear.message}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Phone & ID Details */}
       <div className="space-y-1.5">
@@ -240,7 +270,9 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
           className={errors.phone ? "border-destructive" : ""}
           data-testid="student-phone"
         />
-        {errors.phone && <p className="text-[11px] text-destructive">{errors.phone.message}</p>}
+        {errors.phone && (
+          <p className="text-[11px] text-destructive">{errors.phone.message}</p>
+        )}
       </div>
 
       <div className="space-y-1.5">
@@ -253,56 +285,67 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
           data-testid="student-passport-number"
         />
         {errors.passport_number && (
-          <p className="text-[11px] text-destructive">{errors.passport_number.message}</p>
+          <p className="text-[11px] text-destructive">
+            {errors.passport_number.message}
+          </p>
         )}
       </div>
 
-      <div className="space-y-1.5">
-        <Label className="text-xs">
-          {t("passport_expiry")} <span className="text-destructive">*</span>
-        </Label>
-        <Input
-          type="date"
-          {...register("passport_expiry")}
-          className={errors.passport_expiry ? "border-destructive" : ""}
-          data-testid="student-passport-expiry"
-        />
-        {errors.passport_expiry && (
-          <p className="text-[11px] text-destructive">{errors.passport_expiry.message}</p>
-        )}
-      </div>
+      {editing && (
+        <div className="space-y-1.5">
+          <Label className="text-xs">{t("passport_expiry")}</Label>
+          <Input
+            type="date"
+            {...register("passport_expiry")}
+            className={errors.passport_expiry ? "border-destructive" : ""}
+            data-testid="student-passport-expiry"
+          />
+          {errors.passport_expiry && (
+            <p className="text-[11px] text-destructive">
+              {errors.passport_expiry.message}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Identity Number with Auto-Detection & Real-time Badge */}
       <StudentFormRow state={state} />
 
-      <div className="space-y-1.5">
-        <Label className="text-xs">
-          {lang === "ar" ? "انتهاء صلاحية الهوية" : "Identity Expiry Date"}{" "}
-          <span className="text-destructive">*</span>
-        </Label>
-        <Input
-          type="date"
-          {...register("residency_expiry")}
-          className={errors.residency_expiry ? "border-destructive" : ""}
-          data-testid="student-residency-expiry"
-        />
-        {errors.residency_expiry && (
-          <p className="text-[11px] text-destructive">{errors.residency_expiry.message}</p>
-        )}
-      </div>
+      {editing && (
+        <div className="space-y-1.5">
+          <Label className="text-xs">
+            {lang === "ar" ? "انتهاء صلاحية الهوية" : "Identity Expiry Date"}
+          </Label>
+          <Input
+            type="date"
+            {...register("residency_expiry")}
+            className={errors.residency_expiry ? "border-destructive" : ""}
+            data-testid="student-residency-expiry"
+          />
+          {errors.residency_expiry && (
+            <p className="text-[11px] text-destructive">
+              {errors.residency_expiry.message}
+            </p>
+          )}
+        </div>
+      )}
 
-      {/* Admin Notes */}
-      <div className="sm:col-span-2 space-y-1.5">
-        <Label className="text-xs">{lang === "ar" ? "ملاحظات الإدارة" : t("admin_notes")}</Label>
-        <Input
-          {...register("adminNotes")}
-          placeholder={lang === "ar" ? "ملاحظات إدارية خاصة بالطالب…" : "Admin notes..."}
-          data-testid="student-admin-notes"
-        />
-      </div>
-
-      {/* Document Scans */}
-      <StudentFileFields state={state} />
+      {/* Admin Notes & Document Scans (edit only) */}
+      {editing && (
+        <div className="sm:col-span-2 space-y-1.5">
+          <Label className="text-xs">
+            {lang === "ar" ? "ملاحظات الإدارة" : t("admin_notes")}
+          </Label>
+          <Input
+            {...register("adminNotes")}
+            placeholder={
+              lang === "ar" ? "ملاحظات إدارية خاصة بالطالب…" : "Admin notes..."
+            }
+            data-testid="student-admin-notes"
+          />
+        </div>
+      )}
+      {editing && <StudentFileFields state={state} />}
 
       <DialogFooter className="sm:col-span-2">
         <Button type="button" variant="outline" onClick={() => setOpen(false)}>

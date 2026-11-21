@@ -1,18 +1,5 @@
 import { ProfileEditSettings } from "./types";
+import { DEFAULT_PROFILE_EDIT_POLICY } from "@/lib/profile-edit-policy";
 
-export const defaultProfileEditSettings: ProfileEditSettings = {
-  allowArabicName: false,
-  allowEnglishName: false,
-  allowPhone: true,
-  allowNationality: false,
-  allowUniversityId: false,
-  allowProgramStudy: false,
-  allowAcademicYear: false,
-  allowArrivalDate: false,
-  allowResidenceStatus: false,
-  allowRoomNumber: false,
-  allowAddress: true,
-  allowPassportInfo: false,
-  allowIqamahInfo: false,
-  allowDocumentsUpload: true,
-};
+/** Same policy the server enforces (lib/profile-edit-policy.ts). */
+export const defaultProfileEditSettings: ProfileEditSettings = DEFAULT_PROFILE_EDIT_POLICY;
