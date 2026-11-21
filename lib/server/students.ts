@@ -8,6 +8,7 @@ import type {
   User,
 } from "@/prisma/generated/prisma/client";
 import { readProgramRef, resolveProgramRefs } from "@/lib/server/programs";
+import { DEFAULT_PROFILE_EDIT_POLICY, type ProfileEditPolicy } from "@/lib/profile-edit-policy";
 import {
   UNIVERSITY_ID_ERROR,
   formatUniversityId,
@@ -104,11 +105,20 @@ const profileShape = {
   adminNotes: optText,
 };
 
-const createProfileSchema = z.object(profileShape).extend({
-  academicStatus: profileShape.academicStatus.default("ACTIVE"),
-  residenceStatus: profileShape.residenceStatus.default("INSIDE_SAKAN"),
-});
-const updateProfileSchema = z.object(profileShape).partial();
+/** Missing, null or empty (cleared input) all report "required". */
+const required = z.string({ error: "required" }).min(1, "required");
+
+/** Updates may change the required fields but not clear them (null or "" → "required"). */
+const updateProfileSchema = z
+  .object({
+    ...profileShape,
+    arabicName: required,
+    englishName: required,
+    universityId: z.union([z.string(), z.number()], { error: "required" }).transform(String).pipe(required),
+    nationality: required,
+    phone: required,
+  })
+  .partial();
 
 // ─── Documents ──────────────────────────────────────────────────────────────
 
@@ -201,46 +211,91 @@ function parseDocuments(body: Record<string, unknown>) {
 
 // ─── Create ─────────────────────────────────────────────────────────────────
 
-const accountSchema = z.object({
-  // Optional: only needed for email flows such as password reset.
-  email: z
-    .email()
-    .transform((e) => e.toLowerCase())
+/**
+ * Creating a student takes only the registration-sheet columns; everything else (email,
+ * program, academic year, expiry dates, files, notes…) is filled in later by editing.
+ *
+ * Required: Arabic and English name, passport number, nationality, phone, university ID and
+ * residency number. Optional: arrival date, room number, residence status (default
+ * INSIDE_SAKAN) and password. Without a password the initial password is the university ID as
+ * displayed (e.g. "S202120"); either way the student must change it at first sign-in.
+ */
+const createStudentSchema = z.object({
+  arabicName: required,
+  englishName: required,
+  universityId: z
+    .union([z.string(), z.number()], { error: "required" })
+    .transform(String)
+    .pipe(required)
+    .transform(normalizeUniversityId)
+    .refine(isValidUniversityId, UNIVERSITY_ID_ERROR),
+  nationality: required,
+  phone: required,
+  passportNumber: required,
+  residencyNumber: required.regex(RESIDENCY_NUMBER, "must be 10 digits starting with 2, 3 or 4"),
+  arrivalDate: date.nullish(),
+  roomNumber: optText,
+  residenceStatus: z
+    .enum(["INSIDE_SAKAN", "OUTSIDE_SAKAN"])
     .nullish()
-    .transform((e) => e ?? null),
-  password: z.string().min(8, "must be at least 8 characters"),
+    .transform((v) => v ?? "INSIDE_SAKAN"),
+  password: z
+    .string()
+    .min(8, "must be at least 8 characters")
+    .max(128, "must be at most 128 characters")
+    .nullish(),
 });
 
+/** First body key present among `keys`, cleaned (trimmed; "" → null). */
+function pick(body: Record<string, unknown>, keys: readonly string[]) {
+  const key = keys.find((k) => has(body, k));
+  return key === undefined ? undefined : clean(body[key]);
+}
+
 /**
- * Body of POST /api/students (or one bulk row) → account + profile. Synchronous so a whole
- * file can be validated up front; the program is resolved later (resolveProgramRefs).
+ * Body of POST /api/students (or one bulk row) → account + profile. Unknown and non-sheet keys
+ * are ignored. Every problem is reported at once (422 listing each field), so a bulk row shows
+ * all of its issues together. Synchronous so a whole file can be validated up front.
  */
 export function parseCreateStudent(body: Record<string, unknown>) {
-  const account = accountSchema.parse({
-    email: clean(body.email) ?? null,
-    password: body.password,
-  });
-  // English name is the user's display name (user.name), not a student column.
-  const { universityId, englishName, ...p } = createProfileSchema.parse(normalize(body));
-  const documents = [...parseDocuments(body)].flatMap(([type, values]) => {
-    const set: DocValues = Object.fromEntries(
-      Object.entries(values).filter(([, v]) => v != null),
-    );
-    return Object.keys(set).length ? [{ type, ...set }] : [];
+  const v = createStudentSchema.parse({
+    arabicName: pick(body, ALIASES.arabicName),
+    englishName: pick(body, ALIASES.englishName),
+    universityId: pick(body, ALIASES.universityId),
+    nationality: pick(body, ALIASES.nationality),
+    phone: pick(body, ALIASES.phone),
+    passportNumber: pick(body, DOCUMENT_ALIASES.PASSPORT.number!),
+    residencyNumber: pick(body, DOCUMENT_ALIASES.RESIDENCY.number!),
+    arrivalDate: pick(body, ALIASES.arrivalDate),
+    roomNumber: pick(body, ALIASES.roomNumber),
+    residenceStatus: pick(body, ALIASES.residenceStatus),
+    password: pick(body, ["password"]),
   });
 
   const profile = {
-    ...p,
-    roomNumber: p.residenceStatus === "INSIDE_SAKAN" ? p.roomNumber : null,
-    address: p.residenceStatus === "OUTSIDE_SAKAN" ? p.address : null,
-    documents: { create: documents },
+    arabicName: v.arabicName,
+    nationality: v.nationality,
+    phone: v.phone,
+    arrivalDate: v.arrivalDate ?? null,
+    residenceStatus: v.residenceStatus,
+    roomNumber: v.residenceStatus === "INSIDE_SAKAN" ? (v.roomNumber ?? null) : null,
+    documents: {
+      create: [
+        { type: "PASSPORT" as const, number: v.passportNumber },
+        { type: "RESIDENCY" as const, number: v.residencyNumber },
+      ],
+    },
   } satisfies Omit<Prisma.StudentUncheckedCreateInput, "userId">;
 
   return {
-    account: { ...account, universityId: parseLoginId(universityId) },
+    account: {
+      universityId: v.universityId,
+      email: null,
+      password: v.password ?? formatUniversityId(v.universityId)!,
+      passwordIsDefault: !v.password,
+    },
     profile,
-    program: readProgramRef(body),
-    name: englishName,
+    name: v.englishName,
   };
 }
 
@@ -251,6 +306,31 @@ export type CreateStudentInput = ReturnType<typeof parseCreateStudent>;
 /** Fields a student may not change on their own profile. */
 const STAFF_ONLY_FIELDS: Field[] = ["universityId", "academicStatus", "adminNotes"];
 
+/** Profile field → the self-edit policy switch that allows it (lib/profile-edit-policy.ts). */
+const SELF_EDIT_SWITCH: Partial<Record<Field, keyof ProfileEditPolicy>> = {
+  arabicName: "allowArabicName",
+  englishName: "allowEnglishName",
+  phone: "allowPhone",
+  nationality: "allowNationality",
+  academicYear: "allowAcademicYear",
+  arrivalDate: "allowArrivalDate",
+  residenceStatus: "allowResidenceStatus",
+  roomNumber: "allowRoomNumber",
+  address: "allowAddress",
+};
+
+/**
+ * Document fields a student may set on their own profile. Passport / residency numbers are
+ * never self-editable: they are unique across students, so accepting them would reveal whether
+ * another student holds a number (409 vs 200) and let a student claim someone else's number.
+ */
+function selfEditableDocFields(type: StudentDocumentType, policy: ProfileEditPolicy): DocField[] {
+  const fields: DocField[] = policy.allowDocumentsUpload ? ["fileUrl"] : [];
+  if (type === "PASSPORT" && policy.allowPassportInfo) fields.push("issuedAt", "expiresAt", "issuedBy");
+  if (type === "RESIDENCY" && policy.allowIqamahInfo) fields.push("expiresAt");
+  return fields;
+}
+
 /**
  * Body of PATCH /api/students/{id|me} → student update (profile, program, documents) and
  * user-row update (new name if the English name changed, new universityId if it changed).
@@ -260,8 +340,16 @@ export async function parseUpdateStudent(
   current: Student,
   opts: { self: boolean },
 ) {
+  // Self updates keep only what the profile-edit policy allows. Disallowed keys are dropped, not
+  // rejected, because the profile page re-sends every field (unchanged) on save.
+  const policy = DEFAULT_PROFILE_EDIT_POLICY;
   const raw = normalize(body);
-  if (opts.self) for (const f of STAFF_ONLY_FIELDS) delete raw[f];
+  if (opts.self) {
+    for (const f of Object.keys(raw) as Field[]) {
+      const sw = SELF_EDIT_SWITCH[f];
+      if (STAFF_ONLY_FIELDS.includes(f) || !sw || !policy[sw]) delete raw[f];
+    }
+  }
   const { universityId, englishName, ...p } = updateProfileSchema.parse(raw);
 
   const data: Prisma.StudentUpdateInput = { ...p };
@@ -269,12 +357,26 @@ export async function parseUpdateStudent(
   if (residence === "INSIDE_SAKAN") data.address = null;
   if (residence === "OUTSIDE_SAKAN") data.roomNumber = null;
 
-  const [programId] = await resolveProgramRefs([readProgramRef(body)], [current.programId]);
+  const programRef = opts.self && !policy.allowProgramStudy ? undefined : readProgramRef(body);
+  const [programId] = await resolveProgramRefs([programRef], [current.programId]);
   if (programId !== undefined) {
     data.program = programId ? { connect: { id: programId } } : { disconnect: true };
   }
 
-  const docs = [...parseDocuments(body)];
+  const docs = [...parseDocuments(body)].flatMap(([type, values]) => {
+    if (!opts.self) return [[type, values] as const];
+    const keep = selfEditableDocFields(type, policy);
+    const kept: DocValues = Object.fromEntries(
+      Object.entries(values).filter(([k]) => keep.includes(k as DocField)),
+    );
+    return Object.keys(kept).length ? [[type, kept] as const] : [];
+  });
+  for (const [type, key] of [["PASSPORT", "passportNumber"], ["RESIDENCY", "residencyNumber"]] as const) {
+    const number = docs.find(([t]) => t === type)?.[1].number;
+    if (number === null) {
+      throw new z.ZodError([{ code: "custom", path: [key], message: "required", input: null }]);
+    }
+  }
   if (docs.length) {
     data.documents = {
       upsert: docs.map(([type, values]) => ({
@@ -288,6 +390,12 @@ export async function parseUpdateStudent(
   const user: Prisma.UserUpdateInput = {};
   if (englishName) user.name = englishName;
   if (universityId !== undefined) user.universityId = parseLoginId(universityId);
+  // Email is optional and set after creation (e.g. for password reset); staff only.
+  if (!opts.self && has(body, "email")) {
+    user.email = z
+      .object({ email: z.email().transform((e) => e.toLowerCase()).nullable() })
+      .parse({ email: clean(body.email) ?? null }).email;
+  }
   return { data, user: Object.keys(user).length ? user : undefined };
 }
 

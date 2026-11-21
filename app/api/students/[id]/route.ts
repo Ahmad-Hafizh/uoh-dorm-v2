@@ -8,8 +8,16 @@ import { parseUpdateStudent, studentInclude, toStudentDto } from "@/lib/server/s
 /** `{id}` is the student's user id (Student is keyed by userId). */
 type Ctx = { params: Promise<{ id: string }> };
 
+/**
+ * The target must still be a STUDENT. A user promoted to STAFF/ADMIN keeps their Student row,
+ * but must not be reachable here (STAFF could otherwise rename them or change their login
+ * identifiers); staff accounts are managed through /api/staff.
+ */
 async function findStudent(id: string) {
-  const student = await prisma.student.findUnique({ where: { userId: id }, include: studentInclude });
+  const student = await prisma.student.findFirst({
+    where: { userId: id, user: { role: "STUDENT" } },
+    include: studentInclude,
+  });
   if (!student) throw notFound("Student not found");
   return student;
 }
@@ -20,7 +28,7 @@ export const GET = handle(async (_req: Request, { params }: Ctx) => {
   return NextResponse.json(toStudentDto(await findStudent((await params).id)));
 });
 
-/** PATCH /api/students/{id} — update profile; email can't change here (ADMIN, STAFF). */
+/** PATCH /api/students/{id} — update profile, including the optional email (ADMIN, STAFF). */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   await requireRole("ADMIN", "STAFF");
   const current = await findStudent((await params).id);

@@ -9,7 +9,7 @@ export function detectResidencyType(num?: string): ResidencyType | null {
   return null;
 }
 export const customZodResolver =
-  (schema: z.ZodType<StudentFormData>, isEditing: boolean) => async (data: StudentFormData) => {
+  (schema: z.ZodType<StudentFormData>) => async (data: StudentFormData) => {
     const result = schema.safeParse(data);
     const errors: Record<string, { type: string; message: string }> = {};
 
@@ -20,27 +20,6 @@ export const customZodResolver =
           errors[field] = { type: issue.code, message: issue.message };
         }
       }
-    }
-
-    if (!isEditing) {
-      if (!data.email || !data.email.trim()) {
-        errors.email = { type: "required", message: "Email is required" };
-      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
-        errors.email = { type: "invalid", message: "Invalid email format" };
-      }
-      if (!data.password || !data.password.trim()) {
-        errors.password = { type: "required", message: "Password is required" };
-      }
-    }
-
-    if (
-      data.residenceStatus === "INSIDE_SAKAN" &&
-      (!data.room_number || !data.room_number.trim())
-    ) {
-      errors.room_number = { type: "required", message: "Room number is required" };
-    }
-    if (data.residenceStatus === "OUTSIDE_SAKAN" && (!data.address || !data.address.trim())) {
-      errors.address = { type: "required", message: "Address is required" };
     }
 
     if (Object.keys(errors).length > 0) {

@@ -21,10 +21,26 @@ export const notFound = (detail = "Not found") => new HttpError(404, detail);
 export const forbidden = (detail = "Forbidden") => new HttpError(403, detail);
 export const conflict = (detail: string) => new HttpError(409, detail);
 
-/** Current session, or 401. */
-export async function requireSession(): Promise<Session> {
-  const session = await auth.api.getSession({ headers: await headers() });
+export const PASSWORD_CHANGE_REQUIRED = "Password change required";
+
+/**
+ * Current session, or 401. Accounts that still have their initial password get 403 until they
+ * change it, except on routes that pass `allowPasswordChange` (the change-password route).
+ */
+export async function requireSession(
+  opts: { allowPasswordChange?: boolean } = {},
+): Promise<Session> {
+  // Read the session from the database, not the 5-minute signed cookie cache, so a demotion,
+  // ban, removal or "sign out other devices" takes effect on the next API call. (proxy.ts still
+  // uses the cache: it only decides page redirects and is not the security boundary.)
+  const session = await auth.api.getSession({
+    headers: await headers(),
+    query: { disableCookieCache: true },
+  });
   if (!session) throw new HttpError(401, "Not authenticated");
+  if (session.user.mustChangePassword && !opts.allowPasswordChange) {
+    throw forbidden(PASSWORD_CHANGE_REQUIRED);
+  }
   return session;
 }
 

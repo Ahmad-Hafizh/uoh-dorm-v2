@@ -1,20 +1,41 @@
 import { z } from "zod";
 import { StudentFormData } from "./types";
+import {
+  UNIVERSITY_ID_ERROR,
+  isValidUniversityId,
+  normalizeUniversityId,
+} from "@/lib/university-id";
 
 // ─── Zod Schema & Form Types ──────────────────────────────────────────────────
 
+/**
+ * Required when creating a student (the registration sheet): Arabic/English name, university ID,
+ * nationality, phone, passport and residency number. Everything else is optional and is usually
+ * filled in later in edit mode. Password is optional: empty → the university ID (e.g. S202120),
+ * and the student must change it at first sign-in.
+ */
 export const studentFormSchema = z.object({
-  email: z.string().optional(),
-  password: z.string().optional(),
+  email: z
+    .string()
+    .optional()
+    .refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Invalid email / بريد غير صالح"),
+  password: z
+    .string()
+    .optional()
+    .refine((v) => !v || v.length >= 8, "8+ characters / ٨ أحرف على الأقل"),
   arabicName: z.string().min(1, "الاسم بالعربي مطلوب / Arabic name is required"),
   englishName: z.string().min(1, "الاسم بالإنجليزية مطلوب / English name is required"),
   universityId: z
     .union([z.string(), z.number()])
     .transform((val) => String(val))
-    .refine((v) => v.trim().length > 0, "الرقم الجامعي مطلوب / University ID is required"),
+    .refine((v) => v.trim().length > 0, "الرقم الجامعي مطلوب / University ID is required")
+    .refine(
+      (v) => !v.trim() || isValidUniversityId(normalizeUniversityId(v)),
+      `University ID ${UNIVERSITY_ID_ERROR}`,
+    ),
   arrivalDate: z.string().optional().nullable(),
-  programStudy: z.string().min(1, "البرنامج الأكاديمي مطلوب / Academic program is required"),
-  academicYear: z.string().min(1, "السنة الدراسية مطلوبة / Academic year is required"),
+  programStudy: z.string().optional(),
+  academicYear: z.string().optional(),
   residenceStatus: z.enum(["INSIDE_SAKAN", "OUTSIDE_SAKAN"]).default("INSIDE_SAKAN"),
   room_number: z.string().optional().nullable(),
   address: z.string().optional().nullable(),
@@ -22,12 +43,15 @@ export const studentFormSchema = z.object({
   adminNotes: z.string().optional().nullable(),
   nationality: z.string().min(1, "الجنسية مطلوبة / Nationality is required"),
   passport_number: z.string().min(1, "رقم الجواز مطلوب / Passport number is required"),
-  passport_expiry: z.string().min(1, "تاريخ انتهاء الجواز مطلوب / Passport expiry is required"),
+  passport_expiry: z.string().optional(),
   residency_number: z
     .string()
-    .min(10, "Nomor identitas minimal 10 digit")
-    .regex(/^[234]\d{9}$/, "Nomor identitas harus 10 digit dan diawali dengan angka 2, 3, atau 4"),
-  residency_expiry: z.string().min(1, "تاريخ انتهاء الهوية مطلوب / Identity expiry is required"),
+    .min(1, "رقم الإقامة مطلوب / Residency number is required")
+    .regex(
+      /^[234]\d{9}$/,
+      "١٠ أرقام تبدأ بـ ٢ أو ٣ أو ٤ / 10 digits starting with 2, 3 or 4",
+    ),
+  residency_expiry: z.string().optional(),
   residency_type: z.enum(["IQOMAH", "STUDENT_VISA"]).default("IQOMAH"),
   phone: z.string().min(1, "رقم الهاتف مطلوب / Phone is required"),
   passport_file_id: z.string().nullable().optional(),
@@ -41,7 +65,7 @@ export const EMPTY_FORM: StudentFormData = {
   universityId: "",
   arrivalDate: "",
   programStudy: "",
-  academicYear: "2026/2027",
+  academicYear: "",
   residenceStatus: "INSIDE_SAKAN",
   room_number: "",
   address: "",
