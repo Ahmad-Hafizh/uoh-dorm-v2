@@ -1,0 +1,125 @@
+import axios from "axios";
+import { useEffect, useState, useMemo } from "react";
+import { api, formatApiError } from "@/lib/api";
+import { useI18n } from "@/context/I18nContext";
+import { useAuth } from "@/context/AuthContext";
+import { toast } from "sonner";
+import { DashboardData } from "./studentDashboard";
+
+export function useStudentDashboard() {
+  const { t, lang } = useI18n();
+  const { user } = useAuth();
+  const [error, setError] = useState(false);
+  const [data, setData] = useState<DashboardData | null>(null);
+  // Dismissed document notification cards
+  const [dismissedDocIds, setDismissedDocIds] = useState<string[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem("dismissed_doc_updates");
+        return saved ? JSON.parse(saved) : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  });
+  const handleDismiss = (docId: string, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const updated = [...dismissedDocIds, docId];
+    setDismissedDocIds(updated);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("dismissed_doc_updates", JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+    }
+  };
+  useEffect(() => {
+    api
+      .get("/dashboard/student")
+      .then((r) => setData(r.data))
+      .catch(() => setError(true));
+  }, []);
+  const [acknowledgingId, setAcknowledgingId] = useState<string | null>(null);
+  const handleAcknowledge = async (id: string) => {
+    setAcknowledgingId(id);
+    try {
+      await api.post(`/announcements/${id}/acknowledge`);
+      toast.success(t("acknowledged_success"));
+      setData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          recent_announcements: prev.recent_announcements.map((a) =>
+            a.id === id
+              ? {
+                  ...a,
+                  has_acknowledged: true,
+                  acknowledged_count: (a.acknowledged_count || 0) + 1,
+                }
+              : a,
+          ),
+        };
+      });
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    } finally {
+      setAcknowledgingId(null);
+    }
+  };
+  // Smart Filtering for Document Updates
+  const filteredDocUpdates = useMemo(() => {
+    if (!data?.document_updates) return [];
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+
+    return data.document_updates.filter((doc) => {
+      // 1. Exclude dismissed
+      if (dismissedDocIds.includes(doc.id)) return false;
+
+      const normStatus = (doc.status || "").toLowerCase();
+
+      // 2. Never show cancelled in dashboard
+      if (normStatus === "cancelled") return false;
+
+      // 3. Active requests (pending or in_progress)
+      if (normStatus === "pending" || normStatus === "in_progress") return true;
+
+      // 4. Unread updates
+      if (doc.is_unread) return true;
+
+      // 5. Completed requests with result file within last 7 days
+      if (normStatus === "completed" && doc.result_file_id) {
+        const docTime = new Date(doc.updated_at || doc.created_at).getTime();
+        if (docTime >= sevenDaysAgo) return true;
+      }
+
+      return false;
+    });
+  }, [data?.document_updates, dismissedDocIds]);
+  // Hard limit: Show top 2 items only
+  const visibleDocUpdates = filteredDocUpdates.slice(0, 2);
+  const extraDocCount = filteredDocUpdates.length - visibleDocUpdates.length;
+
+  return {
+    t,
+    lang,
+    user,
+    error,
+    setError,
+    data,
+    setData,
+    dismissedDocIds,
+    setDismissedDocIds,
+    handleDismiss,
+    acknowledgingId,
+    setAcknowledgingId,
+    handleAcknowledge,
+    filteredDocUpdates,
+    visibleDocUpdates,
+    extraDocCount,
+  };
+}
+
+export type StudentDashboardState = ReturnType<typeof useStudentDashboard>;
