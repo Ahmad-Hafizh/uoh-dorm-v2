@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -18,7 +19,7 @@ import {
   DialogTrigger,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Plus } from "lucide-react";
+import { Plus, Loader2 } from "lucide-react";
 import { StaffPageState } from "../_lib/useStaffPage";
 
 export function StaffHeader({ state }: { state: StaffPageState }) {
@@ -77,8 +78,7 @@ export function StaffHeader({ state }: { state: StaffPageState }) {
             </div>
             <div className="space-y-1.5">
               <Label>{editing ? t("change_password") : t("password")}</Label>
-              <Input
-                type="password"
+              <PasswordInput
                 required={!editing}
                 placeholder={editing ? t("leave_blank_keep") : ""}
                 value={form.password}
@@ -90,7 +90,7 @@ export function StaffHeader({ state }: { state: StaffPageState }) {
                 {t("cancel")}
               </Button>
               <Button type="submit" disabled={saving} data-testid="staff-submit">
-                {saving ? "…" : t("save")}
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : t("save")}
               </Button>
             </DialogFooter>
           </form>

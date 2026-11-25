@@ -2,15 +2,17 @@
 
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { Plus, Lock, Unlock, Sliders } from "lucide-react";
+import { Plus, Lock, Unlock, Sliders, Layers } from "lucide-react";
 import { DocumentsPageState } from "../_lib/useDocumentsPage";
 import { NewDocumentRequest } from "./NewDocumentRequest";
 
 export function DocumentsHeader({ state }: { state: DocumentsPageState }) {
   const {
     t,
+    lang,
     filteredRows,
     isStaff,
+    setManageTypesOpen,
     handleOpenPrintSettings,
     systemSettings,
     togglingWindow,
@@ -25,15 +27,29 @@ export function DocumentsHeader({ state }: { state: DocumentsPageState }) {
     <div className="flex flex-wrap items-end justify-between gap-4 print:hidden">
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t("documents")}</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          {filteredRows.length} {t("documents").toLowerCase()}
-        </p>
+        {isStaff && (
+          <p className="text-muted-foreground mt-1 text-sm">
+            {filteredRows.length} {t("documents").toLowerCase()}
+          </p>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        {/* Admin / Staff Controls: Print Settings & Ticket Window Toggle */}
+        {/* Admin / Staff Controls: Manage Types, Print Settings & Ticket Window Toggle */}
         {isStaff && (
           <>
+            {/* Manage Owned Document & Request Types */}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setManageTypesOpen(true)}
+              className="gap-1.5 bg-white"
+              data-testid="manage-doc-types-btn"
+            >
+              <Layers className="h-4 w-4 text-primary" />
+              <span>{lang === "ar" ? "إدارة الأنواع" : "Manage Types"}</span>
+            </Button>
+
             {/* Print Settings Button */}
             <Button
               variant="outline"

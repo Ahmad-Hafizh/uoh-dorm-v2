@@ -161,15 +161,27 @@ async function findConflicts(
     input.profile.documents.create.find((d) => d.type === type)?.number ?? null;
 
   const ids = inputs.map((i) => i.account.universityId);
+  const emails = inputs.map((i) => i.account.email);
   const passports = inputs.map((i) => numberOf(i, "PASSPORT"));
   const residencies = inputs.map((i) => numberOf(i, "RESIDENCY"));
   const present = (xs: (string | null)[]) => xs.filter((x): x is string => !!x);
+  const presentEmails = present(emails);
 
-  const [takenUsers, takenDocs] = await Promise.all([
+  const [takenUsers, takenEmails, takenDocs] = await Promise.all([
     prisma.user.findMany({
       where: { universityId: { in: ids } },
       select: { universityId: true },
     }),
+    presentEmails.length
+      ? prisma.user.findMany({
+          where: {
+            OR: presentEmails.map((email) => ({
+              email: { equals: email, mode: "insensitive" as const },
+            })),
+          },
+          select: { email: true },
+        })
+      : Promise.resolve([]),
     prisma.studentDocument.findMany({
       where: {
         OR: [
@@ -203,6 +215,11 @@ async function findConflicts(
     new Set(takenUsers.map((u) => u.universityId)),
     "University ID",
     (v) => String(formatUniversityId(v)),
+  );
+  check(
+    emails.map((e) => e?.toLowerCase() ?? null),
+    new Set(takenEmails.map((u) => u.email?.toLowerCase() ?? null)),
+    "Email",
   );
   check(passports, takenOf("PASSPORT"), "Passport number");
   check(residencies, takenOf("RESIDENCY"), "Residency number");

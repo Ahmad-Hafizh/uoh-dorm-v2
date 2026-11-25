@@ -1,10 +1,11 @@
 "use client";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   type LucideIcon,
-  LayoutDashboard,
+  Home,
   Users,
   MessageSquareWarning,
   FileText,
@@ -14,12 +15,14 @@ import {
   LogOut,
   Menu,
   Globe,
-  ChevronRight,
   ShieldCheck,
   ClipboardList,
+  MoreVertical,
+  Check,
 } from "lucide-react";
 import { useSession, signOut } from "@/lib/auth-client"; // ✅ Better Auth
 import type { SessionUser } from "@/lib/auth-client";
+import { formatUniversityId } from "@/lib/university-id";
 import { useI18n } from "@/context/I18nContext";
 import { useNotifications } from "@/context/NotificationsContext";
 import { api } from "@/lib/api";
@@ -55,18 +58,21 @@ function NavItem({
     <Link
       href={to}
       data-testid={testid}
-      className={`group flex items-center gap-3 rounded-md px-3 py-2.5 text-sm transition-colors min-w-0 ${
+      className={`group flex items-center gap-3.5 rounded-xl px-3.5 py-2.5 text-[14px] transition-colors min-w-0 ${
         isActive
-          ? "bg-primary/10 text-primary font-semibold"
-          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+          ? "bg-neutral-100 text-neutral-950 font-semibold"
+          : "text-neutral-500 font-medium hover:bg-neutral-100/70 hover:text-neutral-900"
       }`}
     >
-      <Icon className="h-4 w-4 shrink-0" />
+      <Icon
+        className={`h-[18px] w-[18px] shrink-0 transition-colors ${
+          isActive
+            ? "text-neutral-950 stroke-[2.2]"
+            : "text-neutral-400 stroke-[1.75] group-hover:text-neutral-700"
+        }`}
+      />
       <span className="truncate flex-1 min-w-0">{label}</span>
       {badge}
-      {!badge && (
-        <ChevronRight className="ms-auto h-3.5 w-3.5 opacity-0 group-hover:opacity-100 rtl-flip transition-opacity shrink-0" />
-      )}
     </Link>
   );
 }
@@ -76,7 +82,7 @@ function NumberBadge({ count, testid }: { count?: number; testid: string }) {
   if (!count) return null;
   return (
     <span
-      className="ms-auto grid min-w-[20px] h-5 px-1.5 place-items-center rounded-full bg-red-500 text-white text-[10px] font-bold ring-2 ring-white tabular-nums shrink-0"
+      className="ms-auto grid min-w-[20px] h-5 px-1.5 place-items-center rounded-full bg-red-500 text-white text-[10px] font-bold tabular-nums shrink-0"
       data-testid={testid}
     >
       {count > 99 ? "99+" : count}
@@ -90,6 +96,11 @@ function SidebarContent({
   docsIncomplete,
   counts,
   role,
+  userName,
+  userSubtitle,
+  initials,
+  onProfile,
+  onSignOut,
 }: {
   onNav?: () => void;
   docsIncomplete?: boolean;
@@ -102,40 +113,44 @@ function SidebarContent({
     documents_pending?: number;
   };
   role?: string;
+  userName: string;
+  userSubtitle: string;
+  initials: string;
+  onProfile: () => void;
+  onSignOut: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang, setLang } = useI18n();
   const isStaff = role === "ADMIN" || role === "STAFF";
   const isAdmin = role === "ADMIN";
 
   return (
     <div className="flex h-full flex-col w-full min-w-0 overflow-hidden bg-white">
-      <div className="flex items-center gap-3 px-5 py-6 border-b border-slate-200 shrink-0">
-        <div className="grid h-10 w-10 place-items-center rounded-lg bg-primary text-primary-foreground font-bold text-lg shrink-0">
-          H
-        </div>
-        <div className="min-w-0 flex-1 pe-6">
-          <div className="text-sm font-bold leading-tight truncate" title={t("app_full")}>
-            {t("app_full")}
-          </div>
-          <div className="text-xs text-muted-foreground truncate" title={t("tagline")}>
-            {t("tagline")}
-          </div>
-        </div>
+      {/* Top Emblem */}
+      <div className="flex items-center px-6 pt-7 pb-6 shrink-0">
+        <Link
+          href="/"
+          onClick={onNav}
+          className="inline-flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300"
+          title={t("app_full")}
+        >
+          <Image
+            src="/uoh-crest.png"
+            alt={t("app_full")}
+            width={36}
+            height={46}
+            className="h-11 w-auto object-contain shrink-0"
+            priority
+          />
+          <span className="flex flex-col text-[15px] font-bold leading-[1.1] tracking-tight text-[#1B3A6B]">
+            <span>UOH</span>
+            <span>Dorm</span>
+          </span>
+        </Link>
       </div>
 
-      <nav className="flex-1 space-y-1 p-3 overflow-y-auto min-h-0" onClick={onNav}>
-        <NavItem to="/" icon={LayoutDashboard} label={t("dashboard")} testid="nav-dashboard" />
-        {isStaff && (
-          <NavItem to="/students" icon={Users} label={t("students")} testid="nav-students" />
-        )}
-        {isAdmin && (
-          <NavItem
-            to="/staff"
-            icon={ShieldCheck}
-            label={t("staff_management")}
-            testid="nav-staff"
-          />
-        )}
+      {/* Navigation Links */}
+      <nav className="flex-1 space-y-1.5 px-4 py-1 overflow-y-auto min-h-0" onClick={onNav}>
+        <NavItem to="/" icon={Home} label={t("dashboard")} testid="nav-dashboard" />
         <NavItem
           to="/complaints"
           icon={MessageSquareWarning}
@@ -143,16 +158,11 @@ function SidebarContent({
           testid="nav-complaints"
         />
         <NavItem
-          to="/documents"
-          icon={FileText}
-          label={t("documents")}
-          testid="nav-documents"
-          badge={
-            <NumberBadge
-              count={role === "STUDENT" ? counts?.documents_updates : counts?.documents_pending}
-              testid="badge-documents"
-            />
-          }
+          to="/announcements"
+          icon={Megaphone}
+          label={t("announcements")}
+          testid="nav-announcements"
+          badge={<NumberBadge count={counts?.announcements_unread} testid="badge-announcements" />}
         />
         <NavItem
           to="/forms"
@@ -161,6 +171,17 @@ function SidebarContent({
           testid="nav-forms"
           badge={<NumberBadge count={counts?.forms_unread} testid="badge-forms" />}
         />
+        {isAdmin && (
+          <NavItem
+            to="/staff"
+            icon={ShieldCheck}
+            label={t("staff_management")}
+            testid="nav-staff"
+          />
+        )}
+        {isStaff && (
+          <NavItem to="/students" icon={Users} label={t("students")} testid="nav-students" />
+        )}
         <NavItem
           to="/permissions"
           icon={CalendarCheck}
@@ -174,21 +195,19 @@ function SidebarContent({
           }
         />
         <NavItem
-          to="/announcements"
-          icon={Megaphone}
-          label={t("announcements")}
-          testid="nav-announcements"
-          badge={<NumberBadge count={counts?.announcements_unread} testid="badge-announcements" />}
-        />
-        <NavItem
-          to="/profile"
-          icon={UserCircle2}
-          label={t("profile")}
-          testid="nav-profile"
+          to="/documents"
+          icon={FileText}
+          label={t("documents")}
+          testid="nav-documents"
           badge={
-            docsIncomplete ? (
+            (role === "STUDENT" ? counts?.documents_updates : counts?.documents_pending) ? (
+              <NumberBadge
+                count={role === "STUDENT" ? counts?.documents_updates : counts?.documents_pending}
+                testid="badge-documents"
+              />
+            ) : docsIncomplete ? (
               <span
-                className="ms-auto grid h-5 w-5 place-items-center rounded-full bg-red-500 text-white text-[10px] font-bold ring-2 ring-white shrink-0"
+                className="ms-auto grid h-5 w-5 place-items-center rounded-full bg-red-500 text-white text-[10px] font-bold shrink-0"
                 data-testid="profile-badge-missing"
                 title="Missing documents"
               >
@@ -197,10 +216,89 @@ function SidebarContent({
             ) : null
           }
         />
+        <NavItem
+          to="/profile"
+          icon={UserCircle2}
+          label={t("profile")}
+          testid="nav-profile"
+        />
       </nav>
 
-      <div className="p-4 border-t border-slate-200 text-[11px] text-muted-foreground shrink-0 bg-slate-50/50">
-        <div className="truncate">© University of Hail · 2026</div>
+      {/* Bottom User Profile Popover */}
+      <div className="px-4 py-4 mt-auto shrink-0">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              data-testid="user-menu"
+              className="flex w-full items-center gap-3 rounded-2xl p-2 hover:bg-neutral-100/80 transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300"
+            >
+              <Avatar className="h-10 w-10 shrink-0">
+                <AvatarFallback className="bg-neutral-100 text-neutral-700 text-xs font-semibold">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0 flex-1 leading-tight">
+                <div className="text-[13px] font-semibold text-neutral-900 truncate">
+                  {userName}
+                </div>
+                <div className="text-[11px] text-neutral-400 truncate mt-0.5">
+                  {userSubtitle}
+                </div>
+              </div>
+              <span className="grid h-8 w-8 place-items-center rounded-lg text-neutral-400 shrink-0">
+                <MoreVertical className="h-4 w-4" />
+              </span>
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="end" sideOffset={8} className="w-56">
+            <DropdownMenuLabel className="font-normal">
+              <div className="text-xs font-semibold truncate">{userName}</div>
+              <div className="text-[11px] text-muted-foreground truncate">{userSubtitle}</div>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => {
+                onNav?.();
+                onProfile();
+              }}
+              data-testid="user-menu-profile"
+            >
+              <UserCircle2 className="me-2 h-4 w-4" />
+              {t("profile")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground py-1">
+              <Globe className="h-3.5 w-3.5" />
+              {t("language")}
+            </DropdownMenuLabel>
+            <DropdownMenuItem
+              onClick={() => setLang("en")}
+              data-testid="lang-en"
+              className="justify-between"
+            >
+              <span>English</span>
+              {lang === "en" && <Check className="h-3.5 w-3.5 text-neutral-900" />}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => setLang("ar")}
+              data-testid="lang-ar"
+              className="justify-between"
+            >
+              <span>العربية</span>
+              {lang === "ar" && <Check className="h-3.5 w-3.5 text-neutral-900" />}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={onSignOut}
+              className="text-destructive focus:text-destructive"
+              data-testid="user-menu-logout"
+            >
+              <LogOut className="me-2 h-4 w-4" />
+              {t("sign_out")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );
@@ -209,7 +307,7 @@ function SidebarContent({
 // ─── Layout (default export) ──────────────────────────────────────────────────
 export default function Layout({ children }: { children: React.ReactNode }) {
   const { data: session } = useSession(); // ✅ Better Auth
-  const { t, lang, setLang } = useI18n();
+  const { t, lang } = useI18n();
   const { counts } = useNotifications();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [studentProfile, setStudentProfile] = useState<{
@@ -218,11 +316,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   } | null>(null);
   const router = useRouter();
 
-  // Simpan role ke dalam variabel dengan aman
-  const role = session?.user ? (session.user as SessionUser).role : undefined;
+  const sessionUser = session?.user as SessionUser | undefined;
+  const role = sessionUser?.role;
 
-  const userName = session?.user?.name ?? "?";
-  const userEmail = session?.user?.email ?? "";
+  const userName = sessionUser?.name ?? "?";
+  const userEmail = sessionUser?.email ?? "";
+  const userSubtitle =
+    userEmail || formatUniversityId(sessionUser?.username) || role || "";
 
   useEffect(() => {
     if (role === "STUDENT") {
@@ -248,117 +348,64 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     .toUpperCase();
 
   const handleSignOut = async () => {
-    // Better Auth clears the httpOnly session cookie server-side
     await signOut();
-    // The route guard in screen.tsx will redirect to /login automatically
-    // but we also push manually for instant feedback
     router.push("/login");
   };
 
+  const handleProfile = () => {
+    router.push("/profile");
+  };
+
   return (
-    <div className="min-h-screen bg-background">
-      {/* ── Desktop sidebar ──────────────────────────────── */}
-      <aside className="hidden lg:flex fixed inset-y-0 start-0 w-72 border-e border-slate-200 bg-white z-30 overflow-hidden print:hidden">
-        <SidebarContent docsIncomplete={docsIncomplete} counts={counts} role={role} />
+    <div className="min-h-screen bg-slate-50/80">
+      {/* ── Desktop floating rounded sidebar ─────────────── */}
+      <aside className="hidden lg:flex fixed inset-y-3 start-3 w-[264px] rounded-3xl bg-white border border-neutral-200/70 shadow-[0_4px_24px_rgba(15,23,42,0.05)] z-30 overflow-hidden print:hidden">
+        <SidebarContent
+          docsIncomplete={docsIncomplete}
+          counts={counts}
+          role={role}
+          userName={userName}
+          userSubtitle={userSubtitle}
+          initials={initials}
+          onProfile={handleProfile}
+          onSignOut={handleSignOut}
+        />
       </aside>
 
       {/* ── Content wrapper ──────────────────────────────── */}
-      <div className="lg:ps-72 min-h-screen flex flex-col print:ps-0 print:m-0">
-        {/* Top bar */}
-        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/85 backdrop-blur-md print:hidden">
-          <div className="flex items-center gap-3 px-4 sm:px-6 h-16">
-            {/* Mobile menu */}
-            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-              <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="lg:hidden" data-testid="menu-toggle">
-                  <Menu className="h-5 w-5" />
-                </Button>
-              </SheetTrigger>
-              <SheetContent
-                side={lang === "ar" ? "right" : "left"}
-                className="w-72 p-0 overflow-hidden"
+      <div className="lg:ps-[288px] min-h-screen flex flex-col print:ps-0 print:m-0">
+        {/* Mobile-only menu trigger (no top bar on desktop) */}
+        <div className="lg:hidden flex items-center gap-2 px-4 pt-4 print:hidden">
+          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+            <SheetTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon"
+                className="rounded-xl bg-white shadow-xs"
+                data-testid="menu-toggle"
               >
-                <SheetTitle className="sr-only">{t("app_name")}</SheetTitle>
-                <SidebarContent
-                  onNav={() => setMobileOpen(false)}
-                  docsIncomplete={docsIncomplete}
-                  counts={counts}
-                  role={role}
-                />
-              </SheetContent>
-            </Sheet>
-
-            <div className="ms-1 lg:ms-0">
-              <div className="text-sm font-semibold">{t("app_name")}</div>
-              <div className="text-[11px] text-muted-foreground -mt-0.5">{t("tagline")}</div>
-            </div>
-
-            <div className="ms-auto flex items-center gap-2">
-              {/* Language switcher */}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-1.5"
-                    data-testid="lang-switcher"
-                  >
-                    <Globe className="h-4 w-4" />
-                    <span className="text-xs font-semibold">{lang.toUpperCase()}</span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuLabel>{t("language")}</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => setLang("en")} data-testid="lang-en">
-                    English
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setLang("ar")} data-testid="lang-ar">
-                    العربية
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-
-              {/* User menu */}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" className="gap-2 h-9 px-2" data-testid="user-menu">
-                    <Avatar className="h-7 w-7">
-                      <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
-                        {initials}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="hidden sm:block text-start leading-tight">
-                      <div className="text-xs font-semibold truncate max-w-[140px]">{userName}</div>
-                      <div className="text-[10px] text-muted-foreground uppercase tracking-wide">
-                        {role}
-                      </div>
-                    </div>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52">
-                  <DropdownMenuLabel>{userEmail}</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={() => router.push("/profile")}
-                    data-testid="user-menu-profile"
-                  >
-                    <UserCircle2 className="me-2 h-4 w-4" />
-                    {t("profile")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={handleSignOut}
-                    className="text-destructive focus:text-destructive"
-                    data-testid="user-menu-logout"
-                  >
-                    <LogOut className="me-2 h-4 w-4" />
-                    {t("sign_out")}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
-        </header>
+                <Menu className="h-5 w-5" />
+              </Button>
+            </SheetTrigger>
+            <SheetContent
+              side={lang === "ar" ? "right" : "left"}
+              className="w-[272px] p-0 overflow-hidden rounded-e-3xl"
+            >
+              <SheetTitle className="sr-only">{t("app_name")}</SheetTitle>
+              <SidebarContent
+                onNav={() => setMobileOpen(false)}
+                docsIncomplete={docsIncomplete}
+                counts={counts}
+                role={role}
+                userName={userName}
+                userSubtitle={userSubtitle}
+                initials={initials}
+                onProfile={handleProfile}
+                onSignOut={handleSignOut}
+              />
+            </SheetContent>
+          </Sheet>
+        </div>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 print:p-0 print:m-0">{children}</main>
       </div>

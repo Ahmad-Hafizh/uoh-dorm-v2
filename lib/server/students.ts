@@ -30,8 +30,23 @@ import {
 
 // ─── Shared validators ──────────────────────────────────────────────────────
 
-const text = z.string().min(1);
-const optText = z.string().nullish();
+const text = z.string().min(1).max(500);
+const optText = z.string().max(500).nullish();
+/** Safe file reference: either a strict file-ID token or an https:// URL (rejects traversal & javascript:/data: URIs). */
+const FILE_ID_TOKEN = /^[a-zA-Z0-9_-]{1,128}$/;
+const fileRef = z
+  .string()
+  .min(1)
+  .max(2048)
+  .refine((v) => {
+    if (FILE_ID_TOKEN.test(v)) return true;
+    try {
+      const parsed = new URL(v);
+      return parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "must be a valid file ID or https:// URL");
 /** "YYYY-MM-DD" (or a full ISO string) → Date at UTC midnight, for @db.Date columns. */
 const date = z
   .string()
@@ -106,7 +121,7 @@ const profileShape = {
 };
 
 /** Missing, null or empty (cleared input) all report "required". */
-const required = z.string({ error: "required" }).min(1, "required");
+const required = z.string({ error: "required" }).min(1, "required").max(500);
 
 /** Updates may change the required fields but not clear them (null or "" → "required"). */
 const updateProfileSchema = z
@@ -181,6 +196,7 @@ const DOCUMENT_ALIASES: Record<StudentDocumentType, Partial<Record<DocField, rea
 
 function docValidator(type: StudentDocumentType, field: DocField) {
   if (field === "issuedAt" || field === "expiresAt") return date;
+  if (field === "fileUrl") return fileRef;
   if (field === "number" && type === "RESIDENCY") {
     return z.string().regex(RESIDENCY_NUMBER, "must be 10 digits starting with 2, 3 or 4");
   }
@@ -217,8 +233,8 @@ function parseDocuments(body: Record<string, unknown>) {
  *
  * Required: Arabic and English name, passport number, nationality, phone, university ID and
  * residency number. Optional: arrival date, room number, residence status (default
- * INSIDE_SAKAN) and password. Without a password the initial password is the university ID as
- * displayed (e.g. "S202120"); either way the student must change it at first sign-in.
+ * INSIDE_SAKAN) and password. Without a password the initial password is the university number
+ * without the leading "S" (e.g. "202120"); either way the student must change it at first sign-in.
  */
 const createStudentSchema = z.object({
   arabicName: required,
@@ -291,7 +307,7 @@ export function parseCreateStudent(body: Record<string, unknown>) {
     account: {
       universityId: v.universityId,
       email: null,
-      password: v.password ?? formatUniversityId(v.universityId)!,
+      password: v.password ?? v.universityId,
       passwordIsDefault: !v.password,
     },
     profile,
@@ -299,7 +315,121 @@ export function parseCreateStudent(body: Record<string, unknown>) {
   };
 }
 
-export type CreateStudentInput = ReturnType<typeof parseCreateStudent>;
+export type CreateStudentInput = {
+  account: {
+    universityId: string;
+    email: string | null;
+    password: string;
+    passwordIsDefault: boolean;
+  };
+  profile: Omit<Prisma.StudentCreateInput, "user" | "documents"> & {
+    documents: {
+      create: Prisma.StudentDocumentCreateWithoutStudentInput[];
+    };
+  };
+  name: string;
+};
+
+const singleCreateStudentSchema = createStudentSchema.extend({
+  email: z
+    .string({ error: "required" })
+    .min(1, "required")
+    .pipe(z.email())
+    .transform((e) => e.toLowerCase()),
+  address: optText,
+  academicYear: optText,
+  academicStatus: z
+    .enum(["ACTIVE", "ON_LEAVE"])
+    .nullish()
+    .transform((v) => v ?? "ACTIVE"),
+});
+
+/**
+ * Body of single POST /api/students → account + profile.
+ * Requires email alongside the registration-sheet fields, and persists any optional academic,
+ * housing, or document fields supplied in the form. Bulk creation (POST /api/students/bulk)
+ * continues using parseCreateStudent unchanged.
+ */
+export async function parseSingleCreateStudent(
+  body: Record<string, unknown>,
+): Promise<CreateStudentInput> {
+  const v = singleCreateStudentSchema.parse({
+    email: pick(body, ["email"]),
+    arabicName: pick(body, ALIASES.arabicName),
+    englishName: pick(body, ALIASES.englishName),
+    universityId: pick(body, ALIASES.universityId),
+    nationality: pick(body, ALIASES.nationality),
+    phone: pick(body, ALIASES.phone),
+    passportNumber: pick(body, DOCUMENT_ALIASES.PASSPORT.number!),
+    residencyNumber: pick(body, DOCUMENT_ALIASES.RESIDENCY.number!),
+    arrivalDate: pick(body, ALIASES.arrivalDate),
+    roomNumber: pick(body, ALIASES.roomNumber),
+    address: pick(body, ALIASES.address),
+    residenceStatus: pick(body, ALIASES.residenceStatus),
+    academicYear: pick(body, ALIASES.academicYear),
+    academicStatus: pick(body, ALIASES.academicStatus),
+    password: pick(body, ["password"]),
+  });
+
+  const programRef = readProgramRef(body);
+  let programId: string | null = null;
+  if (programRef !== undefined && programRef !== null) {
+    const [resolved] = await resolveProgramRefs([programRef]);
+    programId = resolved ?? null;
+  }
+
+  const parsedDocs = parseDocuments(body);
+  const documentsCreate: Prisma.StudentDocumentCreateWithoutStudentInput[] = [];
+
+  const passportDoc = parsedDocs.get("PASSPORT") ?? {};
+  documentsCreate.push({
+    type: "PASSPORT",
+    ...passportDoc,
+    number: v.passportNumber,
+  });
+
+  const residencyDoc = parsedDocs.get("RESIDENCY") ?? {};
+  documentsCreate.push({
+    type: "RESIDENCY",
+    ...residencyDoc,
+    number: v.residencyNumber,
+  });
+
+  for (const [type, values] of parsedDocs.entries()) {
+    if (type === "PASSPORT" || type === "RESIDENCY") continue;
+    const hasValue = Object.values(values).some((val) => val !== null && val !== undefined);
+    if (hasValue) {
+      documentsCreate.push({ type, ...values });
+    }
+  }
+
+  const profile = {
+    arabicName: v.arabicName,
+    nationality: v.nationality,
+    phone: v.phone,
+    arrivalDate: v.arrivalDate ?? null,
+    ...(programId ? { program: { connect: { id: programId } } } : {}),
+    academicYear: v.academicYear ?? null,
+    academicStatus: v.academicStatus,
+    residenceStatus: v.residenceStatus,
+    roomNumber: v.residenceStatus === "INSIDE_SAKAN" ? (v.roomNumber ?? null) : null,
+    address: v.residenceStatus === "OUTSIDE_SAKAN" ? (v.address ?? null) : null,
+    documents: {
+      create: documentsCreate,
+    },
+  } satisfies CreateStudentInput["profile"];
+
+  return {
+    account: {
+      universityId: v.universityId,
+      email: v.email,
+      password: v.password ?? v.universityId,
+      passwordIsDefault: !v.password,
+    },
+    profile,
+    name: v.englishName,
+  };
+}
 
 // ─── Update ─────────────────────────────────────────────────────────────────
 

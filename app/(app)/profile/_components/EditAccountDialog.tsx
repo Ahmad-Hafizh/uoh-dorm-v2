@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
@@ -10,7 +11,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { KeyRound } from "lucide-react";
+import { KeyRound, Loader2 } from "lucide-react";
 import { ProfilePageState } from "../_lib/useProfilePage";
 
 export function EditAccountDialog({ state }: { state: ProfilePageState }) {
@@ -44,8 +45,7 @@ export function EditAccountDialog({ state }: { state: ProfilePageState }) {
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">{t("change_password")}</Label>
-            <Input
-              type="password"
+            <PasswordInput
               placeholder={t("leave_blank_keep")}
               value={accountForm.password}
               onChange={(e) => setAccountForm({ ...accountForm, password: e.target.value })}
@@ -56,7 +56,7 @@ export function EditAccountDialog({ state }: { state: ProfilePageState }) {
               {t("cancel")}
             </Button>
             <Button type="submit" disabled={savingAccount}>
-              {savingAccount ? "…" : t("save")}
+              {savingAccount ? <Loader2 className="h-4 w-4 animate-spin" /> : t("save")}
             </Button>
           </DialogFooter>
         </form>

@@ -5,7 +5,7 @@ import { Pencil } from "lucide-react";
 import { ProfilePageState } from "../_lib/useProfilePage";
 
 export function ProfileHeader({ state }: { state: ProfilePageState }) {
-  const { t, isViewingStudent, openAccountModal, lang, openEditModal } = state;
+  const { t, isViewingStudent, openAccountModal, lang } = state;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t("profile")}</h1>
@@ -22,19 +22,6 @@ export function ProfileHeader({ state }: { state: ProfilePageState }) {
           >
             <Pencil className="h-4 w-4" />
             <span>{lang === "ar" ? "تعديل بيانات الحساب" : t("edit_account")}</span>
-          </Button>
-        )}
-
-        {/* Edit Student Profile Button */}
-        {isViewingStudent && (
-          <Button
-            onClick={openEditModal}
-            size="sm"
-            className="gap-2"
-            data-testid="edit-profile-btn"
-          >
-            <Pencil className="h-4 w-4" />
-            <span>{lang === "ar" ? "تعديل الملف الشخصي" : t("edit_profile")}</span>
           </Button>
         )}
       </div>

@@ -5,7 +5,14 @@ import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 import { useNotifications } from "@/context/NotificationsContext";
-import { DocumentRequest, StudentProfile, SystemSettingData } from "./types";
+import {
+  CustomRequestType,
+  DocumentRequest,
+  OwnedDocumentType,
+  StudentCustomDoc,
+  StudentProfile,
+  SystemSettingData,
+} from "./types";
 
 export function useDocumentsPage() {
   const { t, lang } = useI18n();
@@ -69,6 +76,13 @@ export function useDocumentsPage() {
   const [docToEdit, setDocToEdit] = useState<DocumentRequest | null>(null);
   const [docToCancel, setDocToCancel] = useState<DocumentRequest | null>(null);
   const [cancelling, setCancelling] = useState(false);
+
+  // Student Vault & Extensible Types state
+  const [studentTab, setStudentTab] = useState<"vault" | "requests">("vault");
+  const [manageTypesOpen, setManageTypesOpen] = useState(false);
+  const [ownedDocTypes, setOwnedDocTypes] = useState<OwnedDocumentType[]>([]);
+  const [customDocuments, setCustomDocuments] = useState<StudentCustomDoc[]>([]);
+  const [requestTypes, setRequestTypes] = useState<CustomRequestType[]>([]);
   const handleCancelDocument = async () => {
     if (!docToCancel) return;
     setCancelling(true);
@@ -100,10 +114,11 @@ export function useDocumentsPage() {
     try {
       const res = await api.get("/documents");
       setRows(res.data);
-      setLoaded(true);
     } catch (e) {
       if (loaded)
         toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    } finally {
+      setLoaded(true);
     }
   };
   const loadSystemSettings = async () => {
@@ -162,6 +177,149 @@ export function useDocumentsPage() {
       // Silent error for non-student
     }
   };
+  const patchStudentDocument = async (
+    field:
+      | "passport_file_id"
+      | "residency_file_id"
+      | "university_card_url"
+      | "passport_expiry"
+      | "residency_expiry",
+    value: string | null,
+  ) => {
+    try {
+      const res = await api.patch("/students/me", { [field]: value });
+      setStudentProfile(res.data);
+      toast.success(lang === "ar" ? "تم تحديث المستند بنجاح" : "Document updated");
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    }
+  };
+  const loadDocumentTypes = async () => {
+    try {
+      const [ownedRes, reqRes] = await Promise.all([
+        api.get("/document-types").catch(() => ({ data: [] })),
+        api.get("/document-request-types").catch(() => ({ data: [] })),
+      ]);
+      if (Array.isArray(ownedRes.data)) setOwnedDocTypes(ownedRes.data);
+      if (Array.isArray(reqRes.data)) setRequestTypes(reqRes.data);
+    } catch {
+      // Silent fallback while APIs are pending DB push
+    }
+  };
+  const loadCustomDocuments = async () => {
+    try {
+      const res = await api.get("/student-documents");
+      if (Array.isArray(res.data)) setCustomDocuments(res.data);
+    } catch {
+      // Silent fallback while APIs are pending DB push
+    }
+  };
+  const addCustomDocument = async (payload: {
+    documentTypeId: string | null;
+    customName: string | null;
+    number: string | null;
+    issuedAt: string | null;
+    expiresAt: string | null;
+    fileId: string | null;
+  }) => {
+    try {
+      const res = await api.post("/student-documents", payload);
+      setCustomDocuments((prev) => [res.data, ...prev]);
+      toast.success(lang === "ar" ? "تمت إضافة المستند" : "Document added");
+      return true;
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+      return false;
+    }
+  };
+  const updateCustomDocumentFile = async (id: string, fileId: string | null) => {
+    try {
+      const res = await api.patch(`/student-documents/${id}`, { fileId });
+      setCustomDocuments((prev) => prev.map((d) => (d.id === id ? res.data : d)));
+      toast.success(lang === "ar" ? "تم تحديث الملف" : "File updated");
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    }
+  };
+  const deleteCustomDocument = async (id: string) => {
+    try {
+      await api.delete(`/student-documents/${id}`);
+      setCustomDocuments((prev) => prev.filter((d) => d.id !== id));
+      toast.success(lang === "ar" ? "تم حذف المستند" : "Document deleted");
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    }
+  };
+  const createOwnedDocType = async (payload: {
+    nameEn: string;
+    nameAr: string | null;
+    hasNumber: boolean;
+    hasIssueDate: boolean;
+    hasExpiryDate: boolean;
+    hasIssuedBy: boolean;
+    studentCanUpload: boolean;
+  }) => {
+    try {
+      const res = await api.post("/document-types", payload);
+      setOwnedDocTypes((prev) => [...prev, res.data]);
+      toast.success(lang === "ar" ? "تمت إضافة نوع المستند" : "Document type added");
+      return true;
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+      return false;
+    }
+  };
+  const toggleOwnedDocType = async (id: string, active: boolean) => {
+    try {
+      const res = await api.patch(`/document-types/${id}`, { active });
+      setOwnedDocTypes((prev) => prev.map((dt) => (dt.id === id ? res.data : dt)));
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    }
+  };
+  const deleteOwnedDocType = async (id: string) => {
+    try {
+      await api.delete(`/document-types/${id}`);
+      setOwnedDocTypes((prev) => prev.filter((dt) => dt.id !== id));
+      toast.success(lang === "ar" ? "تم حذف نوع المستند" : "Document type deleted");
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    }
+  };
+  const createRequestType = async (payload: {
+    nameEn: string;
+    nameAr: string | null;
+    iqomahOnly: boolean;
+    requiresAttachment: boolean;
+    requiresResultFile: boolean;
+  }) => {
+    try {
+      const res = await api.post("/document-request-types", payload);
+      setRequestTypes((prev) => [...prev, res.data]);
+      toast.success(lang === "ar" ? "تمت إضافة نوع الطلب" : "Request type added");
+      return true;
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+      return false;
+    }
+  };
+  const toggleRequestTypeOpen = async (id: string, isOpen: boolean) => {
+    try {
+      const res = await api.patch(`/document-request-types/${id}`, { isOpen });
+      setRequestTypes((prev) => prev.map((rt) => (rt.id === id ? res.data : rt)));
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    }
+  };
+  const deleteRequestType = async (id: string) => {
+    try {
+      await api.delete(`/document-request-types/${id}`);
+      setRequestTypes((prev) => prev.filter((rt) => rt.id !== id));
+      toast.success(lang === "ar" ? "تم حذف نوع الطلب" : "Request type deleted");
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    }
+  };
   const loadAllStudentsForStaff = async () => {
     try {
       const res = await api.get("/students");
@@ -180,10 +338,12 @@ export function useDocumentsPage() {
   useEffect(() => {
     load();
     loadSystemSettings();
+    loadDocumentTypes();
     if (isStaff) {
       loadAllStudentsForStaff();
     } else {
       loadStudentProfile();
+      loadCustomDocuments();
       if (user && user.role === "student") {
         markRead("documents");
       }
@@ -401,6 +561,23 @@ export function useDocumentsPage() {
     loadSystemSettings,
     handleOpenPrintSettings,
     loadStudentProfile,
+    patchStudentDocument,
+    studentTab,
+    setStudentTab,
+    manageTypesOpen,
+    setManageTypesOpen,
+    ownedDocTypes,
+    customDocuments,
+    requestTypes,
+    addCustomDocument,
+    updateCustomDocumentFile,
+    deleteCustomDocument,
+    createOwnedDocType,
+    toggleOwnedDocType,
+    deleteOwnedDocType,
+    createRequestType,
+    toggleRequestTypeOpen,
+    deleteRequestType,
     loadAllStudentsForStaff,
     toggleTicketWindow,
     savePrintSettings,

@@ -2,7 +2,7 @@
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ShieldCheck, Lock, Unlock } from "lucide-react";
+import { ShieldCheck, Lock, Unlock, Loader2 } from "lucide-react";
 import { ProfilePageState } from "../_lib/useProfilePage";
 import { PermissionSection } from "./PermissionSection";
 import { PermissionRow } from "./PermissionRow";
@@ -227,7 +227,7 @@ export function ProfilePermissionsCard({ state }: { state: ProfilePageState }) {
 
             <div className="pt-2 flex justify-end">
               <Button type="submit" disabled={savingPermissions} data-testid="save-permissions-btn">
-                {savingPermissions ? "…" : lang === "ar" ? "حفظ التغييرات" : t("save_settings")}
+                {savingPermissions ? <Loader2 className="h-4 w-4 animate-spin" /> : lang === "ar" ? "حفظ التغييرات" : t("save_settings")}
               </Button>
             </div>
           </form>

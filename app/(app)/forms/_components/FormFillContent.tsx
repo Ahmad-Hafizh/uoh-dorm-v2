@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/select";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Clock, AlertTriangle } from "lucide-react";
+import { Clock, AlertTriangle, Loader2 } from "lucide-react";
 import FileUpload from "@/components/shared/FileUpload";
 import { FormFillState } from "../_lib/useFormFill";
 
@@ -175,7 +175,7 @@ export function FormFillContent({ state }: { state: FormFillState }) {
           </Button>
           {!isClosed && (
             <Button type="submit" disabled={saving} data-testid="submit-response-btn">
-              {saving ? "…" : isEdit ? t("update_response") : t("submit")}
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : isEdit ? t("update_response") : t("submit")}
             </Button>
           )}
         </DialogFooter>

@@ -16,8 +16,8 @@ const bodySchema = z.object({
 /**
  * POST /api/account/change-password — change the signed-in user's password (any role).
  * Also the only route open to accounts that must change their initial password: on success
- * it clears mustChangePassword, signs out other sessions and refreshes the session cookie
- * cache, so proxy.ts and requireSession stop redirecting/blocking right away.
+ * it clears mustChangePassword, revokes all other sessions, and signs out the current session
+ * so the user signs back in cleanly with their new password.
  */
 export const POST = handle(async (req: Request) => {
   const session = await requireSession({ allowPasswordChange: true });
@@ -34,8 +34,8 @@ export const POST = handle(async (req: Request) => {
     data: { mustChangePassword: false },
   });
   await auth.api.revokeOtherSessions({ headers: h });
-  // Re-read the session from the DB; this rewrites the cookie cache without the flag.
-  await auth.api.getSession({ headers: h, query: { disableCookieCache: true } });
+  // Terminate the current session server-side and clear session cookies.
+  await auth.api.signOut({ headers: h });
 
   return NextResponse.json({ ok: true });
 });

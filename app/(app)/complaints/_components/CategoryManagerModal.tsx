@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Layers, Trash2, Pencil } from "lucide-react";
+import { Layers, Trash2, Pencil, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ComplaintCategory } from "../_lib/types";
 
@@ -146,7 +146,7 @@ export function CategoryManagerModal({
                   </Button>
                 )}
                 <Button type="submit" size="sm" disabled={saving}>
-                  {saving ? "…" : editingCat ? t("save") : t("add")}
+                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : editingCat ? t("save") : t("add")}
                 </Button>
               </div>
             </div>

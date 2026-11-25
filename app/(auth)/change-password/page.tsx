@@ -3,22 +3,22 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import axios from "axios";
-import { KeyRound, LogOut } from "lucide-react";
+import { KeyRound, LogOut, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { useI18n } from "@/context/I18nContext";
 import { api, formatApiError } from "@/lib/api";
-import { authClient, signOut } from "@/lib/auth-client";
+import { signOut } from "@/lib/auth-client";
 
 /**
  * Change password. Accounts created with an initial password (students) are sent here by
- * proxy.ts until they set their own; anyone signed in can also use it.
+ * proxy.ts and app/(app)/layout.tsx until they set their own; anyone signed in can also use it.
  */
 export default function ChangePasswordPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const router = useRouter();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -43,11 +43,15 @@ export default function ChangePasswordPage() {
         currentPassword: current,
         newPassword: next,
       });
-      toast.success(t("password_changed"));
-      // Refresh the client session (no longer flagged); the response already rewrote the
-      // session cookie cache, so proxy.ts lets the next navigation through.
-      await authClient.getSession({ query: { disableCookieCache: true } });
-      router.replace("/");
+      toast.success(t("password_changed"), {
+        description:
+          lang === "ar"
+            ? "يرجى تسجيل الدخول مرة أخرى باستخدام كلمة المرور الجديدة."
+            : "Please sign in again using your new password.",
+      });
+      // Server already revoked the session; also clear the client-side Better Auth store.
+      await signOut().catch(() => {});
+      router.replace("/login");
       router.refresh();
     } catch (err) {
       toast.error(
@@ -77,9 +81,8 @@ export default function ChangePasswordPage() {
         <form onSubmit={submit} className="space-y-4" data-testid="change-password-form">
           <div className="space-y-2">
             <Label htmlFor="current-password">{t("current_password")}</Label>
-            <Input
+            <PasswordInput
               id="current-password"
-              type="password"
               required
               autoComplete="current-password"
               value={current}
@@ -89,9 +92,8 @@ export default function ChangePasswordPage() {
           </div>
           <div className="space-y-2">
             <Label htmlFor="new-password">{t("new_password")}</Label>
-            <Input
+            <PasswordInput
               id="new-password"
-              type="password"
               required
               minLength={8}
               maxLength={128}
@@ -103,9 +105,8 @@ export default function ChangePasswordPage() {
           </div>
           <div className="space-y-2">
             <Label htmlFor="confirm-password">{t("confirm_password")}</Label>
-            <Input
+            <PasswordInput
               id="confirm-password"
-              type="password"
               required
               autoComplete="new-password"
               value={confirm}
@@ -120,7 +121,7 @@ export default function ChangePasswordPage() {
             className="w-full h-11"
             data-testid="change-password-submit"
           >
-            {saving ? "…" : t("save")}
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : t("save")}
           </Button>
         </form>
 

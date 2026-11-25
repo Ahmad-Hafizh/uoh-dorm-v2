@@ -63,6 +63,52 @@ export interface StudentProfile {
   passport_file_id?: string | null;
   residency_file_id?: string | null;
   iqomah_file_id?: string | null;
+  universityCardUrl?: string | null;
+  university_card_url?: string | null;
+  universityCardIssueDate?: string | null;
+  university_card_issue_date?: string | null;
+  universityCardExpiry?: string | null;
+  university_card_expiry?: string | null;
+}
+
+export interface OwnedDocumentType {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAr?: string | null;
+  active: boolean;
+  hasNumber: boolean;
+  hasIssueDate: boolean;
+  hasExpiryDate: boolean;
+  hasIssuedBy: boolean;
+  studentCanUpload: boolean;
+}
+
+export interface StudentCustomDoc {
+  id: string;
+  documentTypeId?: string | null;
+  documentType?: OwnedDocumentType | null;
+  customName?: string | null;
+  number?: string | null;
+  issuedAt?: string | null;
+  expiresAt?: string | null;
+  issuedBy?: string | null;
+  fileId?: string | null;
+}
+
+export interface CustomRequestType {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAr?: string | null;
+  descriptionEn?: string | null;
+  descriptionAr?: string | null;
+  isSystem: boolean;
+  isActive: boolean;
+  isOpen: boolean;
+  iqomahOnly: boolean;
+  requiresAttachment: boolean;
+  requiresResultFile: boolean;
 }
 export interface SystemSettingData {
   id?: string;

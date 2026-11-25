@@ -60,7 +60,7 @@ export function FileThumb({
   useEffect(() => {
     let cancelled = false;
     api
-      .get(`/files/${fileId}`)
+      .get(`/files/${encodeURIComponent(fileId)}`)
       .then((r) => {
         if (!cancelled) setMeta(r.data);
       })
@@ -114,7 +114,7 @@ export function FileViewButton({
     if (!open || meta || error) return;
     let cancelled = false;
     api
-      .get(`/files/${fileId}`)
+      .get(`/files/${encodeURIComponent(fileId)}`)
       .then((r) => {
         if (!cancelled) setMeta(r.data);
       })
@@ -179,7 +179,7 @@ export function FilePreview({ fileId, className = "" }: { fileId: string; classN
   useEffect(() => {
     let cancelled = false;
     api
-      .get(`/files/${fileId}`)
+      .get(`/files/${encodeURIComponent(fileId)}`)
       .then((r) => {
         if (!cancelled) setMeta(r.data);
       })
