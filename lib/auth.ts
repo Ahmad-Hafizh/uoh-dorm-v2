@@ -2,14 +2,29 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { admin, username } from "better-auth/plugins";
 import { nextCookies } from "better-auth/next-js";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import prisma from "@/lib/prisma";
 import { ac, roles } from "@/lib/permissions";
+import { DEFAULT_PROFILE_EDIT_POLICY } from "@/lib/profile-edit-policy";
 import {
   UNIVERSITY_ID_MAX_DIGITS,
   isValidUniversityId,
   normalizeUniversityId,
 } from "@/lib/university-id";
+
+const trustedProxies = (process.env.TRUSTED_PROXIES ?? "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+const MUST_CHANGE_ALLOWED_AUTH_PATHS = new Set([
+  "/get-session",
+  "/sign-out",
+  "/sign-in/email",
+  "/sign-in/username",
+  "/change-password",
+  "/revoke-other-sessions",
+]);
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
@@ -19,6 +34,7 @@ export const auth = betterAuth({
     enabled: true,
     disableSignUp: true,
   },
+  disabledPaths: ["/is-username-available"],
   user: {
     modelName: "user",
     additionalFields: {
@@ -49,21 +65,59 @@ export const auth = betterAuth({
     nextCookies(),
   ],
   hooks: {
-    // Better Auth's self-service /update-user would otherwise let any signed-in user change or
-    // clear their own university ID (the username field). immutableUsername only covers string
-    // values, so reject the key outright, including null.
     before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/is-username-available") {
+        throw new APIError("NOT_FOUND", { message: "Not found" });
+      }
+
       const body = ctx.body as Record<string, unknown> | undefined;
       if (ctx.path === "/update-user" && body && Object.hasOwn(body, "username")) {
         throw new APIError("FORBIDDEN", { message: "The university ID can only be changed by staff" });
       }
+
+      // Enforce mustChangePassword quarantine and profile-edit policy on Better Auth routes too.
+      if (!MUST_CHANGE_ALLOWED_AUTH_PATHS.has(ctx.path)) {
+        const session = await getSessionFromCtx(ctx);
+        const user = session?.user as
+          | { role?: string | null; mustChangePassword?: boolean | null }
+          | undefined;
+        if (user?.mustChangePassword) {
+          throw new APIError("FORBIDDEN", { message: "Password change required" });
+        }
+        if (
+          ctx.path === "/update-user" &&
+          user?.role === "STUDENT" &&
+          !DEFAULT_PROFILE_EDIT_POLICY.allowEnglishName &&
+          body &&
+          (Object.hasOwn(body, "name") || Object.hasOwn(body, "image"))
+        ) {
+          throw new APIError("FORBIDDEN", {
+            message: "Profile name can only be changed by staff",
+          });
+        }
+      }
     }),
   },
   session: {
+    // Disabled so revocations, bans, role changes, and password changes take effect immediately
+    // across both custom routes and Better Auth's own /update-user and /list-sessions endpoints.
     cookieCache: {
-      enabled: true,
-      maxAge: 5 * 60,
+      enabled: false,
     },
+  },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [
+        "x-vercel-forwarded-for",
+        "cf-connecting-ip",
+        "x-real-ip",
+        "x-forwarded-for",
+      ],
+      ...(trustedProxies.length ? { trustedProxies } : {}),
+    },
+    useSecureCookies:
+      process.env.NODE_ENV === "production" &&
+      !(process.env.BETTER_AUTH_URL ?? "").startsWith("http://"),
   },
 });
 

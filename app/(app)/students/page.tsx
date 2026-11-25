@@ -1,6 +1,7 @@
 "use client";
 
 import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { useStudentsPage } from "./_lib/useStudentsPage";
 import { StudentsHeader } from "./_components/StudentsHeader";
 import { StudentsFilterTabs } from "./_components/StudentsFilterTabs";
@@ -14,23 +15,45 @@ import { StudentsPageSkeleton } from "./_components/StudentsPageSkeleton";
 export default function StudentsPage() {
   const state = useStudentsPage();
   if (!state.loaded) return <StudentsPageSkeleton />;
-  const { sorted, t } = state;
+  const { sorted, t, lang, confirmTarget, setConfirmTarget, confirmLoading, executeConfirmDelete } =
+    state;
+
+  const confirmTitle =
+    confirmTarget?.kind === "program"
+      ? lang === "ar"
+        ? "حذف البرنامج الدراسي"
+        : "Delete study program"
+      : lang === "ar"
+        ? "حذف الطالب"
+        : "Delete student";
+
+  const confirmDescription =
+    confirmTarget?.kind === "program"
+      ? lang === "ar"
+        ? `هل أنت متأكد من حذف البرنامج "${confirmTarget.program.name_ar || confirmTarget.program.name_en}"؟`
+        : `Are you sure you want to delete "${confirmTarget.program.name_en || confirmTarget.program.name_ar}"?`
+      : confirmTarget?.kind === "student"
+        ? lang === "ar"
+          ? `سيتم حذف الطالب "${confirmTarget.student.arabicName || confirmTarget.student.englishName || confirmTarget.student.full_name}" (${confirmTarget.student.universityId || ""}) وحسابه نهائيًا. لا يمكن التراجع عن هذا الإجراء.`
+          : `This will permanently delete "${confirmTarget.student.englishName || confirmTarget.student.arabicName || confirmTarget.student.full_name}" (${confirmTarget.student.universityId || ""}) and their account. This action cannot be undone.`
+        : "";
+
   return (
-    <div className="space-y-6" data-testid="students-page">
+    <div className="space-y-5" data-testid="students-page">
       <StudentsHeader state={state} />
 
-      {/* Filter Tabs, Search & Sort Toolbar */}
+      {/* Unified Search, Filter Tabs, Sort & Actions Toolbar */}
       <StudentsFilterTabs state={state} />
 
       {/* Students Data Table */}
-      <Card className="border-slate-200 overflow-hidden">
+      <Card className="rounded-xl border-slate-200/80 bg-white shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <StudentsTableHead state={state} />
             <tbody>
               {sorted.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-muted-foreground">
+                  <td colSpan={8} className="px-4 py-14 text-center text-muted-foreground text-sm">
                     {t("no_data")}
                   </td>
                 </tr>
@@ -49,6 +72,18 @@ export default function StudentsPage() {
 
       {/* Add / Edit Single Program Sub-Dialog */}
       <ProgramFormDialog state={state} />
+
+      {/* In-app Delete Confirmation Popup */}
+      <ConfirmDialog
+        open={!!confirmTarget}
+        onOpenChange={(open) => !open && setConfirmTarget(null)}
+        title={confirmTitle}
+        description={confirmDescription}
+        confirmLabel={t("delete")}
+        cancelLabel={t("cancel")}
+        loading={confirmLoading}
+        onConfirm={executeConfirmDelete}
+      />
     </div>
   );
 }

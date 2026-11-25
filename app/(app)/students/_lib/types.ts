@@ -30,12 +30,16 @@ export interface Student {
   adminNotes?: string | null;
   nationality: string;
   passport_number: string;
+  passport_issue_date?: string | null;
   passport_expiry: string;
+  passport_issuing_office?: string | null;
   /** renamed from iqomah_number */
   residency_number: string;
   /** renamed from iqomah_expiry */
   residency_expiry: string;
   residency_type?: ResidencyType;
+  university_card_issue_date?: string | null;
+  university_card_expiry?: string | null;
   phone: string;
   building?: string;
   program?: string;

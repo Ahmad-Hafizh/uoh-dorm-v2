@@ -63,6 +63,64 @@ export interface StudentProfile {
   passport_file_id?: string | null;
   residency_file_id?: string | null;
   iqomah_file_id?: string | null;
+  photoUrl?: string | null;
+  photo_url?: string | null;
+  highSchoolCertificateUrl?: string | null;
+  high_school_certificate_url?: string | null;
+  bankIbanLetterUrl?: string | null;
+  bank_iban_letter_url?: string | null;
+  universityCardUrl?: string | null;
+  university_card_url?: string | null;
+  universityCardIssueDate?: string | null;
+  university_card_issue_date?: string | null;
+  universityCardExpiry?: string | null;
+  university_card_expiry?: string | null;
+  documents?: StudentVaultDoc[];
+}
+
+/** Unified Catalog item (DocumentType) — handles both self-uploaded docs and requestable services. */
+export interface DocumentTypeItem {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAr?: string | null;
+  descriptionEn?: string | null;
+  descriptionAr?: string | null;
+  isSystem: boolean;
+  active: boolean;
+  canSelfUpload: boolean;
+  canRequest: boolean;
+  isOpen: boolean;
+  allowMultiple: boolean;
+  savesToVault: boolean;
+  hideWhenExpired: boolean;
+  iqomahOnly: boolean;
+  requiresAttachment: boolean;
+  requiresResultFile: boolean;
+  hasNumber: boolean;
+  hasIssueDate: boolean;
+  hasExpiryDate: boolean;
+  hasIssuedBy: boolean;
+}
+
+export interface StudentVaultDoc {
+  id: string;
+  type?: string | null;
+  documentTypeId?: string | null;
+  documentType?: Pick<
+    DocumentTypeItem,
+    "id" | "code" | "nameEn" | "nameAr" | "hideWhenExpired"
+  > | null;
+  nameEn?: string | null;
+  nameAr?: string | null;
+  customName?: string | null;
+  source?: "SELF_UPLOAD" | "STAFF_ENTRY" | "REQUEST_FULFILLED" | string;
+  fileId?: string | null;
+  fileUrl?: string | null;
+  number?: string | null;
+  issuedAt?: string | null;
+  expiresAt?: string | null;
+  issuedBy?: string | null;
 }
 export interface SystemSettingData {
   id?: string;

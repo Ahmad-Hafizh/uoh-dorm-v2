@@ -22,8 +22,9 @@ import { formatUniversityId } from "@/lib/university-id";
  * Bypasses Better Auth's databaseHooks too (none are configured).
  */
 
-/** Largest bulk upload accepted in one request (password hashing is deliberately slow). */
-export const MAX_BULK_ROWS = 500;
+/** Largest bulk upload accepted in one request (bounded to prevent scrypt CPU/libuv starvation). */
+export const MAX_BULK_ROWS = 200;
+const HASH_CONCURRENCY = 4;
 
 /** Creates one or more students all-or-nothing; any conflict rejects the request (409). */
 export async function createStudents(inputs: CreateStudentInput[]) {
@@ -94,8 +95,14 @@ export async function createStudentsBulk(rows: unknown[]) {
   const created = valid.length
     ? await insertStudents(valid.map((v) => v.input))
     : [];
+  const credentials = valid
+    .filter((v) => v.input.account.passwordIsDefault)
+    .map((v) => ({
+      universityId: formatUniversityId(v.input.account.universityId),
+      initialPassword: v.input.account.password,
+    }));
   skipped.sort((a, b) => a.row - b.row);
-  return { created, skipped };
+  return { created, skipped, credentials };
 }
 
 function rawUniversityId(body: Record<string, unknown>) {
@@ -108,9 +115,17 @@ async function insertStudents(inputs: CreateStudentInput[]) {
   const newId = (model: "user" | "account") =>
     ctx.generateId({ model }) || crypto.randomUUID();
 
-  // Hashing is deliberately slow; do it before the transaction so it can't hit the timeout.
-  const hashes = await Promise.all(
-    inputs.map((i) => ctx.password.hash(i.account.password)),
+  // Bounded-concurrency scrypt hashing avoids saturating the shared Node.js libuv thread pool.
+  const hashes = new Array<string>(inputs.length);
+  let nextIdx = 0;
+  const worker = async () => {
+    while (nextIdx < inputs.length) {
+      const idx = nextIdx++;
+      hashes[idx] = await ctx.password.hash(inputs[idx].account.password);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(HASH_CONCURRENCY, inputs.length) }, () => worker()),
   );
 
   return prisma.$transaction(
@@ -154,34 +169,40 @@ async function findConflicts(
 ): Promise<string[][]> {
   const reasons: string[][] = inputs.map(() => []);
   if (!inputs.length) return reasons;
-  const numberOf = (
-    input: CreateStudentInput,
-    type: "PASSPORT" | "RESIDENCY",
-  ) =>
-    input.profile.documents.create.find((d) => d.type === type)?.number ?? null;
-
   const ids = inputs.map((i) => i.account.universityId);
-  const passports = inputs.map((i) => numberOf(i, "PASSPORT"));
-  const residencies = inputs.map((i) => numberOf(i, "RESIDENCY"));
+  const emails = inputs.map((i) => i.account.email);
+  const passports = inputs.map((i) => i.docNumbers.passport);
+  const residencies = inputs.map((i) => i.docNumbers.residency);
   const present = (xs: (string | null)[]) => xs.filter((x): x is string => !!x);
+  const presentEmails = present(emails);
 
-  const [takenUsers, takenDocs] = await Promise.all([
+  const [takenUsers, takenEmails, takenDocs] = await Promise.all([
     prisma.user.findMany({
       where: { universityId: { in: ids } },
       select: { universityId: true },
     }),
+    presentEmails.length
+      ? prisma.user.findMany({
+          where: {
+            OR: presentEmails.map((email) => ({
+              email: { equals: email, mode: "insensitive" as const },
+            })),
+          },
+          select: { email: true },
+        })
+      : Promise.resolve([]),
     prisma.studentDocument.findMany({
       where: {
         OR: [
-          { type: "PASSPORT", number: { in: present(passports) } },
-          { type: "RESIDENCY", number: { in: present(residencies) } },
+          { documentType: { code: "PASSPORT" }, number: { in: present(passports) } },
+          { documentType: { code: "RESIDENCY" }, number: { in: present(residencies) } },
         ],
       },
-      select: { type: true, number: true },
+      select: { number: true, documentType: { select: { code: true } } },
     }),
   ]);
   const takenOf = (type: "PASSPORT" | "RESIDENCY") =>
-    new Set(takenDocs.filter((d) => d.type === type).map((d) => d.number));
+    new Set(takenDocs.filter((d) => d.documentType?.code === type).map((d) => d.number));
 
   const check = (
     values: (string | null)[],
@@ -203,6 +224,11 @@ async function findConflicts(
     new Set(takenUsers.map((u) => u.universityId)),
     "University ID",
     (v) => String(formatUniversityId(v)),
+  );
+  check(
+    emails.map((e) => e?.toLowerCase() ?? null),
+    new Set(takenEmails.map((u) => u.email?.toLowerCase() ?? null)),
+    "Email",
   );
   check(passports, takenOf("PASSPORT"), "Passport number");
   check(residencies, takenOf("RESIDENCY"), "Residency number");

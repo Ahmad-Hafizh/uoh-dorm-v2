@@ -11,7 +11,7 @@ export function StudentFormRow({ state }: { state: StudentsPageState }) {
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
         <Label className="text-xs">
-          {lang === "ar" ? "رقم الهوية (إقامة / زائر)" : "Nomor Identitas (Iqomah / Zair)"}
+          {lang === "ar" ? "رقم الهوية (إقامة / زائر)" : "Identity Number (Iqomah / Visitor)"}
           <span className="text-destructive ms-0.5">*</span>
         </Label>
       </div>
@@ -26,7 +26,9 @@ export function StudentFormRow({ state }: { state: StudentsPageState }) {
             }
           },
         })}
-        placeholder="Contoh: 2553322559 atau 4344396017"
+        placeholder={
+          lang === "ar" ? "مثال: 2553322559 أو 4344396017" : "e.g. 2553322559 or 4344396017"
+        }
         inputMode="numeric"
         className={errors.residency_number ? "border-destructive" : ""}
         data-testid="residency-number-input"

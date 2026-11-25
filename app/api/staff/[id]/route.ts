@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { badRequest, forbidden, handle, notFound, readJson, requireRole } from "@/lib/server/http";
+import { cleanupUserFilesBeforeDelete } from "@/lib/server/files";
 import { staffSelect, toStaffDto, updateStaffSchema } from "@/lib/server/staff";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -30,7 +31,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   const isSelf = target.id === session.user.id;
   if (!isAdmin && !isSelf) throw forbidden();
 
-  const { name, role, password } = updateStaffSchema.parse(await readJson(req));
+  const { name, role, currentPassword, password } = updateStaffSchema.parse(await readJson(req));
   const h = await headers();
 
   if (role !== undefined && role !== target.role) {
@@ -45,16 +46,22 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   }
 
   if (password) {
-    if (isAdmin) {
+    if (isSelf) {
+      // Self password change always requires proof of currentPassword and revokes other sessions.
+      if (!currentPassword) {
+        throw badRequest("Current password is required to change your password");
+      }
+      await auth.api.changePassword({
+        headers: h,
+        body: { currentPassword, newPassword: password, revokeOtherSessions: true },
+      });
+    } else {
+      // Admin resetting another staff/admin password revokes all existing sessions for that user.
       await auth.api.setUserPassword({
         headers: h,
         body: { userId: target.id, newPassword: password },
       });
-    } else {
-      // STAFF changing their own password: STAFF has no `set-password` permission on the admin
-      // API (it would cover every user), so hash and store it with Better Auth's own context.
-      const ctx = await auth.$context;
-      await ctx.internalAdapter.updatePassword(target.id, await ctx.password.hash(password));
+      await auth.api.revokeUserSessions({ headers: h, body: { userId: target.id } });
     }
   }
 
@@ -66,6 +73,7 @@ export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
   const session = await requireRole("ADMIN");
   const target = await findStaff((await params).id);
   if (target.id === session.user.id) throw badRequest("You can't delete your own account");
+  await cleanupUserFilesBeforeDelete(target.id);
   await auth.api.removeUser({ headers: await headers(), body: { userId: target.id } });
   return NextResponse.json({ ok: true });
 });

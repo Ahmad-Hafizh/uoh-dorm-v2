@@ -1,0 +1,112 @@
+import { NextResponse } from "next/server";
+import prisma from "@/lib/prisma";
+import { badRequest, forbidden, handle, readJson, requireSession } from "@/lib/server/http";
+import {
+  assertFilesOwnedBy,
+  createStudentDocSchema,
+  toStudentVaultDocDto,
+} from "@/lib/server/documents";
+import { DEFAULT_PROFILE_EDIT_POLICY } from "@/lib/profile-edit-policy";
+
+const CORE_MANAGED_CODES = new Set(["PASSPORT", "RESIDENCY", "UNIVERSITY_CARD"]);
+
+/**
+ * GET /api/student-documents — student's extra/custom & fulfilled vault documents.
+ * Core Passport/Residency/University Card are returned by /api/students/me; this route returns
+ * all other active vault docs for the signed-in student (or for `?studentId=` when called by staff).
+ */
+export const GET = handle(async (req: Request) => {
+  const session = await requireSession();
+  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const url = new URL(req.url);
+  const studentId = isStaff && url.searchParams.get("studentId")
+    ? url.searchParams.get("studentId")!
+    : session.user.id;
+
+  const docs = await prisma.studentDocument.findMany({
+    where: {
+      studentId,
+      isCurrent: true,
+      OR: [
+        { documentTypeId: null },
+        { documentType: { code: { notIn: [...CORE_MANAGED_CODES] } } },
+      ],
+    },
+    include: {
+      documentType: {
+        select: { id: true, code: true, nameEn: true, nameAr: true, hideWhenExpired: true },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  return NextResponse.json(docs.map(toStudentVaultDocDto));
+});
+
+/** POST /api/student-documents — add a custom or catalog document to the student's vault. */
+export const POST = handle(async (req: Request) => {
+  const session = await requireSession();
+  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  if (!isStaff && !DEFAULT_PROFILE_EDIT_POLICY.allowDocumentsUpload) {
+    throw forbidden("Document uploads are currently locked by administration");
+  }
+
+  const body = await readJson(req);
+  const parsed = createStudentDocSchema.parse(body);
+  const targetStudentId =
+    isStaff && typeof body.studentId === "string" && body.studentId.trim()
+      ? body.studentId.trim()
+      : session.user.id;
+
+  let allowMultiple = true;
+  if (parsed.documentTypeId) {
+    const dt = await prisma.documentType.findUnique({ where: { id: parsed.documentTypeId } });
+    if (!dt || !dt.active) throw badRequest("Invalid or inactive document type");
+    if (!isStaff && (!dt.canSelfUpload || CORE_MANAGED_CODES.has(dt.code))) {
+      throw forbidden("This document type cannot be added directly");
+    }
+    allowMultiple = dt.allowMultiple;
+  }
+
+  if (parsed.fileId) {
+    await assertFilesOwnedBy([parsed.fileId], session.user.id, isStaff);
+  }
+
+  // Students cannot set globally unique document numbers on catalog document types
+  // (prevents cross-student 409 P2002 existence oracle and number squatting).
+  const safeNumber = !isStaff && parsed.documentTypeId ? null : (parsed.number ?? null);
+
+  const created = await prisma.$transaction(async (tx) => {
+    if (parsed.documentTypeId && !allowMultiple) {
+      await tx.studentDocument.updateMany({
+        where: {
+          studentId: targetStudentId,
+          documentTypeId: parsed.documentTypeId,
+          isCurrent: true,
+        },
+        data: { isCurrent: false },
+      });
+    }
+    return tx.studentDocument.create({
+      data: {
+        studentId: targetStudentId,
+        documentTypeId: parsed.documentTypeId ?? null,
+        customName: parsed.documentTypeId ? null : (parsed.customName ?? null),
+        source: isStaff ? "STAFF_ENTRY" : "SELF_UPLOAD",
+        isCurrent: true,
+        number: safeNumber,
+        issuedAt: parsed.issuedAt ?? null,
+        expiresAt: parsed.expiresAt ?? null,
+        issuedBy: parsed.issuedBy ?? null,
+        fileId: parsed.fileId ?? null,
+        fileUrl: parsed.fileId ?? null,
+      },
+      include: {
+        documentType: {
+          select: { id: true, code: true, nameEn: true, nameAr: true, hideWhenExpired: true },
+        },
+      },
+    });
+  });
+
+  return NextResponse.json(toStudentVaultDocDto(created), { status: 201 });
+});

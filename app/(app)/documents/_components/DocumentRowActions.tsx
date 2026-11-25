@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Eye, Printer, ChevronDown, ChevronUp, Pencil, XCircle, Download } from "lucide-react";
 import { fileDownloadUrl } from "@/components/shared/FileUpload";
@@ -17,6 +18,7 @@ export function DocumentRowActions({
 }) {
   const {
     t,
+    lang,
     isStaff,
     setDocToEdit,
     setDocToCancel,
@@ -40,6 +42,9 @@ export function DocumentRowActions({
             target="_blank"
             rel="noopener noreferrer"
             download
+            onClick={() =>
+              toast.success(lang === "ar" ? "بدأ تحميل المستند" : "Downloading document...")
+            }
           >
             <Download className="h-3.5 w-3.5 text-emerald-600" />
             <span>{t("download_letter")}</span>

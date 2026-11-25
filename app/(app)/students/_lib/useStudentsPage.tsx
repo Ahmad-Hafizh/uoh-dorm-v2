@@ -72,6 +72,12 @@ export function useStudentsPage() {
   const [programForm, setProgramForm] = useState({ name_ar: "", name_en: "" });
   const [savingProgram, setSavingProgram] = useState(false);
   const [programSearch, setProgramSearch] = useState("");
+  const [confirmTarget, setConfirmTarget] = useState<
+    | { kind: "student"; student: Student }
+    | { kind: "program"; program: StudyProgram }
+    | null
+  >(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
   const reloadPrograms = async () => {
     try {
       const { data } = await api.get("/programs");
@@ -134,15 +140,8 @@ export function useStudentsPage() {
       setSavingProgram(false);
     }
   };
-  const deleteProgram = async (prog: StudyProgram) => {
-    if (!confirm(t("confirm_delete_program"))) return;
-    try {
-      await api.delete(`/programs/${prog.id}`);
-      toast.success(t("program_deleted"));
-      await reloadPrograms();
-    } catch (err) {
-      toast.error(formatApiError(axios.isAxiosError(err) ? err.response?.data?.detail : undefined));
-    }
+  const deleteProgram = (prog: StudyProgram) => {
+    setConfirmTarget({ kind: "program", program: prog });
   };
   const getProgramDisplay = (val?: string) => {
     if (!val) return "—";
@@ -154,7 +153,6 @@ export function useStudentsPage() {
     setEditing(null);
     reset({
       ...EMPTY_FORM,
-      programStudy: programs[0]?.name_ar || "",
     });
     setOpen(true);
   };
@@ -187,7 +185,9 @@ export function useStudentsPage() {
       adminNotes: r.adminNotes || "",
       nationality: r.nationality || "",
       passport_number: r.passport_number || "",
+      passport_issue_date: r.passport_issue_date ? String(r.passport_issue_date).split("T")[0] : "",
       passport_expiry: r.passport_expiry ? String(r.passport_expiry).split("T")[0] : "",
+      passport_issuing_office: r.passport_issuing_office || "",
       residency_number: resNumber,
       residency_expiry: r.residency_expiry
         ? String(r.residency_expiry).split("T")[0]
@@ -195,6 +195,12 @@ export function useStudentsPage() {
           ? String(r.iqomah_expiry).split("T")[0]
           : "",
       residency_type: resType,
+      university_card_issue_date: r.university_card_issue_date
+        ? String(r.university_card_issue_date).split("T")[0]
+        : "",
+      university_card_expiry: r.university_card_expiry
+        ? String(r.university_card_expiry).split("T")[0]
+        : "",
       phone: r.phone || "",
       passport_file_id: r.passport_file_id || null,
       residency_file_id: r.residency_file_id || r.iqomah_file_id || null,
@@ -232,23 +238,35 @@ export function useStudentsPage() {
           lang === "ar" ? "تم تحديث بيانات الطالب بنجاح" : "Student updated successfully",
         );
       } else {
-        // Creation takes only the registration-sheet fields; the rest is filled in by editing.
         await api.post("/students", {
+          email: data.email.trim(),
           arabicName: data.arabicName,
           englishName: data.englishName,
           universityId: data.universityId,
           nationality: data.nationality,
           phone: data.phone,
           passportNumber: data.passport_number,
+          passportIssueDate: data.passport_issue_date || null,
+          passportExpiry: data.passport_expiry || null,
+          passportIssuingOffice: data.passport_issuing_office || null,
+          passportFileUrl: data.passport_file_id || null,
           residencyNumber: data.residency_number,
+          residencyExpiry: data.residency_expiry || null,
+          residencyFileUrl: data.residency_file_id || null,
+          universityCardIssueDate: data.university_card_issue_date || null,
+          universityCardExpiry: data.university_card_expiry || null,
           arrivalDate: data.arrivalDate || null,
           residenceStatus: data.residenceStatus,
           roomNumber: data.residenceStatus === "INSIDE_SAKAN" ? data.room_number || null : null,
+          address: data.residenceStatus === "OUTSIDE_SAKAN" ? data.address || null : null,
+          programStudy: data.programStudy || null,
+          academicYear: data.academicYear || null,
+          academicStatus: data.academicStatus,
           password: data.password || null,
         });
         const initial = data.password
           ? null
-          : `S${data.universityId.trim().replace(/^[Ss]/, "")}`;
+          : data.universityId.trim().replace(/^[Ss]/, "");
         toast.success(
           lang === "ar" ? "تمت إضافة الطالب بنجاح" : "Student created successfully",
           initial
@@ -269,15 +287,30 @@ export function useStudentsPage() {
       setSaving(false);
     }
   };
-  const del = async (id: string) => {
-    if (!window.confirm(lang === "ar" ? "هل أنت متأكد من حذف هذا الطالب؟" : "Delete student?"))
-      return;
+  const del = (id: string) => {
+    const target = rows.find((r) => r.id === id);
+    if (!target) return;
+    setConfirmTarget({ kind: "student", student: target });
+  };
+  const executeConfirmDelete = async () => {
+    if (!confirmTarget) return;
+    setConfirmLoading(true);
     try {
-      await api.delete(`/students/${id}`);
-      toast.success(lang === "ar" ? "تم حذف الطالب" : "Deleted");
-      load();
+      if (confirmTarget.kind === "student") {
+        await api.delete(`/students/${confirmTarget.student.id}`);
+        toast.success(lang === "ar" ? "تم حذف الطالب" : "Student deleted");
+        setConfirmTarget(null);
+        load();
+      } else {
+        await api.delete(`/programs/${confirmTarget.program.id}`);
+        toast.success(t("program_deleted"));
+        setConfirmTarget(null);
+        await reloadPrograms();
+      }
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    } finally {
+      setConfirmLoading(false);
     }
   };
   // Quick change academic status
@@ -505,6 +538,10 @@ export function useStudentsPage() {
     openEdit,
     onFormSubmit,
     del,
+    confirmTarget,
+    setConfirmTarget,
+    confirmLoading,
+    executeConfirmDelete,
     updateAcademicStatus,
     openResidenceModal,
     saveResidenceStatus,

@@ -64,8 +64,8 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
 
-  --font-sans: var(--font-outfit), "IBM Plex Sans", system-ui, sans-serif;
-  --font-arabic: var(--font-cairo), "Tajawal", system-ui, sans-serif;
+  --font-sans: var(--font-inter), var(--font-ibm-plex-arabic), var(--font-ibm-plex), system-ui, sans-serif;
+  --font-arabic: var(--font-ibm-plex-arabic), var(--font-inter), var(--font-ibm-plex), system-ui, sans-serif;
 }
 
 /* Tailwind 3 → 4 compatibility: keep v1's unprefixed scale names looking the same */
@@ -127,7 +127,7 @@
   h2,
   h3,
   h4 {
-    font-family: var(--font-outfit), sans-serif;
+    font-family: var(--font-sans);
     letter-spacing: -0.015em;
   }
 }

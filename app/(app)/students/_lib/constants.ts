@@ -17,8 +17,9 @@ import {
 export const studentFormSchema = z.object({
   email: z
     .string()
-    .optional()
-    .refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Invalid email / بريد غير صالح"),
+    .trim()
+    .min(1, "البريد الإلكتروني مطلوب / Email is required")
+    .refine((v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Invalid email / بريد غير صالح"),
   password: z
     .string()
     .optional()
@@ -43,7 +44,9 @@ export const studentFormSchema = z.object({
   adminNotes: z.string().optional().nullable(),
   nationality: z.string().min(1, "الجنسية مطلوبة / Nationality is required"),
   passport_number: z.string().min(1, "رقم الجواز مطلوب / Passport number is required"),
+  passport_issue_date: z.string().optional(),
   passport_expiry: z.string().optional(),
+  passport_issuing_office: z.string().optional(),
   residency_number: z
     .string()
     .min(1, "رقم الإقامة مطلوب / Residency number is required")
@@ -53,6 +56,8 @@ export const studentFormSchema = z.object({
     ),
   residency_expiry: z.string().optional(),
   residency_type: z.enum(["IQOMAH", "STUDENT_VISA"]).default("IQOMAH"),
+  university_card_issue_date: z.string().optional(),
+  university_card_expiry: z.string().optional(),
   phone: z.string().min(1, "رقم الهاتف مطلوب / Phone is required"),
   passport_file_id: z.string().nullable().optional(),
   residency_file_id: z.string().nullable().optional(),
@@ -73,10 +78,14 @@ export const EMPTY_FORM: StudentFormData = {
   adminNotes: "",
   nationality: "",
   passport_number: "",
+  passport_issue_date: "",
   passport_expiry: "",
+  passport_issuing_office: "",
   residency_number: "",
   residency_expiry: "",
   residency_type: "IQOMAH",
+  university_card_issue_date: "",
+  university_card_expiry: "",
   phone: "",
   passport_file_id: null,
   residency_file_id: null,

@@ -1,5 +1,6 @@
 "use client";
 
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -106,7 +107,7 @@ export function ResidenceStatusDialog({ state }: { state: StudentsPageState }) {
                 {t("cancel")}
               </Button>
               <Button type="submit" disabled={savingResidence}>
-                {savingResidence ? "…" : t("save")}
+                {savingResidence ? <Loader2 className="h-4 w-4 animate-spin" /> : t("save")}
               </Button>
             </DialogFooter>
           </form>

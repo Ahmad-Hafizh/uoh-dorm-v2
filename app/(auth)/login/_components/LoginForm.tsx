@@ -1,8 +1,9 @@
 "use client";
 
-import { LogIn, Globe } from "lucide-react";
+import { LogIn, Globe, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import {
   DropdownMenu,
@@ -73,9 +74,8 @@ export function LoginForm({ state }: { state: LoginPageState }) {
           </div>
           <div className="space-y-2">
             <Label htmlFor="password">{t("password")}</Label>
-            <Input
+            <PasswordInput
               id="password"
-              type="password"
               required
               autoComplete="current-password"
               value={password}
@@ -90,8 +90,14 @@ export function LoginForm({ state }: { state: LoginPageState }) {
             className="w-full h-11 gap-2"
             data-testid="login-submit"
           >
-            <LogIn className="h-4 w-4" />
-            {loading ? "…" : t("sign_in")}
+            {loading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <>
+                <LogIn className="h-4 w-4" />
+                {t("sign_in")}
+              </>
+            )}
           </Button>
         </form>
       </div>

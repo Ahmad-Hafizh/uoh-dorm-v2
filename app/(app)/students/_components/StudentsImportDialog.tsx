@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Download,
   FileUp,
+  Loader2,
   Upload,
   XCircle,
 } from "lucide-react";
@@ -30,7 +31,7 @@ import {
 import { StudentsPageState } from "../_lib/useStudentsPage";
 
 /** Must match MAX_BULK_ROWS in lib/server/create-students.ts. */
-const CHUNK = 500;
+const CHUNK = 200;
 
 type ServerSkip = {
   row: number;
@@ -144,14 +145,14 @@ export function StudentsImportDialog({ state }: { state: StudentsPageState }) {
     <>
       <Button
         variant="outline"
-        className="gap-2"
+        className="h-9 rounded-lg bg-white border-slate-200 text-xs font-medium gap-1.5"
         onClick={() => {
           reset();
           setOpen(true);
         }}
         data-testid="import-students-btn"
       >
-        <FileUp className="h-4 w-4" />
+        <FileUp className="h-3.5 w-3.5" />
         {ar ? "استيراد CSV" : "Import CSV"}
       </Button>
 
@@ -282,7 +283,7 @@ export function StudentsImportDialog({ state }: { state: StudentsPageState }) {
                 data-testid="import-students-submit"
               >
                 {importing
-                  ? "…"
+                  ? <Loader2 className="h-4 w-4 animate-spin" />
                   : ar
                     ? `استيراد ${parsed?.rows.length ?? 0} طالب`
                     : `Import ${parsed?.rows.length ?? 0} student(s)`}

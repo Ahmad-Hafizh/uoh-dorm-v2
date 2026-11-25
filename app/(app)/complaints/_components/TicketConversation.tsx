@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Send, Lock, MessageSquare, ExternalLink, RefreshCw } from "lucide-react";
+import { Send, Lock, MessageSquare, ExternalLink, RefreshCw, Loader2 } from "lucide-react";
 import FileUpload from "@/components/shared/FileUpload";
 import { FileViewButton } from "@/components/shared/FilePreview";
 import { TicketDetailModalState } from "../_lib/useTicketDetailModal";
@@ -165,7 +165,7 @@ export function TicketConversation({ state }: { state: TicketDetailModalState })
 
           <Button type="submit" size="sm" disabled={sending || !message.trim()} className="gap-1.5">
             <Send className="h-3.5 w-3.5" />
-            {sending ? "…" : t("send_reply")}
+            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : t("send_reply")}
           </Button>
         </div>
       </form>

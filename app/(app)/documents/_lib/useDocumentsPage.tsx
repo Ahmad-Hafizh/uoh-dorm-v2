@@ -5,7 +5,13 @@ import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 import { useNotifications } from "@/context/NotificationsContext";
-import { DocumentRequest, StudentProfile, SystemSettingData } from "./types";
+import {
+  DocumentRequest,
+  DocumentTypeItem,
+  StudentProfile,
+  StudentVaultDoc,
+  SystemSettingData,
+} from "./types";
 
 export function useDocumentsPage() {
   const { t, lang } = useI18n();
@@ -24,7 +30,8 @@ export function useDocumentsPage() {
   const [filterType, setFilterType] = useState("ALL");
   // Student profile (for student user)
   const [studentProfile, setStudentProfile] = useState<StudentProfile | null>(null);
-  // Staff: list of students map
+  // Staff: list of students (for both dossier lookup & Student Documents tab)
+  const [studentsList, setStudentsList] = useState<StudentProfile[]>([]);
   const [studentsMap, setStudentsMap] = useState<Map<string, StudentProfile>>(new Map());
   // System settings state (ticket window + print customization)
   const [systemSettings, setSystemSettings] = useState<SystemSettingData>({
@@ -69,6 +76,12 @@ export function useDocumentsPage() {
   const [docToEdit, setDocToEdit] = useState<DocumentRequest | null>(null);
   const [docToCancel, setDocToCancel] = useState<DocumentRequest | null>(null);
   const [cancelling, setCancelling] = useState(false);
+
+  // Student & Admin Tabs + Unified Catalog state
+  const [studentTab, setStudentTab] = useState<"vault" | "requests">("vault");
+  const [staffTab, setStaffTab] = useState<"requests" | "students" | "types">("requests");
+  const [documentTypes, setDocumentTypes] = useState<DocumentTypeItem[]>([]);
+  const [customDocuments, setCustomDocuments] = useState<StudentVaultDoc[]>([]);
   const handleCancelDocument = async () => {
     if (!docToCancel) return;
     setCancelling(true);
@@ -100,10 +113,11 @@ export function useDocumentsPage() {
     try {
       const res = await api.get("/documents");
       setRows(res.data);
-      setLoaded(true);
     } catch (e) {
       if (loaded)
         toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    } finally {
+      setLoaded(true);
     }
   };
   const loadSystemSettings = async () => {
@@ -162,10 +176,203 @@ export function useDocumentsPage() {
       // Silent error for non-student
     }
   };
+  const patchStudentDocument = async (
+    field:
+      | "passport_file_id"
+      | "residency_file_id"
+      | "university_card_url"
+      | "passport_expiry"
+      | "residency_expiry",
+    value: string | null,
+  ) => {
+    try {
+      const res = await api.patch("/students/me", { [field]: value });
+      setStudentProfile(res.data);
+      toast.success(
+        value === null
+          ? lang === "ar"
+            ? "تم إزالة المستند"
+            : "Document removed"
+          : lang === "ar"
+            ? "تم تحديث المستند بنجاح"
+            : "Document updated",
+      );
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    }
+  };
+  const loadDocumentTypes = async () => {
+    try {
+      const res = await api.get("/document-types");
+      if (Array.isArray(res.data)) setDocumentTypes(res.data);
+    } catch {
+      // Silent fallback while APIs are pending DB push
+    }
+  };
+  const loadCustomDocuments = async () => {
+    try {
+      const res = await api.get("/student-documents");
+      if (Array.isArray(res.data)) setCustomDocuments(res.data);
+    } catch {
+      // Silent fallback while APIs are pending DB push
+    }
+  };
+  const addCustomDocument = async (payload: {
+    documentTypeId: string | null;
+    customName: string | null;
+    number: string | null;
+    issuedAt: string | null;
+    expiresAt: string | null;
+    fileId: string | null;
+  }) => {
+    try {
+      const res = await api.post("/student-documents", payload);
+      setCustomDocuments((prev) => [res.data, ...prev]);
+      toast.success(lang === "ar" ? "تمت إضافة المستند" : "Document added");
+      return true;
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+      return false;
+    }
+  };
+  const updateCustomDocumentFile = async (id: string, fileId: string | null) => {
+    try {
+      const res = await api.patch(`/student-documents/${id}`, { fileId });
+      setCustomDocuments((prev) => prev.map((d) => (d.id === id ? res.data : d)));
+      toast.success(
+        fileId === null
+          ? lang === "ar"
+            ? "تم إزالة الملف"
+            : "File removed"
+          : lang === "ar"
+            ? "تم تحديث الملف"
+            : "File updated",
+      );
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    }
+  };
+  const deleteCustomDocument = async (id: string) => {
+    try {
+      await api.delete(`/student-documents/${id}`);
+      setCustomDocuments((prev) => prev.filter((d) => d.id !== id));
+      toast.success(lang === "ar" ? "تم حذف المستند" : "Document deleted");
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    }
+  };
+  const createDocumentType = async (payload: {
+    nameEn: string;
+    nameAr: string | null;
+    canSelfUpload: boolean;
+    canRequest: boolean;
+    allowMultiple: boolean;
+    savesToVault: boolean;
+    hideWhenExpired: boolean;
+    iqomahOnly: boolean;
+    requiresAttachment: boolean;
+    requiresResultFile: boolean;
+    hasNumber: boolean;
+    hasIssueDate: boolean;
+    hasExpiryDate: boolean;
+    hasIssuedBy: boolean;
+  }) => {
+    try {
+      const res = await api.post("/document-types", payload);
+      setDocumentTypes((prev) => [...prev, res.data]);
+      toast.success(lang === "ar" ? "تمت إضافة النوع بنجاح" : "Type added");
+      return true;
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+      return false;
+    }
+  };
+  const updateDocumentType = async (
+    id: string,
+    patch: Partial<
+      Pick<
+        DocumentTypeItem,
+        | "nameEn"
+        | "nameAr"
+        | "active"
+        | "isOpen"
+        | "canSelfUpload"
+        | "canRequest"
+        | "allowMultiple"
+        | "savesToVault"
+        | "hideWhenExpired"
+        | "iqomahOnly"
+        | "requiresAttachment"
+        | "requiresResultFile"
+        | "hasNumber"
+        | "hasIssueDate"
+        | "hasExpiryDate"
+        | "hasIssuedBy"
+      >
+    >,
+  ) => {
+    try {
+      const res = await api.patch(`/document-types/${id}`, patch);
+      const updated: DocumentTypeItem = res.data;
+      setDocumentTypes((prev) => prev.map((dt) => (dt.id === id ? updated : dt)));
+      if (updated.code === "RETURN_TICKET" && "isOpen" in patch) {
+        setSystemSettings((prev) => ({
+          ...prev,
+          is_ticket_window_open: Boolean(updated.isOpen),
+        }));
+      }
+
+      const label = lang === "ar" ? updated.nameAr || updated.nameEn : updated.nameEn;
+      const keys = Object.keys(patch);
+      const isWindowToggle =
+        "isOpen" in patch && keys.every((k) => k === "isOpen" || k === "canRequest");
+      const isActiveToggle = keys.length === 1 && keys[0] === "active";
+
+      if (isWindowToggle) {
+        toast.success(
+          patch.isOpen
+            ? lang === "ar"
+              ? `تم فتح نافذة الطلب — ${label}`
+              : `${label}: Request window opened`
+            : lang === "ar"
+              ? `تم إغلاق نافذة الطلب — ${label}`
+              : `${label}: Request window closed`,
+        );
+      } else if (isActiveToggle) {
+        toast.success(
+          patch.active
+            ? lang === "ar"
+              ? `تم تفعيل ${label}`
+              : `${label} activated`
+            : lang === "ar"
+              ? `تم تعطيل ${label}`
+              : `${label} deactivated`,
+        );
+      } else {
+        toast.success(
+          lang === "ar" ? `تم تحديث ${label} بنجاح` : `${label} updated`,
+        );
+      }
+      return true;
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+      return false;
+    }
+  };
+  const deleteDocumentType = async (id: string) => {
+    try {
+      await api.delete(`/document-types/${id}`);
+      setDocumentTypes((prev) => prev.filter((dt) => dt.id !== id));
+      toast.success(lang === "ar" ? "تم حذف النوع" : "Type deleted");
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    }
+  };
   const loadAllStudentsForStaff = async () => {
     try {
       const res = await api.get("/students");
       if (Array.isArray(res.data)) {
+        setStudentsList(res.data);
         const map = new Map<string, StudentProfile>();
         for (const s of res.data) {
           if (s.user_id) map.set(s.user_id, s);
@@ -180,10 +387,12 @@ export function useDocumentsPage() {
   useEffect(() => {
     load();
     loadSystemSettings();
+    loadDocumentTypes();
     if (isStaff) {
       loadAllStudentsForStaff();
     } else {
       loadStudentProfile();
+      loadCustomDocuments();
       if (user && user.role === "student") {
         markRead("documents");
       }
@@ -195,6 +404,9 @@ export function useDocumentsPage() {
     try {
       await api.patch("/settings/system", { is_ticket_window_open: newVal });
       setSystemSettings((prev) => ({ ...prev, is_ticket_window_open: newVal }));
+      setDocumentTypes((prev) =>
+        prev.map((dt) => (dt.code === "RETURN_TICKET" ? { ...dt, isOpen: newVal } : dt)),
+      );
       toast.success(newVal ? t("ticket_window_opened_toast") : t("ticket_window_closed_toast"));
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
@@ -270,6 +482,7 @@ export function useDocumentsPage() {
     if (!isStaff) return;
     const student = getStudentForDoc(doc);
     setPrintableDoc({ doc, student });
+    toast.info(lang === "ar" ? "جاري تجهيز التقرير للطباعة..." : "Preparing dossier for print...");
     setTimeout(() => {
       window.print();
     }, 150);
@@ -401,6 +614,20 @@ export function useDocumentsPage() {
     loadSystemSettings,
     handleOpenPrintSettings,
     loadStudentProfile,
+    patchStudentDocument,
+    studentTab,
+    setStudentTab,
+    staffTab,
+    setStaffTab,
+    studentsList,
+    documentTypes,
+    customDocuments,
+    addCustomDocument,
+    updateCustomDocumentFile,
+    deleteCustomDocument,
+    createDocumentType,
+    updateDocumentType,
+    deleteDocumentType,
     loadAllStudentsForStaff,
     toggleTicketWindow,
     savePrintSettings,

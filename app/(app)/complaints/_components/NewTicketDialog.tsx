@@ -18,7 +18,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { MessageSquareWarning } from "lucide-react";
+import { MessageSquareWarning, Loader2 } from "lucide-react";
 import FileUpload from "@/components/shared/FileUpload";
 import { ComplaintPriority } from "../_lib/types";
 import { ComplaintsPageState } from "../_lib/useComplaintsPage";
@@ -145,7 +145,7 @@ export function NewTicketDialog({ state }: { state: ComplaintsPageState }) {
               {t("cancel")}
             </Button>
             <Button type="submit" disabled={submitting} data-testid="complaint-submit">
-              {submitting ? "…" : t("submit")}
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : t("submit")}
             </Button>
           </DialogFooter>
         </form>

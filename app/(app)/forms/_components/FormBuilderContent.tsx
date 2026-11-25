@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Plus, Trash2, GripVertical, Clock } from "lucide-react";
+import { Plus, Trash2, GripVertical, Clock, Loader2 } from "lucide-react";
 import { QuestionType } from "../_lib/types";
 import { QUESTION_TYPES } from "../_lib/constants";
 import { FormBuilderState } from "../_lib/useFormBuilder";
@@ -213,7 +213,7 @@ export function FormBuilderContent({ state }: { state: FormBuilderState }) {
             {t("cancel")}
           </Button>
           <Button type="submit" disabled={saving} data-testid="save-form-btn">
-            {saving ? "…" : t("save")}
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : t("save")}
           </Button>
         </DialogFooter>
       </form>

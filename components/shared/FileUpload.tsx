@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import imageCompression from "browser-image-compression";
 import { api, API, formatApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import { Upload, FileText, X, Eye } from "lucide-react";
+import { Upload, FileText, X, Eye, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n } from "@/context/I18nContext";
 import { FileViewButton } from "@/components/shared/FilePreview";
@@ -42,7 +42,7 @@ export default function FileUpload({
     if (value) {
       if (meta?.id === value) return;
       api
-        .get(`/files/${value}`)
+        .get(`/files/${encodeURIComponent(value)}`)
         .then((r) => {
           if (!cancelled) setMeta(r.data);
         })
@@ -156,7 +156,7 @@ export default function FileUpload({
             ? t("compressing")
             : phase === "uploading"
               ? t("uploading")
-              : "…"
+              : <Loader2 className="h-4 w-4 animate-spin" />
           : label || t("upload")}
       </span>
       <input

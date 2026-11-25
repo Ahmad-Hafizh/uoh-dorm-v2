@@ -1,6 +1,5 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
@@ -10,7 +9,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { CheckCircle2, AlertCircle, ChevronDown } from "lucide-react";
+import { CheckCircle2, AlertCircle } from "lucide-react";
 import { Student } from "../_lib/types";
 import { StudentsPageState } from "../_lib/useStudentsPage";
 
@@ -25,34 +24,32 @@ export function StudentStatusCell({
 }) {
   const { lang, t, updateAcademicStatus } = state;
   return (
-    <td className="px-4 py-3">
+    <td className="px-4 py-3 whitespace-nowrap">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-auto p-1.5 hover:bg-slate-100 flex items-center gap-1 text-xs"
+          <button
+            type="button"
+            className="inline-flex items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
             title={lang === "ar" ? "تغيير الحالة الأكاديمية" : t("change_academic_status")}
           >
             {isOnLeave ? (
               <Badge
                 variant="destructive"
-                className="bg-amber-600 hover:bg-amber-700 text-white gap-1 text-[11px] cursor-pointer"
+                className="bg-amber-500 hover:bg-amber-600 text-white rounded-md px-2.5 py-1 gap-1.5 text-xs font-medium cursor-pointer border-0 shadow-none"
               >
-                <AlertCircle className="h-3 w-3" />
-                {lang === "ar" ? "مجاز / مؤجل" : t("status_on_leave")}
+                <AlertCircle className="h-3.5 w-3.5" />
+                {lang === "ar" ? "مؤجل" : t("status_on_leave")}
               </Badge>
             ) : (
               <Badge
                 variant="default"
-                className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1 text-[11px] cursor-pointer"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-md px-2.5 py-1 gap-1.5 text-xs font-medium cursor-pointer border-0 shadow-none"
               >
-                <CheckCircle2 className="h-3 w-3" />
+                <CheckCircle2 className="h-3.5 w-3.5" />
                 {lang === "ar" ? "منتظم" : t("status_active")}
               </Badge>
             )}
-            <ChevronDown className="h-3 w-3 text-muted-foreground opacity-60" />
-          </Button>
+          </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           <DropdownMenuLabel className="text-xs">

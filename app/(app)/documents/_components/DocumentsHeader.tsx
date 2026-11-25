@@ -9,7 +9,6 @@ import { NewDocumentRequest } from "./NewDocumentRequest";
 export function DocumentsHeader({ state }: { state: DocumentsPageState }) {
   const {
     t,
-    filteredRows,
     isStaff,
     handleOpenPrintSettings,
     systemSettings,
@@ -25,9 +24,6 @@ export function DocumentsHeader({ state }: { state: DocumentsPageState }) {
     <div className="flex flex-wrap items-end justify-between gap-4 print:hidden">
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t("documents")}</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          {filteredRows.length} {t("documents").toLowerCase()}
-        </p>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
