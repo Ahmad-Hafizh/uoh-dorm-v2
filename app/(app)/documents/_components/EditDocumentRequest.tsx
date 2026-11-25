@@ -124,7 +124,11 @@ export function EditDocumentRequest({
           !values.date_of_expiry ||
           !values.issuing_office
         ) {
-          toast.error("Please fill in all passport fields");
+          toast.error(
+            state.lang === "ar"
+              ? "يرجى تعبئة جميع حقول الجواز"
+              : "Please fill in all passport fields",
+          );
           setSaving(false);
           return;
         }

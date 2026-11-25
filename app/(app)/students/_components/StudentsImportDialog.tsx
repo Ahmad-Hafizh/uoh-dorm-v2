@@ -31,7 +31,7 @@ import {
 import { StudentsPageState } from "../_lib/useStudentsPage";
 
 /** Must match MAX_BULK_ROWS in lib/server/create-students.ts. */
-const CHUNK = 500;
+const CHUNK = 200;
 
 type ServerSkip = {
   row: number;

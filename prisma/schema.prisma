@@ -22,7 +22,7 @@ model User {
   id            String   @id
   universityId  String?  @unique
   name          String
-  email         String? 
+  email         String?
   emailVerified Boolean  @default(false)
   image         String?
   // Set for accounts created with an initial password (students); cleared by
@@ -37,9 +37,11 @@ model User {
   banReason  String?
   banExpires DateTime?
 
-  sessions Session[]
-  accounts Account[]
-  student  Student? 
+  sessions        Session[]
+  accounts        Account[]
+  student         Student?
+  uploadedFiles   FileRecord[]      @relation("UploadedFiles")
+  handledRequests DocumentRequest[] @relation("HandledDocumentRequests")
 
   @@unique([email])
   @@map("user")
@@ -56,7 +58,6 @@ enum AcademicStatus {
   ACTIVE
   ON_LEAVE
 }
-
 
 model Student {
   userId String @id
@@ -82,7 +83,8 @@ model Student {
   // Admin
   adminNotes String?
 
-  documents StudentDocument[]
+  documents        StudentDocument[]
+  documentRequests DocumentRequest[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -105,38 +107,169 @@ model Program {
   @@map("program")
 }
 
-// ─── Student documents ───────────────────────────────────────────
+// ─── Unified Documents Catalog, Vault & Requests (E-Commerce Model) ─────────
 
-enum StudentDocumentType {
-  PASSPORT
-  RESIDENCY // Iqomah (number starts with 2) or student visa (3 or 4)
-  PHOTO
-  HIGH_SCHOOL_CERTIFICATE
-  BANK_IBAN_LETTER
-  UNIVERSITY_CARD // number is the student's universityId, so only file + dates
-}
+/// 1. CATALOG: Single unified catalog for both owned document types (Passport, Iqomah,
+/// University Card, Medical Insurance) and requestable services (Exit/Re-Entry Visa,
+/// Letter of Enrollment, Return Ticket, or admin-added types).
+model DocumentType {
+  id            String  @id @default(uuid())
+  code          String  @unique // e.g. "PASSPORT", "RESIDENCY", "EXIT_REENTRY_VISA", or custom slug
+  nameEn        String  @unique
+  nameAr        String? @unique
+  descriptionEn String?
+  descriptionAr String?
 
-/// A student's document: its details and/or uploaded file, at most one per type.
-/// number / issuedBy are used by PASSPORT and RESIDENCY; dates by the card-like types.
-model StudentDocument {
-  studentId String
-  student   Student             @relation(fields: [studentId], references: [userId], onDelete: Cascade)
-  type      StudentDocumentType
-  fileUrl   String? // uploaded image or PDF; details can come first
+  isSystem Boolean @default(false) // true for built-in core types (protected from deletion)
+  active   Boolean @default(true)
 
-  number    String? // passport no. / residency no. (10 digits)
-  issuedAt  DateTime? @db.Date
-  expiresAt DateTime? @db.Date
-  issuedBy  String? // passport issuing office
+  // Behavior flags
+  canSelfUpload      Boolean @default(true)  // student can upload directly to Vault
+  canRequest         Boolean @default(false) // student can submit a DocumentRequest
+  isOpen             Boolean @default(true)  // open/closed submission window (e.g. Return Ticket)
+  allowMultiple      Boolean @default(false) // false = 1 active per student (Passport/Iqomah); true = history (Visas/Letters)
+  savesToVault       Boolean @default(true)  // auto-deliver result into StudentDocument on COMPLETED
+  hideWhenExpired    Boolean @default(false) // auto-hide from active vault once expiresAt passes (e.g. Exit/Re-Entry Visa, Return Ticket)
+  iqomahOnly         Boolean @default(false) // restricted to Iqomah holders (Exit/Re-Entry Visa)
+  requiresAttachment Boolean @default(false) // student must attach file when requesting
+  requiresResultFile Boolean @default(false) // staff must attach stamped PDF before COMPLETED
+
+  // Optional metadata fields shown in vault/forms
+  hasNumber     Boolean @default(false)
+  hasIssueDate  Boolean @default(false)
+  hasExpiryDate Boolean @default(true)
+  hasIssuedBy   Boolean @default(false)
+
+  documents StudentDocument[]
+  requests  DocumentRequest[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@id([studentId, type])
-  @@unique([type, number]) // no two students share a passport / residency number
-  @@index([type, expiresAt]) // "expiring soon" lists
+  @@map("document_type")
+}
+
+enum DocumentSource {
+  SELF_UPLOAD       // uploaded directly by the student
+  STAFF_ENTRY       // entered/uploaded by staff or bulk CSV import
+  REQUEST_FULFILLED // auto-delivered when a DocumentRequest reaches COMPLETED
+}
+
+/// 2. VAULT: Everything a student owns — core docs (Passport, Residency, University Card),
+/// admin-catalog docs, student ad-hoc personal docs (customName), and auto-delivered request results.
+model StudentDocument {
+  id        String  @id @default(uuid())
+  studentId String
+  student   Student @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+
+  // Catalog link (e.g. PASSPORT, RESIDENCY, LETTER_OF_ENROLLMENT) or null when student adds customName
+  documentTypeId String?
+  documentType   DocumentType? @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
+  customName     String?
+
+  source          DocumentSource   @default(STAFF_ENTRY)
+  sourceRequestId String?          @unique
+  sourceRequest   DocumentRequest? @relation("FulfilledVaultDocument", fields: [sourceRequestId], references: [id], onDelete: SetNull)
+  isCurrent       Boolean          @default(true) // supports keeping renewal history for singleton types
+
+  // File reference: pluggable FileRecord (GDrive / Local / S3) + legacy fileUrl compatibility
+  fileId  String?
+  file    FileRecord? @relation("StudentDocumentFile", fields: [fileId], references: [id], onDelete: SetNull)
+  fileUrl String?
+
+  number    String?   // passport no. / residency no. (10 digits)
+  issuedAt  DateTime? @db.Date
+  expiresAt DateTime? @db.Date
+  issuedBy  String?   // passport issuing office
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([documentTypeId, number]) // no two students share a passport / residency number
+  @@index([studentId, isCurrent])
+  @@index([documentTypeId, expiresAt]) // "expiring soon" lists
   @@map("student_document")
 }
+
+enum DocumentRequestStatus {
+  PENDING     // 1. Order placed by student
+  APPROVED    // 2. Staff approved & preparing dossier
+  IN_PROGRESS // 3. Submitted to Jawazat / University / Agency
+  COMPLETED   // 4. Delivered & saved to Student Vault (when savesToVault = true)
+  REJECTED    // Rejected by staff
+  CANCELLED   // Cancelled by student while PENDING
+}
+
+/// 3. ORDERS: Formal student requests for any catalog item with canRequest = true.
+model DocumentRequest {
+  id             String                @id @default(uuid())
+  studentId      String
+  student        Student               @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  documentTypeId String
+  documentType   DocumentType          @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
+  status         DocumentRequestStatus @default(PENDING)
+
+  notes             String?
+  dynamicData       Json?    // structured fields for visa / ticket / letter / passport update
+  attachmentFileIds String[] @default([]) // FileRecord IDs uploaded by student
+
+  resultFileId String?
+  resultFile   FileRecord? @relation("DocumentRequestResultFile", fields: [resultFileId], references: [id], onDelete: SetNull)
+
+  deliveredDocument StudentDocument? @relation("FulfilledVaultDocument")
+
+  adminNote   String?
+  handledById String?
+  handledBy   User?   @relation("HandledDocumentRequests", fields: [handledById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([studentId, status])
+  @@index([documentTypeId, status])
+  @@index([createdAt])
+  @@map("document_request")
+}
+
+// ─── Pluggable file storage metadata & system print settings ─────
+
+model FileRecord {
+  id               String   @id @default(uuid())
+  provider         String   // "gdrive" | "local"
+  storageKey       String   // Google Drive file ID or relative local path
+  originalFilename String
+  contentType      String
+  size             Int
+  kind             String   // "passport" | "iqomah" | "document" | "request_attachment" | "request_result"
+  uploadedById     String
+  uploadedBy       User     @relation("UploadedFiles", fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  studentDocuments       StudentDocument[] @relation("StudentDocumentFile")
+  documentRequestResults DocumentRequest[] @relation("DocumentRequestResultFile")
+
+  createdAt DateTime @default(now())
+
+  @@index([uploadedById])
+  @@map("file_record")
+}
+
+model SystemSetting {
+  id                    String   @id @default("global")
+  printLetterheadUrl    String?
+  printLogoUrl          String?
+  printHeaderTitleAr    String?
+  printHeaderSubtitleAr String?
+  printHeaderTitleEn    String?
+  printHeaderSubtitleEn String?
+  printLayoutStyle      String   @default("standard")
+  printSignatureName    String?
+  printFooterText       String?
+  updatedAt             DateTime @updatedAt
+
+  @@map("system_setting")
+}
+
+// ─── Better Auth tables ──────────────────────────────────────────
 
 model Session {
   id        String   @id

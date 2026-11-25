@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "sonner";
 import { Loader2, FilePlus2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,9 +34,16 @@ export function AddStudentDocumentDialog({
   onOpenChange: (open: boolean) => void;
   state: DocumentsPageState;
 }) {
-  const { lang, t, ownedDocTypes, addCustomDocument } = state;
+  const { lang, t, documentTypes, addCustomDocument } = state;
   const ar = lang === "ar";
-  const activeTypes = ownedDocTypes.filter((dt) => dt.active && dt.studentCanUpload);
+  const activeTypes = documentTypes.filter(
+    (dt) =>
+      dt.active &&
+      dt.canSelfUpload &&
+      dt.code !== "PASSPORT" &&
+      dt.code !== "RESIDENCY" &&
+      dt.code !== "UNIVERSITY_CARD",
+  );
 
   const [selectedType, setSelectedType] = useState<string>(CUSTOM_TYPE_VALUE);
   const [customName, setCustomName] = useState("");
@@ -59,7 +67,10 @@ export function AddStudentDocumentDialog({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isCustom && !customName.trim()) return;
+    if (isCustom && !customName.trim()) {
+      toast.error(ar ? "يرجى إدخال اسم المستند" : "Please enter a document name");
+      return;
+    }
     setSaving(true);
     try {
       const ok = await addCustomDocument({

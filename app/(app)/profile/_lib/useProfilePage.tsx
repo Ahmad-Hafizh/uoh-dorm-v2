@@ -34,7 +34,7 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
   const [savingPermissions, setSavingPermissions] = useState(false);
   // Admin/Staff Account Edit Modal
   const [accountModalOpen, setAccountModalOpen] = useState(false);
-  const [accountForm, setAccountForm] = useState({ name: "", password: "" });
+  const [accountForm, setAccountForm] = useState({ name: "", currentPassword: "", password: "" });
   const [savingAccount, setSavingAccount] = useState(false);
   // Student Edit Profile Modal state
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -114,7 +114,7 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
     } else if (queryId) {
       // Staff or Admin inspecting a specific student
       api
-        .get(`/students/${queryId}`)
+        .get(`/students/${encodeURIComponent(queryId)}`)
         .then((r) => setProfile(r.data))
         .catch(() => {});
     } else {
@@ -315,6 +315,7 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
   const openAccountModal = () => {
     setAccountForm({
       name: currentUser?.name || "",
+      currentPassword: "",
       password: "",
     });
     setAccountModalOpen(true);
@@ -324,8 +325,13 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
     if (!currentUser) return;
     setSavingAccount(true);
     try {
-      const payload: { name: string; password?: string } = { name: accountForm.name };
-      if (accountForm.password) payload.password = accountForm.password;
+      const payload: { name: string; currentPassword?: string; password?: string } = {
+        name: accountForm.name,
+      };
+      if (accountForm.password) {
+        payload.password = accountForm.password;
+        payload.currentPassword = accountForm.currentPassword;
+      }
       await api.patch(`/staff/${currentUser.id}`, payload);
       await reload();
       toast.success(

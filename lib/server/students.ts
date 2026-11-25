@@ -1,12 +1,103 @@
+import crypto from "node:crypto";
 import { z } from "zod";
 import type {
+  DocumentType,
   Prisma,
   Program,
   Student,
   StudentDocument,
-  StudentDocumentType,
   User,
 } from "@/prisma/generated/prisma/client";
+
+export type CoreDocumentCode =
+  | "PASSPORT"
+  | "RESIDENCY"
+  | "PHOTO"
+  | "HIGH_SCHOOL_CERTIFICATE"
+  | "BANK_IBAN_LETTER"
+  | "UNIVERSITY_CARD";
+
+const CORE_DOCUMENT_DEFAULTS: Record<
+  CoreDocumentCode,
+  { nameEn: string; nameAr: string; canRequest: boolean; hasNumber: boolean; hasIssueDate: boolean; hasExpiryDate: boolean; hasIssuedBy: boolean }
+> = {
+  PASSPORT: {
+    nameEn: "Passport",
+    nameAr: "جواز السفر",
+    canRequest: true,
+    hasNumber: true,
+    hasIssueDate: true,
+    hasExpiryDate: true,
+    hasIssuedBy: true,
+  },
+  RESIDENCY: {
+    nameEn: "Iqomah / Student Visa",
+    nameAr: "الإقامة / فيزا الطالب",
+    canRequest: true,
+    hasNumber: true,
+    hasIssueDate: false,
+    hasExpiryDate: true,
+    hasIssuedBy: false,
+  },
+  PHOTO: {
+    nameEn: "Personal Photo",
+    nameAr: "الصورة الشخصية",
+    canRequest: false,
+    hasNumber: false,
+    hasIssueDate: false,
+    hasExpiryDate: false,
+    hasIssuedBy: false,
+  },
+  HIGH_SCHOOL_CERTIFICATE: {
+    nameEn: "High School Certificate",
+    nameAr: "شهادة الثانوية",
+    canRequest: false,
+    hasNumber: false,
+    hasIssueDate: false,
+    hasExpiryDate: false,
+    hasIssuedBy: false,
+  },
+  BANK_IBAN_LETTER: {
+    nameEn: "Bank IBAN Letter",
+    nameAr: "خطاب الآيبان البنكي",
+    canRequest: false,
+    hasNumber: false,
+    hasIssueDate: false,
+    hasExpiryDate: false,
+    hasIssuedBy: false,
+  },
+  UNIVERSITY_CARD: {
+    nameEn: "University Card",
+    nameAr: "البطاقة الجامعية",
+    canRequest: false,
+    hasNumber: false,
+    hasIssueDate: true,
+    hasExpiryDate: true,
+    hasIssuedBy: false,
+  },
+};
+
+function docTypeConnectOrCreate(code: CoreDocumentCode) {
+  const def = CORE_DOCUMENT_DEFAULTS[code];
+  return {
+    where: { code },
+    create: {
+      code,
+      nameEn: def.nameEn,
+      nameAr: def.nameAr,
+      isSystem: true,
+      active: true,
+      canSelfUpload: true,
+      canRequest: def.canRequest,
+      allowMultiple: false,
+      savesToVault: true,
+      hasNumber: def.hasNumber,
+      hasIssueDate: def.hasIssueDate,
+      hasExpiryDate: def.hasExpiryDate,
+      hasIssuedBy: def.hasIssuedBy,
+    },
+  };
+}
 import { readProgramRef, resolveProgramRefs } from "@/lib/server/programs";
 import { DEFAULT_PROFILE_EDIT_POLICY, type ProfileEditPolicy } from "@/lib/profile-edit-policy";
 import {
@@ -47,10 +138,20 @@ const fileRef = z
       return false;
     }
   }, "must be a valid file ID or https:// URL");
+/** Cryptographically random one-time initial password (never derived from universityId). */
+function generateInitialPassword(): string {
+  return crypto.randomBytes(9).toString("base64url");
+}
+
 /** "YYYY-MM-DD" (or a full ISO string) → Date at UTC midnight, for @db.Date columns. */
 const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}/, "must be a date (YYYY-MM-DD)")
+  .refine((s) => {
+    const iso = s.slice(0, 10);
+    const d = new Date(`${iso}T00:00:00.000Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso;
+  }, "must be a valid calendar date (YYYY-MM-DD)")
   .transform((s) => new Date(`${s.slice(0, 10)}T00:00:00.000Z`));
 
 const RESIDENCY_NUMBER = /^[234]\d{9}$/;
@@ -150,7 +251,7 @@ type DocValues = {
  * Document type → its fields → accepted (flat) body keys. The old `*_file_id` keys are still
  * accepted for the file URL so the existing pages keep working.
  */
-const DOCUMENT_ALIASES: Record<StudentDocumentType, Partial<Record<DocField, readonly string[]>>> = {
+const DOCUMENT_ALIASES: Record<CoreDocumentCode, Partial<Record<DocField, readonly string[]>>> = {
   PASSPORT: {
     fileUrl: ["passportFileUrl", "passport_file_url", "passportFileId", "passport_file_id"],
     number: ["passportNumber", "passport_number"],
@@ -194,7 +295,7 @@ const DOCUMENT_ALIASES: Record<StudentDocumentType, Partial<Record<DocField, rea
   },
 };
 
-function docValidator(type: StudentDocumentType, field: DocField) {
+function docValidator(type: CoreDocumentCode, field: DocField) {
   if (field === "issuedAt" || field === "expiresAt") return date;
   if (field === "fileUrl") return fileRef;
   if (field === "number" && type === "RESIDENCY") {
@@ -208,9 +309,9 @@ function docValidator(type: StudentDocumentType, field: DocField) {
  * leaves it untouched. Validation errors name the body key that was sent.
  */
 function parseDocuments(body: Record<string, unknown>) {
-  const out = new Map<StudentDocumentType, DocValues>();
+  const out = new Map<CoreDocumentCode, DocValues>();
   for (const [type, fields] of Object.entries(DOCUMENT_ALIASES) as [
-    StudentDocumentType,
+    CoreDocumentCode,
     Partial<Record<DocField, readonly string[]>>,
   ][]) {
     const values: Record<string, unknown> = {};
@@ -297,20 +398,32 @@ export function parseCreateStudent(body: Record<string, unknown>) {
     roomNumber: v.residenceStatus === "INSIDE_SAKAN" ? (v.roomNumber ?? null) : null,
     documents: {
       create: [
-        { type: "PASSPORT" as const, number: v.passportNumber },
-        { type: "RESIDENCY" as const, number: v.residencyNumber },
+        {
+          documentType: { connectOrCreate: docTypeConnectOrCreate("PASSPORT") },
+          source: "STAFF_ENTRY" as const,
+          number: v.passportNumber,
+        },
+        {
+          documentType: { connectOrCreate: docTypeConnectOrCreate("RESIDENCY") },
+          source: "STAFF_ENTRY" as const,
+          number: v.residencyNumber,
+        },
       ],
     },
-  } satisfies Omit<Prisma.StudentUncheckedCreateInput, "userId">;
+  } satisfies CreateStudentInput["profile"];
 
   return {
     account: {
       universityId: v.universityId,
       email: null,
-      password: v.password ?? v.universityId,
+      password: v.password ?? generateInitialPassword(),
       passwordIsDefault: !v.password,
     },
     profile,
+    docNumbers: {
+      passport: v.passportNumber,
+      residency: v.residencyNumber,
+    },
     name: v.englishName,
   };
 }
@@ -326,6 +439,10 @@ export type CreateStudentInput = {
     documents: {
       create: Prisma.StudentDocumentCreateWithoutStudentInput[];
     };
+  };
+  docNumbers: {
+    passport: string | null;
+    residency: string | null;
   };
   name: string;
 };
@@ -383,14 +500,16 @@ export async function parseSingleCreateStudent(
 
   const passportDoc = parsedDocs.get("PASSPORT") ?? {};
   documentsCreate.push({
-    type: "PASSPORT",
+    documentType: { connectOrCreate: docTypeConnectOrCreate("PASSPORT") },
+    source: "STAFF_ENTRY",
     ...passportDoc,
     number: v.passportNumber,
   });
 
   const residencyDoc = parsedDocs.get("RESIDENCY") ?? {};
   documentsCreate.push({
-    type: "RESIDENCY",
+    documentType: { connectOrCreate: docTypeConnectOrCreate("RESIDENCY") },
+    source: "STAFF_ENTRY",
     ...residencyDoc,
     number: v.residencyNumber,
   });
@@ -399,7 +518,11 @@ export async function parseSingleCreateStudent(
     if (type === "PASSPORT" || type === "RESIDENCY") continue;
     const hasValue = Object.values(values).some((val) => val !== null && val !== undefined);
     if (hasValue) {
-      documentsCreate.push({ type, ...values });
+      documentsCreate.push({
+        documentType: { connectOrCreate: docTypeConnectOrCreate(type) },
+        source: "STAFF_ENTRY",
+        ...values,
+      });
     }
   }
 
@@ -423,10 +546,14 @@ export async function parseSingleCreateStudent(
     account: {
       universityId: v.universityId,
       email: v.email,
-      password: v.password ?? v.universityId,
+      password: v.password ?? generateInitialPassword(),
       passwordIsDefault: !v.password,
     },
     profile,
+    docNumbers: {
+      passport: v.passportNumber,
+      residency: v.residencyNumber,
+    },
     name: v.englishName,
   };
 }
@@ -454,7 +581,7 @@ const SELF_EDIT_SWITCH: Partial<Record<Field, keyof ProfileEditPolicy>> = {
  * never self-editable: they are unique across students, so accepting them would reveal whether
  * another student holds a number (409 vs 200) and let a student claim someone else's number.
  */
-function selfEditableDocFields(type: StudentDocumentType, policy: ProfileEditPolicy): DocField[] {
+function selfEditableDocFields(type: CoreDocumentCode, policy: ProfileEditPolicy): DocField[] {
   const fields: DocField[] = policy.allowDocumentsUpload ? ["fileUrl"] : [];
   if (type === "PASSPORT" && policy.allowPassportInfo) fields.push("issuedAt", "expiresAt", "issuedBy");
   if (type === "RESIDENCY" && policy.allowIqamahInfo) fields.push("expiresAt");
@@ -467,7 +594,7 @@ function selfEditableDocFields(type: StudentDocumentType, policy: ProfileEditPol
  */
 export async function parseUpdateStudent(
   body: Record<string, unknown>,
-  current: Student,
+  current: StudentWithRelations,
   opts: { self: boolean },
 ) {
   // Self updates keep only what the profile-edit policy allows. Disallowed keys are dropped, not
@@ -507,13 +634,40 @@ export async function parseUpdateStudent(
       throw new z.ZodError([{ code: "custom", path: [key], message: "required", input: null }]);
     }
   }
+  const referencedFileIds: string[] = [];
   if (docs.length) {
+    const toCreate: Prisma.StudentDocumentCreateWithoutStudentInput[] = [];
+    const toUpdate: Prisma.StudentDocumentUpdateWithWhereUniqueWithoutStudentInput[] = [];
+    for (const [type, values] of docs) {
+      const ref = values.fileUrl;
+      const isFileToken = typeof ref === "string" && FILE_ID_TOKEN.test(ref);
+      if (isFileToken) referencedFileIds.push(ref);
+      const createFileLinkData = isFileToken ? { file: { connect: { id: ref } } } : {};
+
+      const existing = current.documents.find(
+        (d) => d.isCurrent && d.documentType?.code === type,
+      );
+      if (existing) {
+        toUpdate.push({
+          where: { id: existing.id },
+          data: {
+            ...values,
+            ...(values.fileUrl !== undefined && isFileToken ? { file: { connect: { id: ref } } } : {}),
+            ...(values.fileUrl === null && existing.fileId ? { file: { disconnect: true } } : {}),
+          },
+        });
+      } else {
+        toCreate.push({
+          documentType: { connectOrCreate: docTypeConnectOrCreate(type) },
+          source: opts.self ? "SELF_UPLOAD" : "STAFF_ENTRY",
+          ...values,
+          ...createFileLinkData,
+        });
+      }
+    }
     data.documents = {
-      upsert: docs.map(([type, values]) => ({
-        where: { studentId_type: { studentId: current.userId, type } },
-        create: { type, ...values },
-        update: values,
-      })),
+      ...(toCreate.length ? { create: toCreate } : {}),
+      ...(toUpdate.length ? { update: toUpdate } : {}),
     };
   }
 
@@ -526,7 +680,11 @@ export async function parseUpdateStudent(
       .object({ email: z.email().transform((e) => e.toLowerCase()).nullable() })
       .parse({ email: clean(body.email) ?? null }).email;
   }
-  return { data, user: Object.keys(user).length ? user : undefined };
+  return {
+    data,
+    user: Object.keys(user).length ? user : undefined,
+    referencedFileIds,
+  };
 }
 
 // ─── Output ─────────────────────────────────────────────────────────────────
@@ -534,20 +692,30 @@ export async function parseUpdateStudent(
 export const studentInclude = {
   user: { select: { id: true, email: true, name: true, universityId: true } },
   program: { select: { id: true, nameEn: true, nameAr: true } },
-  documents: true,
+  documents: {
+    where: { isCurrent: true },
+    include: {
+      documentType: { select: { id: true, code: true, nameEn: true, nameAr: true } },
+    },
+  },
 } satisfies Prisma.StudentInclude;
+
+type StudentDocumentWithType = StudentDocument & {
+  documentType: Pick<DocumentType, "id" | "code" | "nameEn" | "nameAr"> | null;
+};
 
 type StudentWithRelations = Student & {
   user: Pick<User, "id" | "email" | "name" | "universityId">;
   program: Pick<Program, "id" | "nameEn" | "nameAr"> | null;
-  documents: StudentDocument[];
+  documents: StudentDocumentWithType[];
 };
 
 const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
 
 /** Response shape: camelCase plus the snake_case / legacy names the pages read. */
 export function toStudentDto(s: StudentWithRelations) {
-  const doc = (type: StudentDocumentType) => s.documents.find((d) => d.type === type);
+  const doc = (code: CoreDocumentCode) =>
+    s.documents.find((d) => d.isCurrent && d.documentType?.code === code);
   const passport = doc("PASSPORT");
   const residency = doc("RESIDENCY");
   const photo = doc("PHOTO")?.fileUrl ?? null;
@@ -609,7 +777,14 @@ export function toStudentDto(s: StudentWithRelations) {
     residency_type: residencyType,
 
     documents: s.documents.map((d) => ({
-      type: d.type,
+      id: d.id,
+      type: d.documentType?.code ?? null,
+      documentTypeId: d.documentTypeId,
+      nameEn: d.documentType?.nameEn ?? d.customName,
+      nameAr: d.documentType?.nameAr ?? d.customName,
+      customName: d.customName,
+      source: d.source,
+      fileId: d.fileId,
       fileUrl: d.fileUrl,
       number: d.number,
       issuedAt: day(d.issuedAt),

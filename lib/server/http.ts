@@ -51,10 +51,50 @@ export async function requireRole(...roles: AppRole[]): Promise<Session> {
   return session;
 }
 
-/** Wraps a route handler: turns thrown errors into `{ detail }` JSON responses. */
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/**
+ * Blocks cross-origin / same-site-subdomain CSRF on cookie-authenticated mutations.
+ * Verifies Sec-Fetch-Site (when sent by modern browsers) and Origin against the request host.
+ */
+function requireSameOrigin(req: Request) {
+  if (!MUTATING_METHODS.has(req.method.toUpperCase())) return;
+
+  const fetchSite = req.headers.get("sec-fetch-site")?.toLowerCase();
+  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
+    throw forbidden("Cross-origin request blocked");
+  }
+
+  const origin = req.headers.get("origin");
+  if (origin) {
+    let originHost: string;
+    try {
+      originHost = new URL(origin).host.toLowerCase();
+    } catch {
+      throw forbidden("Invalid Origin header");
+    }
+    const reqHost = (req.headers.get("host") ?? new URL(req.url).host).toLowerCase();
+    const allowedHosts = new Set([reqHost]);
+    if (process.env.BETTER_AUTH_URL) {
+      try {
+        allowedHosts.add(new URL(process.env.BETTER_AUTH_URL).host.toLowerCase());
+      } catch {
+        // Ignore malformed BETTER_AUTH_URL
+      }
+    }
+    if (!allowedHosts.has(originHost)) {
+      throw forbidden("Cross-origin request blocked");
+    }
+  }
+}
+
+/** Wraps a route handler: enforces same-origin CSRF checks on mutations and turns thrown errors into `{ detail }` JSON. */
 export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response>) {
   return async (...args: A): Promise<Response> => {
     try {
+      if (args[0] instanceof Request) {
+        requireSameOrigin(args[0]);
+      }
       return await fn(...args);
     } catch (e) {
       return toErrorResponse(e);
@@ -86,8 +126,12 @@ function toErrorResponse(e: unknown): Response {
   return NextResponse.json({ detail: "Internal server error" }, { status: 500 });
 }
 
-/** Parse a JSON body, 400 if it isn't an object. */
+/** Parse a JSON body, requiring application/json Content-Type (blocks simple text/plain CSRF). */
 export async function readJson(req: Request): Promise<Record<string, unknown>> {
+  const ct = (req.headers.get("content-type") ?? "").toLowerCase();
+  if (!ct.includes("application/json")) {
+    throw new HttpError(415, "Content-Type must be application/json");
+  }
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) throw badRequest("Invalid JSON body");
   return body as Record<string, unknown>;

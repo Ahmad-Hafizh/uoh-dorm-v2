@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { handle, notFound, readJson, requireRole } from "@/lib/server/http";
+import { assertFilesOwnedBy } from "@/lib/server/documents";
 import { parseUpdateStudent, studentInclude, toStudentDto } from "@/lib/server/students";
 
 async function ownStudent(userId: string) {
@@ -29,7 +30,14 @@ export const GET = handle(async () => {
 export const PATCH = handle(async (req: Request) => {
   const session = await requireRole("STUDENT");
   const current = await ownStudent(session.user.id);
-  const { data, user } = await parseUpdateStudent(await readJson(req), current, { self: true });
+  const { data, user, referencedFileIds } = await parseUpdateStudent(await readJson(req), current, {
+    self: true,
+  });
+
+  // Prevent IDOR: students may only attach FileRecord IDs they uploaded themselves.
+  if (referencedFileIds.length) {
+    await assertFilesOwnedBy(referencedFileIds, session.user.id, false);
+  }
 
   const [student] = await prisma.$transaction([
     prisma.student.update({ where: { userId: current.userId }, data, include: studentInclude }),

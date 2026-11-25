@@ -9,19 +9,30 @@ const staffRole = z
 
 export const createStaffSchema = z.object({
   email: z.email(),
-  password: z.string().min(8, "must be at least 8 characters"),
-  name: z.string().trim().min(1),
+  password: z.string().min(8, "must be at least 8 characters").max(128, "must be at most 128 characters"),
+  name: z.string().trim().min(1).max(120),
   role: staffRole.default("STAFF"),
 });
 
 export const updateStaffSchema = z.object({
-  name: z.string().trim().min(1).optional(),
+  name: z.string().trim().min(1).max(120).optional(),
   role: staffRole.optional(),
+  currentPassword: z
+    .string()
+    .optional()
+    .transform((p) => (p ? p : undefined))
+    .pipe(z.string().min(1).max(128).optional()),
   password: z
     .string()
     .optional()
     .transform((p) => (p ? p : undefined))
-    .pipe(z.string().min(8, "must be at least 8 characters").optional()),
+    .pipe(
+      z
+        .string()
+        .min(8, "must be at least 8 characters")
+        .max(128, "must be at most 128 characters")
+        .optional(),
+    ),
 });
 
 export const staffSelect = {

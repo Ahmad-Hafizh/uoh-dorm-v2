@@ -51,6 +51,21 @@ export function EditAccountDialog({ state }: { state: ProfilePageState }) {
               onChange={(e) => setAccountForm({ ...accountForm, password: e.target.value })}
             />
           </div>
+          {accountForm.password && (
+            <div className="space-y-1.5">
+              <Label className="text-xs">
+                {lang === "ar" ? "كلمة المرور الحالية" : "Current Password"}{" "}
+                <span className="text-destructive">*</span>
+              </Label>
+              <PasswordInput
+                required
+                value={accountForm.currentPassword}
+                onChange={(e) =>
+                  setAccountForm({ ...accountForm, currentPassword: e.target.value })
+                }
+              />
+            </div>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setAccountModalOpen(false)}>
               {t("cancel")}

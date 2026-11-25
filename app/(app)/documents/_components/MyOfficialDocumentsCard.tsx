@@ -12,12 +12,21 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { toast } from "sonner";
 import { DEFAULT_PROFILE_EDIT_POLICY } from "@/lib/profile-edit-policy";
 import { DocumentsPageState } from "../_lib/useDocumentsPage";
-import { StudentCustomDoc } from "../_lib/types";
+import { StudentVaultDoc } from "../_lib/types";
 import { AddStudentDocumentDialog } from "./AddStudentDocumentDialog";
 
 function formatDateInput(val?: string | null) {
   if (!val) return "";
   return String(val).slice(0, 10);
+}
+
+function isDocExpired(val?: string | null) {
+  if (!val) return false;
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return d.getTime() < today.getTime();
 }
 
 /**
@@ -36,7 +45,7 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
     deleteCustomDocument,
   } = state;
   const [addOpen, setAddOpen] = useState(false);
-  const [docToDelete, setDocToDelete] = useState<StudentCustomDoc | null>(null);
+  const [docToDelete, setDocToDelete] = useState<StudentVaultDoc | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   if (isStaff || !studentProfile) return null;
@@ -295,8 +304,10 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
           </div>
         </Card>
 
-        {/* ── 4. Extra & Custom Documents ── */}
-        {customDocuments.map((doc) => {
+        {/* ── 4. Extra & Custom Documents (auto-hides expired docs when hideWhenExpired = true) ── */}
+        {customDocuments
+          .filter((doc) => !(doc.documentType?.hideWhenExpired && isDocExpired(doc.expiresAt)))
+          .map((doc) => {
           const title =
             (ar
               ? doc.documentType?.nameAr || doc.documentType?.nameEn

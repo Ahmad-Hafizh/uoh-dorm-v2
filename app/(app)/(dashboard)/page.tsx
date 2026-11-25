@@ -7,6 +7,7 @@ import { StudentDashboard } from "./_components/StudentDashboard";
 
 export default function DashboardPage() {
   const { data: session } = useSession();
-  const role: string = "ADMIN";
+  const role = (session?.user as SessionUser | undefined)?.role;
+  if (!role) return null;
   return role === "STUDENT" ? <StudentDashboard /> : <AdminDashboard />;
 }

@@ -12,7 +12,8 @@ export const ac = createAccessControl(defaultStatements);
 
 export const roles = {
   ADMIN: ac.newRole(adminAc.statements),
-  STAFF: ac.newRole({ user: ["create"], session: [] }),
+  // Student creation goes through custom /api/students routes via Prisma; STAFF needs no Better Auth admin permissions.
+  STAFF: ac.newRole({ user: [], session: [] }),
   STUDENT: ac.newRole({ user: [], session: [] }),
 };
 

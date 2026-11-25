@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { fileDownloadUrl, type FileMeta } from "@/components/shared/FileUpload";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -105,7 +106,7 @@ export function FileViewButton({
   className?: string;
   testid?: string;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState(false);
   const [meta, setMeta] = useState<FileMeta | null>(null);
@@ -159,6 +160,9 @@ export function FileViewButton({
               rel="noreferrer"
               download
               data-testid="preview-download"
+              onClick={() =>
+                toast.success(lang === "ar" ? "بدأ تحميل الملف" : "Downloading file...")
+              }
             >
               <Button variant="outline" size="sm" className="gap-2">
                 <Download className="h-3.5 w-3.5" /> {t("view")}
@@ -172,7 +176,7 @@ export function FileViewButton({
 }
 
 export function FilePreview({ fileId, className = "" }: { fileId: string; className?: string }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [meta, setMeta] = useState<FileMeta | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -260,7 +264,15 @@ export function FilePreview({ fileId, className = "" }: { fileId: string; classN
             <span>{t("view")}</span>
           </Button>
         </FileViewButton>
-        <a href={url} target="_blank" rel="noreferrer" download={meta.original_filename}>
+        <a
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          download={meta.original_filename}
+          onClick={() =>
+            toast.success(lang === "ar" ? "بدأ تحميل الملف" : "Downloading file...")
+          }
+        >
           <Button variant="secondary" size="sm" className="h-8 gap-1.5 text-xs">
             <Download className="h-3.5 w-3.5" />
             <span>PDF</span>

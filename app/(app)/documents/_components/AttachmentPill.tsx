@@ -11,7 +11,7 @@ export function AttachmentPill({ fileId }: { fileId: string }) {
   useEffect(() => {
     let cancelled = false;
     api
-      .get(`/files/${fileId}`)
+      .get(`/files/${encodeURIComponent(fileId)}`)
       .then((r) => {
         if (!cancelled) setMeta(r.data);
       })

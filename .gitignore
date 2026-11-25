@@ -23,6 +23,11 @@
 # misc
 .DS_Store
 *.pem
+*.key
+*.p12
+*.pfx
+service-account*.json
+*-service-account*.json
 
 # debug
 npm-debug.log*
@@ -50,3 +55,4 @@ next-env.d.ts
 /AGENTS.md
 /PRD.md
 /PRD-old.md
+/.uploads/
