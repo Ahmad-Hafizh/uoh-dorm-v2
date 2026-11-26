@@ -37,11 +37,13 @@ model User {
   banReason  String?
   banExpires DateTime?
 
-  sessions        Session[]
-  accounts        Account[]
-  student         Student?
-  uploadedFiles   FileRecord[]      @relation("UploadedFiles")
-  handledRequests DocumentRequest[] @relation("HandledDocumentRequests")
+  sessions              Session[]
+  accounts              Account[]
+  student               Student?
+  uploadedFiles         FileRecord[]      @relation("UploadedFiles")
+  handledRequests       DocumentRequest[] @relation("HandledDocumentRequests")
+  createdForms          Form[]            @relation("CreatedForms")
+  manualFormSubmissions FormSubmission[]  @relation("ManualFormSubmissions")
 
   @@unique([email])
   @@map("user")
@@ -85,6 +87,7 @@ model Student {
 
   documents        StudentDocument[]
   documentRequests DocumentRequest[]
+  formSubmissions  FormSubmission[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -229,6 +232,86 @@ model DocumentRequest {
   @@index([documentTypeId, status])
   @@index([createdAt])
   @@map("document_request")
+}
+
+// ─── Dynamic & Geofenced Forms (uoh-form + Student Identity) ─────
+
+model Form {
+  id          String  @id @default(uuid())
+  title       String
+  description String?
+
+  // Lifecycle: drafts are editable; publishing locks fields & rules
+  draft       Boolean   @default(true)
+  publishedAt DateTime?
+
+  // Optional opening window (enforced with DB clock)
+  opensAt  DateTime?
+  closesAt DateTime?
+
+  // Optional GPS geofencing (editable even after publishing)
+  useLocation Boolean @default(true)
+  latitude    Float?
+  longitude   Float?
+  radius      Int     @default(50) // meters (10–1000)
+
+  // Anti-cheat guard
+  onePerDevice Boolean @default(true)
+
+  // Ordered custom FormField[] JSON (universityId is always built-in & required)
+  fields Json @default("[]")
+
+  createdById String?
+  createdBy   User?   @relation("CreatedForms", fields: [createdById], references: [id], onDelete: SetNull)
+
+  submissions FormSubmission[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([draft, createdAt])
+  @@map("form")
+}
+
+model FormSubmission {
+  id     String @id @default(uuid())
+  formId String
+  form   Form   @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  // Direct link to registered dorm student + point-in-time profile snapshot
+  studentId    String?
+  student      Student? @relation(fields: [studentId], references: [userId], onDelete: SetNull)
+  universityId String   // canonical digits only (matches user.universityId)
+
+  studentName        String
+  studentArabicName  String?
+  studentPhone       String?
+  studentNationality String?
+  studentResidence   String?
+  studentRoom        String?
+  studentProgram     String?
+
+  // Custom field answers keyed by field id
+  answers Json @default("{}")
+
+  // Captured GPS fix (null when useLocation = false or manual entry)
+  latitude  Float?
+  longitude Float?
+  accuracy  Float?
+
+  // Anti-cheat, idempotency & manual entry provenance
+  deviceId     String?
+  submissionId String   @unique
+  isManual     Boolean  @default(false)
+  addedById    String?
+  addedBy      User?    @relation("ManualFormSubmissions", fields: [addedById], references: [id], onDelete: SetNull)
+  submittedAt  DateTime @default(now())
+
+  @@unique([formId, universityId])
+  @@unique([formId, deviceId])
+  @@index([formId, submittedAt])
+  @@index([studentId])
+  @@map("form_submission")
 }
 
 // ─── Pluggable file storage metadata & system print settings ─────

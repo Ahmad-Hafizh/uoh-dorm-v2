@@ -1,16 +1,3 @@
-import { QuestionType } from "./types";
-
-export const QUESTION_TYPES: QuestionType[] = [
-  "text",
-  "textarea",
-  "single_choice",
-  "multi_choice",
-  "dropdown",
-  "number",
-  "date",
-  "time",
-  "file",
-];
 export const CHART_COLORS = [
   "#2563EB",
   "#0284C7",

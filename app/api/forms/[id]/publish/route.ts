@@ -1,0 +1,28 @@
+import { NextResponse } from "next/server";
+import prisma from "@/lib/prisma";
+import { conflict, handle, notFound, requireRole } from "@/lib/server/http";
+import { invalidateFormCache } from "@/lib/server/forms";
+
+
+type Ctx = { params: Promise<{ id: string }> };
+
+export const POST = handle(async (_req: Request, ctx: Ctx) => {
+  await requireRole("ADMIN", "STAFF");
+  const { id } = await ctx.params;
+
+  const form = await prisma.form.findUnique({ where: { id } });
+  if (!form) throw notFound("Form not found");
+  if (!form.draft) throw conflict("Form is already published");
+  if (form.useLocation && (form.latitude === null || form.longitude === null)) {
+    throw conflict("Set a check-in location point before publishing");
+  }
+
+  const now = new Date();
+  await prisma.form.update({
+    where: { id },
+    data: { draft: false, publishedAt: now },
+  });
+
+  invalidateFormCache(id);
+  return NextResponse.json({ ok: true, publishedAt: now.toISOString() });
+});
