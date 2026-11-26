@@ -11,6 +11,9 @@ import { auth } from "@/lib/auth";
 
 const PUBLIC_ROUTES = ["/login"];
 
+// Accessible to both guests (QR scanners) and signed-in users without redirecting.
+const OPEN_ROUTES = ["/f"];
+
 // Accounts created with an initial password (students) are kept here until they change it.
 const CHANGE_PASSWORD = "/change-password";
 
@@ -18,6 +21,7 @@ const CHANGE_PASSWORD = "/change-password";
 const ROLE_RESTRICTED: Record<string, string[]> = {
   "/students": ["ADMIN", "STAFF"],
   "/staff": ["ADMIN"],
+  "/forms/new": ["ADMIN", "STAFF"],
 };
 
 const matches = (pathname: string, route: string) =>
@@ -41,6 +45,11 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const redirect = (to: string) =>
     NextResponse.redirect(new URL(to, request.url));
+
+  // Public QR form pages: always accessible to guests and signed-in users alike.
+  if (OPEN_ROUTES.some((r) => matches(pathname, r))) {
+    return NextResponse.next();
+  }
 
   // Guest-only pages: send signed-in users home. Validates the session so a stale
   // cookie can't bounce between "/" and "/login".

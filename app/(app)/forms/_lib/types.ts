@@ -1,38 +1,61 @@
-export type QuestionType =
-  | "text"
-  | "textarea"
-  | "single_choice"
-  | "multi_choice"
-  | "dropdown"
-  | "number"
-  | "date"
-  | "time"
-  | "file";
-export interface Question {
-  id: string;
-  label: string;
-  type: QuestionType;
-  required: boolean;
-  is_required?: boolean;
-  options?: string[] | null;
-}
-export interface FormRecord {
+import type { AnswerValue, FormField } from "@/lib/forms/fields";
+import type { ScheduleState } from "@/lib/forms/schedule";
+
+export interface AdminFormDto {
   id: string;
   title: string;
   description: string;
-  is_active: boolean;
-  closes_at?: string | null;
-  is_closed?: boolean;
-  questions: Question[];
-  response_count: number;
-  my_submitted?: boolean;
+  draft: boolean;
+  publishedAt: string | null;
+  opensAt: string | null;
+  closesAt: string | null;
+  useLocation: boolean;
+  latitude: number | null;
+  longitude: number | null;
+  radius: number;
+  onePerDevice: boolean;
+  fields: FormField[];
+  submissionCount: number;
+  createdAt: string;
+  updatedAt: string;
 }
-export type Answer = string | string[];
-export interface FormResponse {
+
+export interface StudentFormDto {
   id: string;
-  user_name: string;
-  submitted_at: string;
-  updated_at: string | null;
-  answers: Record<string, Answer>;
+  title: string;
+  description: string;
+  draft: boolean;
+  opensAt: string | null;
+  closesAt: string | null;
+  schedule: ScheduleState;
+  useLocation: boolean;
+  radius: number;
+  fieldCount: number;
+  submissionCount: number;
+  mySubmitted: boolean;
+  mySubmittedAt: string | null;
+  myUniversityId: string | null;
+  createdAt: string;
 }
-export type BuilderQuestion = Omit<Question, "options"> & { options: string[] };
+
+export interface SubmissionDto {
+  id: string;
+  formId: string;
+  studentId: string | null;
+  universityId: string;
+  rawUniversityId: string;
+  studentName: string;
+  studentArabicName: string | null;
+  studentPhone: string | null;
+  studentNationality: string | null;
+  studentResidence: string | null;
+  studentRoom: string | null;
+  studentProgram: string | null;
+  answers: Record<string, AnswerValue>;
+  latitude: number | null;
+  longitude: number | null;
+  accuracy: number | null;
+  isManual: boolean;
+  addedBy: string | null;
+  submittedAt: string;
+}
