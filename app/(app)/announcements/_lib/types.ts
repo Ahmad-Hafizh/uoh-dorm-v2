@@ -19,6 +19,7 @@ export interface Announcement {
   acknowledged_by?: string[];
   acknowledged_count?: number;
   has_acknowledged?: boolean;
+  has_seen?: boolean;
   pinned: boolean;
   created_at: string;
   author_name: string;

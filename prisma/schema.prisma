@@ -42,8 +42,11 @@ model User {
   student               Student?
   uploadedFiles         FileRecord[]      @relation("UploadedFiles")
   handledRequests       DocumentRequest[] @relation("HandledDocumentRequests")
-  createdForms          Form[]            @relation("CreatedForms")
-  manualFormSubmissions FormSubmission[]  @relation("ManualFormSubmissions")
+  createdForms              Form[]                        @relation("CreatedForms")
+  manualFormSubmissions     FormSubmission[]              @relation("ManualFormSubmissions")
+  authoredAnnouncements     Announcement[]                @relation("AuthoredAnnouncements")
+  announcementAcks          AnnouncementAcknowledgement[]
+  announcementReads         AnnouncementRead[]
 
   @@unique([email])
   @@map("user")
@@ -264,7 +267,8 @@ model Form {
   createdById String?
   createdBy   User?   @relation("CreatedForms", fields: [createdById], references: [id], onDelete: SetNull)
 
-  submissions FormSubmission[]
+  submissions   FormSubmission[]
+  announcements Announcement[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -312,6 +316,68 @@ model FormSubmission {
   @@index([formId, submittedAt])
   @@index([studentId])
   @@map("form_submission")
+}
+
+// ─── Announcements ──────────────────────────────────────────────
+
+enum AnnouncementCategory {
+  GENERAL
+  URGENT
+  TRANSPORT
+  IMMIGRATION
+  EVENT
+}
+
+model Announcement {
+  id                String               @id @default(uuid())
+  titleEn           String
+  titleAr           String
+  bodyEn            String
+  bodyAr            String
+  category          AnnouncementCategory @default(GENERAL)
+  attachmentFileIds String[]             @default([])
+  pinned            Boolean              @default(false)
+
+  formId String?
+  form   Form?   @relation(fields: [formId], references: [id], onDelete: SetNull)
+
+  authorId String?
+  author   User?   @relation("AuthoredAnnouncements", fields: [authorId], references: [id], onDelete: SetNull)
+
+  acknowledgements AnnouncementAcknowledgement[]
+  reads            AnnouncementRead[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([pinned, createdAt])
+  @@index([category])
+  @@index([formId])
+  @@map("announcement")
+}
+
+model AnnouncementAcknowledgement {
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  acknowledgedAt DateTime     @default(now())
+
+  @@id([announcementId, userId])
+  @@index([userId])
+  @@map("announcement_acknowledgement")
+}
+
+model AnnouncementRead {
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seenAt         DateTime     @default(now())
+
+  @@id([announcementId, userId])
+  @@index([userId])
+  @@map("announcement_read")
 }
 
 // ─── Pluggable file storage metadata & system print settings ─────

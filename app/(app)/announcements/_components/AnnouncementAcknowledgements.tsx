@@ -44,7 +44,10 @@ export function AnnouncementAcknowledgements({
             <Button
               size="sm"
               variant="outline"
-              onClick={() => handleAcknowledge(a.id)}
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleAcknowledge(a.id);
+              }}
               disabled={acknowledging === a.id}
               className="h-7 text-xs gap-1.5 border-amber-300 text-amber-900 bg-amber-50 hover:bg-amber-100 font-medium"
             >

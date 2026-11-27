@@ -18,6 +18,8 @@ const ALLOWED_KINDS = new Set([
   "request_result",
   "letterhead",
   "logo",
+  "announcement",
+  "announcements",
 ]);
 
 export function sanitizeKind(raw: string | null | undefined): string {
@@ -104,7 +106,7 @@ export async function requireAccessibleFile(id: string, session: Session): Promi
     return file;
   }
 
-  const [ownedDoc, ownedRequest] = await Promise.all([
+  const [ownedDoc, ownedRequest, announcementFile] = await Promise.all([
     prisma.studentDocument.findFirst({
       where: {
         studentId: session.user.id,
@@ -119,9 +121,13 @@ export async function requireAccessibleFile(id: string, session: Session): Promi
       },
       select: { id: true },
     }),
+    prisma.announcement.findFirst({
+      where: { attachmentFileIds: { has: file.id } },
+      select: { id: true },
+    }),
   ]);
 
-  if (!ownedDoc && !ownedRequest) {
+  if (!ownedDoc && !ownedRequest && !announcementFile) {
     // Return uniform 404 to avoid leaking whether an arbitrary FileRecord ID exists.
     throw notFound("File not found");
   }
@@ -156,15 +162,18 @@ export async function removeFileIfUnreferenced(fileId: string | null | undefined
   });
   if (!file || file.kind === "letterhead" || file.kind === "logo") return;
 
-  const [docCount, reqCount] = await Promise.all([
+  const [docCount, reqCount, annCount] = await Promise.all([
     prisma.studentDocument.count({
       where: { OR: [{ fileId: file.id }, { fileUrl: file.id }] },
     }),
     prisma.documentRequest.count({
       where: { OR: [{ resultFileId: file.id }, { attachmentFileIds: { has: file.id } }] },
     }),
+    prisma.announcement.count({
+      where: { attachmentFileIds: { has: file.id } },
+    }),
   ]);
-  if (docCount > 0 || reqCount > 0) return;
+  if (docCount > 0 || reqCount > 0 || annCount > 0) return;
 
   await prisma.fileRecord.delete({ where: { id: file.id } }).catch(() => {});
   await deleteStorageObjects([file]);

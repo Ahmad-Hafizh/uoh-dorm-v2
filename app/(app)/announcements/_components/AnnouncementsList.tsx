@@ -7,7 +7,7 @@ import { AnnouncementCardBody } from "./AnnouncementCardBody";
 import { AnnouncementEditActions } from "./AnnouncementEditActions";
 
 export function AnnouncementsList({ state }: { state: AnnouncementsPageState }) {
-  const { filteredRows, t, lang, expandedCards } = state;
+  const { filteredRows, t, lang, expandedCards, isStaff, openAnnouncement } = state;
   return (
     <div className="grid gap-4">
       {filteredRows.length === 0 && (
@@ -24,17 +24,19 @@ export function AnnouncementsList({ state }: { state: AnnouncementsPageState }) 
         const isExpanded = expandedCards.has(a.id);
         const isLong = body.length > 220;
         const isUrgentOrPinned = isUrgent || a.pinned;
+        const isUnseen = !isStaff && a.has_seen === false;
 
         return (
           <Card
             key={a.id}
-            className={`p-5 transition-all duration-200 ${
+            onClick={() => openAnnouncement(a)}
+            className={`p-5 transition-all duration-200 cursor-pointer ${
               isUrgent
                 ? "border-red-300 bg-red-50/30 ring-1 ring-red-200/50"
                 : a.pinned
                   ? "border-primary/30 ring-1 ring-primary/20 bg-primary/[0.02]"
                   : "border-slate-200 hover:border-primary/30"
-            }`}
+            } ${isUnseen ? "border-s-4 border-s-primary" : ""}`}
             data-testid={`ann-${a.id}`}
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -50,7 +52,9 @@ export function AnnouncementsList({ state }: { state: AnnouncementsPageState }) 
               />
 
               {/* Staff Action Controls: Edit, Pin/Unpin, Delete */}
-              <AnnouncementEditActions state={state} a={a} />
+              <div onClick={(e) => e.stopPropagation()}>
+                <AnnouncementEditActions state={state} a={a} />
+              </div>
             </div>
           </Card>
         );
