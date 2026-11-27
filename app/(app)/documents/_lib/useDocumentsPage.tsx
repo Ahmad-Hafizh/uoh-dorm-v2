@@ -16,7 +16,7 @@ import {
 export function useDocumentsPage() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
-  const { markRead } = useNotifications();
+  const { markRead, refresh: refreshNotifications } = useNotifications();
   const isStaff = !!user && (user.role === "admin" || user.role === "staff");
   const [rows, setRows] = useState<DocumentRequest[]>([]);
   // true once the first load succeeded; until then pages show skeletons
@@ -113,6 +113,7 @@ export function useDocumentsPage() {
     try {
       const res = await api.get("/documents");
       setRows(res.data);
+      void refreshNotifications();
     } catch (e) {
       if (loaded)
         toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));

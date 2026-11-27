@@ -4,8 +4,14 @@ import { handle, requireSession } from "@/lib/server/http";
 
 /**
  * GET /api/notifications/counts — live badge counts for the sidebar.
- * - STUDENT: unseen announcements + open published forms not yet submitted.
- * - STAFF / ADMIN: pending document requests.
+ * - STUDENT:
+ *     - announcements_unread: announcements without an AnnouncementRead row for this user
+ *     - forms_unread: published, currently-open forms not yet submitted by this student
+ *     - documents_updates: own DocumentRequests processed by staff after documentsLastReadAt
+ *     - permissions_updates: 0 (wired when Leave Permissions module is migrated)
+ * - STAFF / ADMIN:
+ *     - documents_pending: PENDING DocumentRequests awaiting staff review
+ *     - permissions_pending: 0 (wired when Leave Permissions module is migrated)
  */
 export const GET = handle(async () => {
   const session = await requireSession();
@@ -16,15 +22,25 @@ export const GET = handle(async () => {
     const documentsPending = await prisma.documentRequest.count({
       where: { status: "PENDING" },
     });
-    return NextResponse.json({
-      forms_unread: 0,
-      announcements_unread: 0,
-      documents_pending: documentsPending,
-      permissions_pending: 0,
-    });
+    return NextResponse.json(
+      {
+        forms_unread: 0,
+        announcements_unread: 0,
+        documents_pending: documentsPending,
+        permissions_pending: 0,
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   }
 
-  const [announcementsUnread, formsUnread] = await Promise.all([
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { documentsLastReadAt: true },
+  });
+
+  const docsLastRead = user?.documentsLastReadAt ?? null;
+
+  const [announcementsUnread, formsUnread, documentsUpdates] = await Promise.all([
     prisma.announcement.count({
       where: {
         reads: { none: { userId: session.user.id } },
@@ -42,12 +58,22 @@ export const GET = handle(async () => {
         },
       },
     }),
+    prisma.documentRequest.count({
+      where: {
+        studentId: session.user.id,
+        status: { in: ["APPROVED", "IN_PROGRESS", "COMPLETED", "REJECTED"] },
+        ...(docsLastRead ? { updatedAt: { gt: docsLastRead } } : {}),
+      },
+    }),
   ]);
 
-  return NextResponse.json({
-    forms_unread: formsUnread,
-    announcements_unread: announcementsUnread,
-    documents_updates: 0,
-    permissions_updates: 0,
-  });
+  return NextResponse.json(
+    {
+      forms_unread: formsUnread,
+      announcements_unread: announcementsUnread,
+      documents_updates: documentsUpdates,
+      permissions_updates: 0,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 });
