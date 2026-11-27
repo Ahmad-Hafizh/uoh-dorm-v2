@@ -149,7 +149,7 @@ export function AnnouncementItem({
                 {t("form_closed_badge")}
               </Badge>
             ) : (
-              <Link href={`/forms?formId=${a.form_id}`}>
+              <Link href={`/f/${a.form_id}`}>
                 <Button size="sm" className="h-6 px-2 text-[10px] gap-1 shadow-xs font-medium">
                   <span>{t("fill_out_form")}</span>
                   <span>{lang === "ar" ? "←" : "→"}</span>
