@@ -1,9 +1,20 @@
 "use client";
-import { createContext, useContext, useEffect, useState, useCallback, useMemo, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from "react";
+import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { useI18n } from "@/context/I18nContext";
 
-interface Counts {
+export interface NotificationCounts {
   forms_unread: number;
   announcements_unread: number;
   permissions_pending?: number;
@@ -13,26 +24,54 @@ interface Counts {
 }
 
 interface NotificationsValue {
-  counts: Counts;
+  counts: NotificationCounts;
   refresh(): Promise<void>;
   markRead(resource: "announcements" | "permissions" | "documents"): Promise<void>;
 }
 
 const POLL_INTERVAL_MS = 30_000;
+const EMPTY_COUNTS: NotificationCounts = { forms_unread: 0, announcements_unread: 0 };
 
 const NotificationsContext = createContext<NotificationsValue | null>(null);
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const [counts, setCounts] = useState<Counts>({ forms_unread: 0, announcements_unread: 0 });
+  const { lang } = useI18n();
+  const [counts, setCounts] = useState<NotificationCounts>(EMPTY_COUNTS);
+  const prevCountsRef = useRef<NotificationCounts | null>(null);
+  const langRef = useRef(lang);
+  langRef.current = lang;
 
   const refresh = useCallback(async () => {
     if (!user) {
-      setCounts({ forms_unread: 0, announcements_unread: 0 });
+      prevCountsRef.current = null;
+      setCounts(EMPTY_COUNTS);
       return;
     }
     try {
-      const { data } = await api.get<Counts>("/notifications/counts");
+      const { data } = await api.get<NotificationCounts>("/notifications/counts");
+      const prev = prevCountsRef.current;
+
+      // Notify on live increases after the initial load completes.
+      if (prev) {
+        const ar = langRef.current === "ar";
+        if (user.role === "student") {
+          if (data.announcements_unread > prev.announcements_unread) {
+            toast.info(ar ? "تم نشر إعلان جديد" : "New announcement published");
+          } else if (data.forms_unread > prev.forms_unread) {
+            toast.info(ar ? "تم نشر نموذج جديد" : "New form available");
+          } else if ((data.documents_updates ?? 0) > (prev.documents_updates ?? 0)) {
+            toast.info(ar ? "تم تحديث حالة طلب وثيقة" : "Document request status updated");
+          }
+        } else if (
+          (user.role === "admin" || user.role === "staff") &&
+          (data.documents_pending ?? 0) > (prev.documents_pending ?? 0)
+        ) {
+          toast.info(ar ? "وصل طلب وثيقة جديد" : "New document request received");
+        }
+      }
+
+      prevCountsRef.current = data;
       setCounts(data);
     } catch {
       /* Keep previous counts. */
@@ -40,6 +79,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   useEffect(() => {
+    prevCountsRef.current = null;
     void refresh();
     if (!user) return;
 
@@ -50,11 +90,16 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     }, POLL_INTERVAL_MS);
 
     const onFocus = () => void refresh();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
     window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [user, refresh]);
 

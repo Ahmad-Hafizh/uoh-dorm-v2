@@ -54,6 +54,11 @@ export function useAnnouncementsPage() {
       /* Keep optimistic state; next load reconciles. */
     }
   };
+  const markAllSeen = async () => {
+    if (isStaff) return;
+    setRows((prev) => prev.map((row) => ({ ...row, has_seen: true })));
+    await markRead("announcements");
+  };
   const openAnnouncement = (a: Announcement) => {
     setActiveAnnouncement(a);
     void markSeen(a);
@@ -269,6 +274,7 @@ export function useAnnouncementsPage() {
     setActiveAnnouncement,
     openAnnouncement,
     markSeen,
+    markAllSeen,
   };
 }
 

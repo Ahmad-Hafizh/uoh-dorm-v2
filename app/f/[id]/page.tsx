@@ -5,6 +5,7 @@ import Link from "next/link";
 import axios from "axios";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
+import { useNotifications } from "@/context/NotificationsContext";
 import { api } from "@/lib/api";
 import { locate } from "@/lib/forms/location";
 import { cleanSubmission, type AnswerValue, type FieldProblem, type FormField } from "@/lib/forms/fields";
@@ -91,6 +92,7 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { t, lang, setLang } = useI18n();
   const { user } = useAuth();
+  const { refresh: refreshNotifications } = useNotifications();
 
   const [form, setForm] = useState<PublicForm | null>(null);
   const [loading, setLoading] = useState(true);
@@ -211,6 +213,7 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
         try {
           await api.post(`/forms/${encodeURIComponent(id)}/submit`, payload);
           setSuccess(true);
+          void refreshNotifications();
           return;
         } catch (err) {
           const status = axios.isAxiosError(err) ? err.response?.status : undefined;

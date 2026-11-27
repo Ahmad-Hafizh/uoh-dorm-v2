@@ -37,6 +37,11 @@ model User {
   banReason  String?
   banExpires DateTime?
 
+  // Per-resource notification read cursors (used by /api/notifications/*)
+  announcementsLastReadAt DateTime?
+  documentsLastReadAt     DateTime?
+  permissionsLastReadAt   DateTime?
+
   sessions              Session[]
   accounts              Account[]
   student               Student?
