@@ -52,6 +52,8 @@ model User {
   authoredAnnouncements     Announcement[]                @relation("AuthoredAnnouncements")
   announcementAcks          AnnouncementAcknowledgement[]
   announcementReads         AnnouncementRead[]
+  assignedComplaints        Complaint[]                   @relation("AssignedComplaints")
+  complaintMessages         ComplaintMessage[]            @relation("ComplaintMessageSender")
 
   @@unique([email])
   @@map("user")
@@ -96,6 +98,7 @@ model Student {
   documents        StudentDocument[]
   documentRequests DocumentRequest[]
   formSubmissions  FormSubmission[]
+  complaints       Complaint[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -383,6 +386,83 @@ model AnnouncementRead {
   @@id([announcementId, userId])
   @@index([userId])
   @@map("announcement_read")
+}
+
+// ─── Complaints & Helpdesk Ticketing ────────────────────────────
+
+enum ComplaintStatus {
+  PENDING
+  ASSIGNED
+  IN_PROGRESS
+  RESOLVED
+  REJECTED
+}
+
+enum ComplaintPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model ComplaintCategory {
+  id          String      @id @default(uuid())
+  name        String      @unique
+  description String?
+  isActive    Boolean     @default(true)
+  complaints  Complaint[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("complaint_category")
+}
+
+model Complaint {
+  id              String            @id @default(uuid())
+  ticketSeq       Int               @unique @default(autoincrement())
+  ticketNumber    String            @unique
+  title           String
+  description     String
+  locationDetails String?
+  attachments     String[]          @default([])
+  status          ComplaintStatus   @default(PENDING)
+  priority        ComplaintPriority @default(MEDIUM)
+
+  categoryId String
+  category   ComplaintCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  studentId String
+  student   Student @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+
+  assignedToId String?
+  assignedTo   User?   @relation("AssignedComplaints", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  messages ComplaintMessage[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([studentId, createdAt])
+  @@index([status, priority])
+  @@index([categoryId])
+  @@index([assignedToId])
+  @@map("complaint")
+}
+
+model ComplaintMessage {
+  id             String   @id @default(uuid())
+  complaintId    String
+  complaint      Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User     @relation("ComplaintMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  message        String
+  attachments    String[] @default([])
+  isInternalNote Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([complaintId, createdAt])
+  @@map("complaint_message")
 }
 
 // ─── Pluggable file storage metadata & system print settings ─────

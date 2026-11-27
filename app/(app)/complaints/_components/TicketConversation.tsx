@@ -36,7 +36,7 @@ export function TicketConversation({ state }: { state: TicketDetailModalState })
         <Button
           variant="ghost"
           size="sm"
-          onClick={onRefresh}
+          onClick={() => void onRefresh()}
           className="h-6 w-6 p-0 text-slate-400 hover:text-slate-600"
         >
           <RefreshCw className="h-3 w-3" />
@@ -76,6 +76,20 @@ export function TicketConversation({ state }: { state: TicketDetailModalState })
                   </span>
                 </div>
                 <p className="text-slate-800 leading-relaxed whitespace-pre-wrap">{msg.message}</p>
+                {msg.attachments && msg.attachments.length > 0 && (
+                  <div className="pt-1.5 border-t border-amber-200/80 flex items-center gap-2">
+                    {msg.attachments.map((fileId, i) => (
+                      <FileViewButton
+                        key={i}
+                        fileId={fileId}
+                        className="text-[11px] underline flex items-center gap-1 text-amber-900"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        {lang === "ar" ? "مرفق" : "Attachment"}
+                      </FileViewButton>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           }

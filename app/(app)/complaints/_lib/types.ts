@@ -41,6 +41,6 @@ export interface Complaint {
 export interface StaffUser {
   id: string;
   name: string;
-  email: string;
+  email?: string;
   role: string;
 }
