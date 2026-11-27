@@ -54,6 +54,7 @@ model User {
   announcementReads         AnnouncementRead[]
   assignedComplaints        Complaint[]                   @relation("AssignedComplaints")
   complaintMessages         ComplaintMessage[]            @relation("ComplaintMessageSender")
+  handledPermissions        Permission[]                  @relation("HandledPermissions")
 
   @@unique([email])
   @@map("user")
@@ -99,6 +100,7 @@ model Student {
   documentRequests DocumentRequest[]
   formSubmissions  FormSubmission[]
   complaints       Complaint[]
+  permissions      Permission[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -465,6 +467,57 @@ model ComplaintMessage {
   @@map("complaint_message")
 }
 
+// ─── Leave Permissions ──────────────────────────────────────────
+
+enum PermissionType {
+  OUT_OF_TOWN
+  OVERNIGHT
+  VACATION
+}
+
+enum PermissionStatus {
+  PENDING
+  APPROVED
+  ACTIVE
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+model Permission {
+  id                 String           @id @default(uuid())
+  studentId          String
+  student            Student          @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  permissionType     PermissionType   @default(OUT_OF_TOWN)
+  destination        String?
+  transportationMode String?
+  overnightAddress   String?
+  emergencyContact   String?
+  ticketAttachmentId String?
+  startDate          DateTime         @db.Date
+  endDate            DateTime         @db.Date
+  reason             String
+  status             PermissionStatus @default(PENDING)
+  adminNote          String           @default("")
+
+  handledById String?
+  handledBy   User?   @relation("HandledPermissions", fields: [handledById], references: [id], onDelete: SetNull)
+
+  startedAt            DateTime?
+  returnedAt           DateTime?
+  returnLatitude       Float?
+  returnLongitude      Float?
+  returnDistanceMeters Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([studentId, createdAt])
+  @@index([status, createdAt])
+  @@index([startDate, endDate])
+  @@map("permission")
+}
+
 // ─── Pluggable file storage metadata & system print settings ─────
 
 model FileRecord {
@@ -498,8 +551,10 @@ model SystemSetting {
   printLayoutStyle       String   @default("standard")
   printSignatureName     String?
   printFooterText        String?
-  profileEditPermissions Json?
-  updatedAt              DateTime @updatedAt
+  profileEditPermissions        Json?
+  permissionGeofence            Json?
+  permissionDefaultApprovalNote String?
+  updatedAt                     DateTime @updatedAt
 
   @@map("system_setting")
 }
