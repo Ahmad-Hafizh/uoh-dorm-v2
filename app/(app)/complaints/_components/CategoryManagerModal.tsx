@@ -86,8 +86,11 @@ export function CategoryManagerModal({
       return;
     try {
       await api.delete(`/complaint-categories/${id}`);
+      toast.success(lang === "ar" ? "تم حذف التصنيف" : "Category deleted");
       onReload();
-    } catch {}
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    }
   };
 
   return (

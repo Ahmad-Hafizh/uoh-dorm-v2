@@ -20,7 +20,7 @@ export function TicketDetailModal({
   ticket: Complaint;
   staffList: StaffUser[];
   onClose(): void;
-  onRefresh(): void;
+  onRefresh(updated?: Complaint): void | Promise<void>;
 }) {
   const state = useTicketDetailModal({ ticket, staffList, onClose, onRefresh });
   return (

@@ -1,10 +1,12 @@
 import axios from "axios";
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import { api, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 import { ComplaintPriority, ComplaintCategory, Complaint, StaffUser } from "./types";
+
+const POLL_INTERVAL_MS = 15_000;
 
 export function useComplaintsPage() {
   const { t, lang } = useI18n();
@@ -27,6 +29,10 @@ export function useComplaintsPage() {
   // Modals
   const [openNew, setOpenNew] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState<Complaint | null>(null);
+  const selectedTicketIdRef = useRef<string | null>(null);
+  selectedTicketIdRef.current = selectedTicket?.id ?? null;
+  const loadedRef = useRef(false);
+  loadedRef.current = loaded;
   const [openCategoriesModal, setOpenCategoriesModal] = useState(false);
   // New ticket form
   const [form, setForm] = useState<{
@@ -45,34 +51,71 @@ export function useComplaintsPage() {
     attachments: [],
   });
   const [submitting, setSubmitting] = useState(false);
-  const load = async () => {
-    setLoading(true);
-    try {
-      const [{ data: cData }, { data: catData }] = await Promise.all([
-        api.get("/complaints"),
-        api.get("/complaint-categories").catch(() => ({ data: [] })),
-      ]);
-      setRows(cData);
-      setLoaded(true);
-      setCategories(catData || []);
 
-      if (isStaff) {
+  const load = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      const silent = opts?.silent ?? false;
+      if (!silent) setLoading(true);
+      try {
+        const [{ data: cData }, { data: catData }] = await Promise.all([
+          api.get<Complaint[]>("/complaints"),
+          api.get<ComplaintCategory[]>("/complaint-categories").catch(() => ({ data: [] })),
+        ]);
+        setRows(cData);
+        setLoaded(true);
+        const cats: ComplaintCategory[] = catData || [];
+        setCategories(cats);
+        const firstActive = cats.find((c) => c.is_active) ?? cats[0];
+        if (firstActive) {
+          setForm((prev) => (prev.category_id ? prev : { ...prev, category_id: firstActive.id }));
+        }
+
+        if (isStaff && !silent) {
+          api
+            .get("/complaints/assignees")
+            .then((r) => setStaffList(r.data || []))
+            .catch(() => {});
+        }
+      } catch (e) {
+        if (!silent && loadedRef.current)
+          toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [isStaff],
+  );
+
+  useEffect(() => {
+    void load();
+    if (!user) return;
+
+    const refreshLive = () => {
+      if (document.visibilityState !== "visible") return;
+      void load({ silent: true });
+      const activeId = selectedTicketIdRef.current;
+      if (activeId) {
         api
-          .get("/staff")
-          .then((r) => setStaffList(r.data || []))
+          .get<Complaint>(`/complaints/${activeId}`)
+          .then(({ data }) => {
+            if (selectedTicketIdRef.current === activeId) {
+              setSelectedTicket(data);
+            }
+          })
           .catch(() => {});
       }
-    } catch (e) {
-      if (loaded)
-        toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
-    } finally {
-      setLoading(false);
-    }
-  };
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+    };
+
+    const timer = window.setInterval(refreshLive, POLL_INTERVAL_MS);
+    window.addEventListener("focus", refreshLive);
+    document.addEventListener("visibilitychange", refreshLive);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshLive);
+      document.removeEventListener("visibilitychange", refreshLive);
+    };
+  }, [user, load]);
   // Submit new ticket
   const submitTicket = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -125,12 +168,24 @@ export function useComplaintsPage() {
       setSelectedTicket(ticket);
     }
   };
-  const refreshCurrentTicket = async (id: string) => {
-    try {
-      const { data } = await api.get(`/complaints/${id}`);
-      setSelectedTicket(data);
-      load();
-    } catch {}
+  const refreshCurrentTicket = async (id: string, updated?: Complaint) => {
+    if (updated) {
+      setRows((prev) => prev.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)));
+      setSelectedTicket((prev) =>
+        prev && prev.id === updated.id
+          ? { ...prev, ...updated, messages: updated.messages ?? prev.messages }
+          : prev,
+      );
+    }
+    const [detailResult] = await Promise.allSettled([
+      api.get<Complaint>(`/complaints/${id}`),
+      load({ silent: true }),
+    ]);
+    if (detailResult.status === "fulfilled") {
+      const fresh = detailResult.value.data;
+      setSelectedTicket((prev) => (prev && prev.id === id ? fresh : prev));
+      setRows((prev) => prev.map((r) => (r.id === fresh.id ? { ...r, ...fresh } : r)));
+    }
   };
 
   return {

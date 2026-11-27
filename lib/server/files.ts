@@ -20,6 +20,7 @@ const ALLOWED_KINDS = new Set([
   "logo",
   "announcement",
   "announcements",
+  "complaint",
 ]);
 
 export function sanitizeKind(raw: string | null | undefined): string {
@@ -106,28 +107,44 @@ export async function requireAccessibleFile(id: string, session: Session): Promi
     return file;
   }
 
-  const [ownedDoc, ownedRequest, announcementFile] = await Promise.all([
-    prisma.studentDocument.findFirst({
-      where: {
-        studentId: session.user.id,
-        OR: [{ fileId: file.id }, { fileUrl: file.id }],
-      },
-      select: { id: true },
-    }),
-    prisma.documentRequest.findFirst({
-      where: {
-        studentId: session.user.id,
-        OR: [{ resultFileId: file.id }, { attachmentFileIds: { has: file.id } }],
-      },
-      select: { id: true },
-    }),
-    prisma.announcement.findFirst({
-      where: { attachmentFileIds: { has: file.id } },
-      select: { id: true },
-    }),
-  ]);
+  const [ownedDoc, ownedRequest, announcementFile, ownedComplaint, ownedComplaintMsg] =
+    await Promise.all([
+      prisma.studentDocument.findFirst({
+        where: {
+          studentId: session.user.id,
+          OR: [{ fileId: file.id }, { fileUrl: file.id }],
+        },
+        select: { id: true },
+      }),
+      prisma.documentRequest.findFirst({
+        where: {
+          studentId: session.user.id,
+          OR: [{ resultFileId: file.id }, { attachmentFileIds: { has: file.id } }],
+        },
+        select: { id: true },
+      }),
+      prisma.announcement.findFirst({
+        where: { attachmentFileIds: { has: file.id } },
+        select: { id: true },
+      }),
+      prisma.complaint.findFirst({
+        where: {
+          studentId: session.user.id,
+          attachments: { has: file.id },
+        },
+        select: { id: true },
+      }),
+      prisma.complaintMessage.findFirst({
+        where: {
+          isInternalNote: false,
+          attachments: { has: file.id },
+          complaint: { studentId: session.user.id },
+        },
+        select: { id: true },
+      }),
+    ]);
 
-  if (!ownedDoc && !ownedRequest && !announcementFile) {
+  if (!ownedDoc && !ownedRequest && !announcementFile && !ownedComplaint && !ownedComplaintMsg) {
     // Return uniform 404 to avoid leaking whether an arbitrary FileRecord ID exists.
     throw notFound("File not found");
   }
@@ -162,7 +179,7 @@ export async function removeFileIfUnreferenced(fileId: string | null | undefined
   });
   if (!file || file.kind === "letterhead" || file.kind === "logo") return;
 
-  const [docCount, reqCount, annCount] = await Promise.all([
+  const [docCount, reqCount, annCount, cmpCount, cmpMsgCount] = await Promise.all([
     prisma.studentDocument.count({
       where: { OR: [{ fileId: file.id }, { fileUrl: file.id }] },
     }),
@@ -172,8 +189,14 @@ export async function removeFileIfUnreferenced(fileId: string | null | undefined
     prisma.announcement.count({
       where: { attachmentFileIds: { has: file.id } },
     }),
+    prisma.complaint.count({
+      where: { attachments: { has: file.id } },
+    }),
+    prisma.complaintMessage.count({
+      where: { attachments: { has: file.id } },
+    }),
   ]);
-  if (docCount > 0 || reqCount > 0 || annCount > 0) return;
+  if (docCount > 0 || reqCount > 0 || annCount > 0 || cmpCount > 0 || cmpMsgCount > 0) return;
 
   await prisma.fileRecord.delete({ where: { id: file.id } }).catch(() => {});
   await deleteStorageObjects([file]);
