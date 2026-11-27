@@ -5,7 +5,7 @@ import { nextCookies } from "better-auth/next-js";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import prisma from "@/lib/prisma";
 import { ac, roles } from "@/lib/permissions";
-import { DEFAULT_PROFILE_EDIT_POLICY } from "@/lib/profile-edit-policy";
+import { getProfileEditPolicy } from "@/lib/server/profile-edit-policy";
 import {
   UNIVERSITY_ID_MAX_DIGITS,
   isValidUniversityId,
@@ -87,9 +87,9 @@ export const auth = betterAuth({
         if (
           ctx.path === "/update-user" &&
           user?.role === "STUDENT" &&
-          !DEFAULT_PROFILE_EDIT_POLICY.allowEnglishName &&
           body &&
-          (Object.hasOwn(body, "name") || Object.hasOwn(body, "image"))
+          (Object.hasOwn(body, "name") || Object.hasOwn(body, "image")) &&
+          !(await getProfileEditPolicy()).allowEnglishName
         ) {
           throw new APIError("FORBIDDEN", {
             message: "Profile name can only be changed by staff",

@@ -8,16 +8,16 @@ import {
   updateStudentDocSchema,
 } from "@/lib/server/documents";
 import { removeFileIfUnreferenced } from "@/lib/server/files";
-import { DEFAULT_PROFILE_EDIT_POLICY } from "@/lib/profile-edit-policy";
+import { getProfileEditPolicy } from "@/lib/server/profile-edit-policy";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 const PROTECTED_CORE_CODES = new Set(["PASSPORT", "RESIDENCY", "UNIVERSITY_CARD"]);
 
-function assertStudentCanMutateDoc(
+async function assertStudentCanMutateDoc(
   existing: Awaited<ReturnType<typeof requireOwnStudentDoc>>,
 ) {
-  if (!DEFAULT_PROFILE_EDIT_POLICY.allowDocumentsUpload) {
+  if (!(await getProfileEditPolicy()).allowDocumentsUpload) {
     throw forbidden("Document uploads are currently locked by administration");
   }
   if (existing.documentType && PROTECTED_CORE_CODES.has(existing.documentType.code)) {
@@ -38,7 +38,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
 
   const existing = await requireOwnStudentDoc((await params).id, session.user.id, isStaff);
   if (!isStaff) {
-    assertStudentCanMutateDoc(existing);
+    await assertStudentCanMutateDoc(existing);
   }
 
   const parsed = updateStudentDocSchema.parse(await readJson(req));
@@ -82,7 +82,7 @@ export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
   const existing = await requireOwnStudentDoc((await params).id, session.user.id, isStaff);
 
   if (!isStaff) {
-    assertStudentCanMutateDoc(existing);
+    await assertStudentCanMutateDoc(existing);
   }
 
   await prisma.studentDocument.delete({ where: { id: existing.id } });

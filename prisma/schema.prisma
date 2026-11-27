@@ -337,17 +337,18 @@ model FileRecord {
 }
 
 model SystemSetting {
-  id                    String   @id @default("global")
-  printLetterheadUrl    String?
-  printLogoUrl          String?
-  printHeaderTitleAr    String?
-  printHeaderSubtitleAr String?
-  printHeaderTitleEn    String?
-  printHeaderSubtitleEn String?
-  printLayoutStyle      String   @default("standard")
-  printSignatureName    String?
-  printFooterText       String?
-  updatedAt             DateTime @updatedAt
+  id                     String   @id @default("global")
+  printLetterheadUrl     String?
+  printLogoUrl           String?
+  printHeaderTitleAr     String?
+  printHeaderSubtitleAr  String?
+  printHeaderTitleEn     String?
+  printHeaderSubtitleEn  String?
+  printLayoutStyle       String   @default("standard")
+  printSignatureName     String?
+  printFooterText        String?
+  profileEditPermissions Json?
+  updatedAt              DateTime @updatedAt
 
   @@map("system_setting")
 }

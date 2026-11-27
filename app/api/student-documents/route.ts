@@ -6,7 +6,7 @@ import {
   createStudentDocSchema,
   toStudentVaultDocDto,
 } from "@/lib/server/documents";
-import { DEFAULT_PROFILE_EDIT_POLICY } from "@/lib/profile-edit-policy";
+import { getProfileEditPolicy } from "@/lib/server/profile-edit-policy";
 
 const CORE_MANAGED_CODES = new Set(["PASSPORT", "RESIDENCY", "UNIVERSITY_CARD"]);
 
@@ -46,7 +46,7 @@ export const GET = handle(async (req: Request) => {
 export const POST = handle(async (req: Request) => {
   const session = await requireSession();
   const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
-  if (!isStaff && !DEFAULT_PROFILE_EDIT_POLICY.allowDocumentsUpload) {
+  if (!isStaff && !(await getProfileEditPolicy()).allowDocumentsUpload) {
     throw forbidden("Document uploads are currently locked by administration");
   }
 

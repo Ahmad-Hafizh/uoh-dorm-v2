@@ -100,6 +100,7 @@ function docTypeConnectOrCreate(code: CoreDocumentCode) {
 }
 import { readProgramRef, resolveProgramRefs } from "@/lib/server/programs";
 import { DEFAULT_PROFILE_EDIT_POLICY, type ProfileEditPolicy } from "@/lib/profile-edit-policy";
+import { getProfileEditPolicy } from "@/lib/server/profile-edit-policy";
 import {
   UNIVERSITY_ID_ERROR,
   formatUniversityId,
@@ -597,9 +598,9 @@ export async function parseUpdateStudent(
   current: StudentWithRelations,
   opts: { self: boolean },
 ) {
-  // Self updates keep only what the profile-edit policy allows. Disallowed keys are dropped, not
-  // rejected, because the profile page re-sends every field (unchanged) on save.
-  const policy = DEFAULT_PROFILE_EDIT_POLICY;
+  // Self updates keep only what the live profile-edit policy allows. Disallowed keys are dropped,
+  // not rejected, because the profile page re-sends every field (unchanged) on save.
+  const policy = opts.self ? await getProfileEditPolicy() : DEFAULT_PROFILE_EDIT_POLICY;
   const raw = normalize(body);
   if (opts.self) {
     for (const f of Object.keys(raw) as Field[]) {
