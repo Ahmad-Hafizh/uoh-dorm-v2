@@ -18,7 +18,10 @@ export function AnnouncementLinkedForm({
   return (
     <>
       {a.form_id && (
-        <div className="mt-4 p-3.5 rounded-lg border border-slate-200/90 bg-slate-50/80 flex flex-wrap items-center justify-between gap-3">
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="mt-4 p-3.5 rounded-lg border border-slate-200/90 bg-slate-50/80 flex flex-wrap items-center justify-between gap-3"
+        >
           {/* Left: Form icon, Form title & Deadline/Questions info */}
           <div className="flex items-center gap-3 min-w-0">
             <div className="grid h-9 w-9 place-items-center rounded-lg bg-primary/10 text-primary shrink-0">
@@ -52,18 +55,10 @@ export function AnnouncementLinkedForm({
           <div className="flex items-center gap-2 ms-auto sm:ms-0">
             {!isStaff ? (
               a.form_status?.has_responded ? (
-                <div className="flex items-center gap-2">
-                  <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-100 gap-1 text-[11px] font-medium h-7">
-                    <Check className="h-3 w-3" />
-                    {t("form_completed_badge")}
-                  </Badge>
-                  <Link href={`/forms?formId=${a.form_id}`}>
-                    <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs font-medium">
-                      <FileEdit className="h-3.5 w-3.5" />
-                      <span>{t("view_edit_response")}</span>
-                    </Button>
-                  </Link>
-                </div>
+                <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-100 gap-1 text-[11px] font-medium h-7">
+                  <Check className="h-3 w-3" />
+                  {t("form_completed_badge")}
+                </Badge>
               ) : a.form_status?.is_closed || !a.form_status?.is_active ? (
                 <Button
                   size="sm"
@@ -74,7 +69,7 @@ export function AnnouncementLinkedForm({
                   <span>{t("form_closed_badge")}</span>
                 </Button>
               ) : (
-                <Link href={`/forms?formId=${a.form_id}`}>
+                <Link href={`/f/${a.form_id}`}>
                   <Button size="sm" className="h-8 gap-1.5 text-xs font-medium shadow-xs">
                     <span>{t("fill_out_form")}</span>
                     <span>{lang === "ar" ? "←" : "→"}</span>
@@ -82,7 +77,7 @@ export function AnnouncementLinkedForm({
                 </Link>
               )
             ) : (
-              <Link href={`/forms?formId=${a.form_id}`}>
+              <Link href={`/forms/${a.form_id}/responses`}>
                 <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs font-medium">
                   <span>{t("view_responses")}</span>
                   <ExternalLink className="h-3.5 w-3.5" />

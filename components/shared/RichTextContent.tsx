@@ -12,9 +12,10 @@ function formatInline(text: string): React.ReactNode[] {
       const match = part.match(/^\[([^\]]+)\]\(([^\)]+)\)$/);
       if (match) {
         const [, label, rawUrl] = match;
-        const url = /^(https?:\/\/|mailto:|\/)/i.test(rawUrl.trim())
-          ? rawUrl.trim()
-          : `https://${rawUrl.trim()}`;
+        const trimmedUrl = rawUrl.trim();
+        const url = /^(https?:\/\/|mailto:|\/(?!\/))/i.test(trimmedUrl)
+          ? trimmedUrl
+          : `https://${trimmedUrl.replace(/^\/+/, "")}`;
         return (
           <a
             key={index}

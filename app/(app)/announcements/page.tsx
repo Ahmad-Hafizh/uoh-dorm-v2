@@ -4,6 +4,7 @@ import { useAnnouncementsPage } from "./_lib/useAnnouncementsPage";
 import { AnnouncementsHeader } from "./_components/AnnouncementsHeader";
 import { AnnouncementsFilters } from "./_components/AnnouncementsFilters";
 import { AnnouncementsList } from "./_components/AnnouncementsList";
+import { AnnouncementDetailDialog } from "./_components/AnnouncementDetailDialog";
 import { AnnouncementsPageSkeleton } from "./_components/AnnouncementsPageSkeleton";
 
 // ── Main Screen: Announcements ────────────────────────────────────────────────
@@ -20,6 +21,9 @@ export default function AnnouncementsPage() {
 
       {/* ── Announcements Cards List ────────────────────────────────── */}
       <AnnouncementsList state={state} />
+
+      {/* ── Announcement Detail Popup (marks seen on open) ──────────── */}
+      <AnnouncementDetailDialog state={state} />
     </div>
   );
 }

@@ -13,7 +13,7 @@ import { EMPTY_FORM } from "./constants";
 export function useAnnouncementsPage() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
-  const { markRead } = useNotifications();
+  const { markRead, refresh: refreshNotifications } = useNotifications();
   const isStaff = !!user && (user.role === "admin" || user.role === "staff");
   const [rows, setRows] = useState<Announcement[]>([]);
   // true once the first load succeeded; until then pages show skeletons
@@ -23,6 +23,7 @@ export function useAnnouncementsPage() {
   const [form, setForm] = useState<NewAnnouncementForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [acknowledging, setAcknowledging] = useState<string | null>(null);
+  const [activeAnnouncement, setActiveAnnouncement] = useState<Announcement | null>(null);
   // Search & Filter state
   const [search, setSearch] = useState("");
   const [tabFilter, setTabFilter] = useState<"all" | "pinned" | "forms" | "urgent">("all");
@@ -40,11 +41,23 @@ export function useAnnouncementsPage() {
   };
   useEffect(() => {
     load();
-    if (user && user.role === "student") {
-      markRead("announcements");
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
+  const markSeen = async (a: Announcement) => {
+    if (isStaff || a.has_seen) return;
+    setRows((prev) => prev.map((row) => (row.id === a.id ? { ...row, has_seen: true } : row)));
+    setActiveAnnouncement((prev) => (prev?.id === a.id ? { ...prev, has_seen: true } : prev));
+    try {
+      await api.post(`/announcements/${a.id}/seen`);
+      await refreshNotifications();
+    } catch {
+      /* Keep optimistic state; next load reconciles. */
+    }
+  };
+  const openAnnouncement = (a: Announcement) => {
+    setActiveAnnouncement(a);
+    void markSeen(a);
+  };
   const toggleExpand = (id: string) => {
     setExpandedCards((prev) => {
       const next = new Set(prev);
@@ -70,7 +83,11 @@ export function useAnnouncementsPage() {
     try {
       await api.post(`/announcements/${id}/acknowledge`);
       toast.success(t("acknowledged_success"));
-      load();
+      setActiveAnnouncement((prev) =>
+        prev?.id === id ? { ...prev, has_acknowledged: true, has_seen: true } : prev,
+      );
+      await load();
+      await refreshNotifications();
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {
@@ -248,6 +265,10 @@ export function useAnnouncementsPage() {
     filteredRows,
     removeAttachment,
     renderCategoryBadge,
+    activeAnnouncement,
+    setActiveAnnouncement,
+    openAnnouncement,
+    markSeen,
   };
 }
 
