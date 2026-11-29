@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
-import { DashboardData } from "./adminDashboard";
+import { ActivityRange, DashboardData } from "./adminDashboard";
 
 const POLL_INTERVAL_MS = 30_000;
 
@@ -9,35 +10,142 @@ export function useAdminDashboard() {
   const { t, lang } = useI18n();
   const [error, setError] = useState(false);
   const [data, setData] = useState<DashboardData | null>(null);
+  const [range, setRange] = useState<ActivityRange>("7d");
+  const [refreshing, setRefreshing] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  const load = useCallback(async (silent = false) => {
+  const load = useCallback(
+    async (silent = false, nextRange: ActivityRange = range) => {
+      try {
+        const r = await api.get<DashboardData>("/dashboard/admin", {
+          params: { range: nextRange },
+        });
+        setData(r.data);
+        setError(false);
+      } catch {
+        if (!silent) setError(true);
+      }
+    },
+    [range],
+  );
+
+  const reload = useCallback(async () => {
+    setRefreshing(true);
     try {
-      const r = await api.get<DashboardData>("/dashboard/admin");
-      setData(r.data);
-      setError(false);
-    } catch {
-      if (!silent) setError(true);
+      await load(false, range);
+    } finally {
+      setRefreshing(false);
     }
-  }, []);
+  }, [load, range]);
 
   useEffect(() => {
-    void load(false);
+    let active = true;
+    const fetchInitial = async () => {
+      try {
+        const r = await api.get<DashboardData>("/dashboard/admin", {
+          params: { range },
+        });
+        if (!active) return;
+        setData(r.data);
+        setError(false);
+      } catch {
+        if (active) setError(true);
+      }
+    };
+    void fetchInitial();
     const refreshLive = () => {
       if (document.visibilityState === "visible") {
-        void load(true);
+        void load(true, range);
       }
     };
     const timer = window.setInterval(refreshLive, POLL_INTERVAL_MS);
     window.addEventListener("focus", refreshLive);
     document.addEventListener("visibilitychange", refreshLive);
     return () => {
+      active = false;
       window.clearInterval(timer);
       window.removeEventListener("focus", refreshLive);
       document.removeEventListener("visibilitychange", refreshLive);
     };
-  }, [load]);
+  }, [load, range]);
 
-  return { t, lang, error, setError, data, setData };
+  const handleRangeChange = useCallback((next: ActivityRange) => {
+    setRange(next);
+  }, []);
+
+  const runQuickAction = useCallback(
+    async (id: string, fn: () => Promise<unknown>, successMessage: string) => {
+      setBusyId(id);
+      try {
+        await fn();
+        toast.success(successMessage);
+        await load(true, range);
+      } catch {
+        toast.error(t("dash_action_failed"));
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [load, range, t],
+  );
+
+  const approvePermission = useCallback(
+    (id: string) =>
+      runQuickAction(
+        id,
+        () => api.patch(`/permissions/${id}`, { status: "APPROVED" }),
+        t("permission_approved_quick"),
+      ),
+    [runQuickAction, t],
+  );
+
+  const resolveOverstay = useCallback(
+    (id: string) =>
+      runQuickAction(
+        id,
+        () => api.patch(`/permissions/${id}`, { status: "COMPLETED" }),
+        t("dash_overstay_resolved"),
+      ),
+    [runQuickAction, t],
+  );
+
+  const approveDocumentRequest = useCallback(
+    (id: string) =>
+      runQuickAction(
+        id,
+        () => api.patch(`/documents/${id}`, { status: "APPROVED" }),
+        t("dash_doc_approved"),
+      ),
+    [runQuickAction, t],
+  );
+
+  const resolveComplaint = useCallback(
+    (id: string) =>
+      runQuickAction(
+        id,
+        () => api.patch(`/complaints/${id}`, { status: "RESOLVED" }),
+        t("dash_complaint_resolved"),
+      ),
+    [runQuickAction, t],
+  );
+
+  return {
+    t,
+    lang,
+    error,
+    setError,
+    data,
+    setData,
+    range,
+    setRange: handleRangeChange,
+    refreshing,
+    reload,
+    busyId,
+    approvePermission,
+    resolveOverstay,
+    approveDocumentRequest,
+    resolveComplaint,
+  };
 }
 
 export type AdminDashboardState = ReturnType<typeof useAdminDashboard>;
