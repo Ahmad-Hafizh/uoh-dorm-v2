@@ -1,5 +1,5 @@
 import axios from "axios";
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { api, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
@@ -185,22 +185,51 @@ export function usePermissionsPage() {
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
     return diffDays < 90;
   }, [watchedType, watchedStartDate, iqomahExpiry]);
-  const load = async () => {
-    try {
-      const res = await api.get("/permissions");
-      setRows(res.data);
-      setLoaded(true);
-      refreshNotifications();
-    } catch (e) {
-      if (loaded)
-        toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
-    }
-  };
+  const loadedRef = useRef(false);
+  loadedRef.current = loaded;
+
+  const load = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      const silent = opts?.silent ?? false;
+      try {
+        const res = await api.get<Permission[]>("/permissions");
+        setRows(res.data);
+        setLoaded(true);
+        if (!silent) {
+          void refreshNotifications();
+        }
+      } catch (e) {
+        if (!silent && loadedRef.current)
+          toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+      }
+    },
+    [refreshNotifications],
+  );
+
+  const patchLocalRow = useCallback((updated: Permission) => {
+    setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+  }, []);
+
   useEffect(() => {
-    load();
-    if (user && user.role === "student") markRead("permissions");
-    // eslint-disable-next-line
-  }, [user]);
+    void load();
+    if (user && user.role === "student") void markRead("permissions");
+    if (!user) return;
+
+    const refreshLive = () => {
+      if (document.visibilityState !== "visible") return;
+      void load({ silent: true });
+    };
+
+    const timer = window.setInterval(refreshLive, 15_000);
+    window.addEventListener("focus", refreshLive);
+    document.addEventListener("visibilitychange", refreshLive);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshLive);
+      document.removeEventListener("visibilitychange", refreshLive);
+    };
+  }, [user, load, markRead]);
   const onSubmit = async (data: PermissionFormData) => {
     setSaving(true);
     try {
@@ -245,10 +274,11 @@ export function usePermissionsPage() {
     if (!studentEditTarget) return;
     setSaving(true);
     try {
-      await api.patch(`/permissions/${studentEditTarget.id}`, data);
+      const res = await api.patch<Permission>(`/permissions/${studentEditTarget.id}`, data);
+      patchLocalRow(res.data);
       toast.success(t("permission_updated"));
       setStudentEditTarget(null);
-      load();
+      void load({ silent: true });
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {
@@ -261,13 +291,15 @@ export function usePermissionsPage() {
     if (!edit) return;
     setSaving(true);
     try {
-      await api.patch(`/permissions/${edit.id}`, {
+      const res = await api.patch<Permission>(`/permissions/${edit.id}`, {
         status: edit.status,
         admin_note: edit.admin_note,
       });
+      patchLocalRow(res.data);
       toast.success("Updated");
       setEdit(null);
-      load();
+      void refreshNotifications();
+      void load({ silent: true });
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {
@@ -283,12 +315,14 @@ export function usePermissionsPage() {
         ? DEFAULT_NOTES[lang] || DEFAULT_NOTES.en
         : currentNote!;
 
-      await api.patch(`/permissions/${permissionId}`, {
+      const res = await api.patch<Permission>(`/permissions/${permissionId}`, {
         status: "APPROVED",
         admin_note: noteToSend,
       });
+      patchLocalRow(res.data);
       toast.success(t("permission_approved_quick"));
-      load();
+      void refreshNotifications();
+      void load({ silent: true });
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {
@@ -300,13 +334,15 @@ export function usePermissionsPage() {
     if (!rejectTarget) return;
     setSavingReject(true);
     try {
-      await api.patch(`/permissions/${rejectTarget.id}`, {
+      const res = await api.patch<Permission>(`/permissions/${rejectTarget.id}`, {
         status: "REJECTED",
         admin_note: rejectNote.trim(),
       });
+      patchLocalRow(res.data);
       toast.success(t("permission_rejected_quick"));
       setRejectTarget(null);
-      load();
+      void refreshNotifications();
+      void load({ silent: true });
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {
@@ -318,13 +354,15 @@ export function usePermissionsPage() {
     if (!cancellingPermission) return;
     setCancellingLoading(true);
     try {
-      await api.patch(`/permissions/${cancellingPermission.id}`, {
+      const res = await api.patch<Permission>(`/permissions/${cancellingPermission.id}`, {
         status: "CANCELLED",
         admin_note: "Trip cancelled by student",
       });
+      patchLocalRow(res.data);
       toast.success(t("trip_cancelled_success"));
       setCancellingPermission(null);
-      load();
+      void refreshNotifications();
+      void load({ silent: true });
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {
@@ -335,9 +373,10 @@ export function usePermissionsPage() {
   const handleStartJourney = async (permissionId: string) => {
     setActionLoadingId(permissionId);
     try {
-      await api.patch(`/permissions/${permissionId}`, { status: "ACTIVE" });
+      const res = await api.patch<Permission>(`/permissions/${permissionId}`, { status: "ACTIVE" });
+      patchLocalRow(res.data);
       toast.success(t("start_journey") + " OK");
-      load();
+      void load({ silent: true });
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {
@@ -388,14 +427,15 @@ export function usePermissionsPage() {
 
             // Inside geofence radius! Complete return
             try {
-              await api.patch(`/permissions/${permissionId}`, {
+              const res = await api.patch<Permission>(`/permissions/${permissionId}`, {
                 status: "COMPLETED",
                 latitude,
                 longitude,
                 distance_meters: dist,
               });
+              patchLocalRow(res.data);
               toast.success(t("location_verified") + ` (${dist}m)`);
-              load();
+              void load({ silent: true });
             } catch (e) {
               toast.error(
                 formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined),
@@ -416,9 +456,12 @@ export function usePermissionsPage() {
         );
       } else {
         // Geofencing is disabled, check-in directly
-        await api.patch(`/permissions/${permissionId}`, { status: "COMPLETED" });
+        const res = await api.patch<Permission>(`/permissions/${permissionId}`, {
+          status: "COMPLETED",
+        });
+        patchLocalRow(res.data);
         toast.success(t("i_have_returned") + " OK");
-        load();
+        void load({ silent: true });
         setActionLoadingId(null);
       }
     } catch (e) {
@@ -474,24 +517,30 @@ export function usePermissionsPage() {
       setSavingSettings(false);
     }
   };
+  // Current YYYY-MM-DD in Asia/Riyadh (matches server-side start_date enforcement)
+  const todayRiyadhStr = () =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Riyadh",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
   // Determine if today is on or after start_date
   const isStartReached = (startDateStr: string) => {
-    const todayStr = new Date().toISOString().slice(0, 10);
-    return startDateStr.slice(0, 10) <= todayStr;
+    return startDateStr.slice(0, 10) <= todayRiyadhStr();
   };
   // Determine if 24 hours have passed since scheduled start_date (Auto Start Journey)
   const isPast24Hours = (startDateStr?: string | null): boolean => {
     if (!startDateStr) return false;
     const startMs = new Date(
-      startDateStr.includes("T") ? startDateStr : `${startDateStr}T00:00:00`,
+      startDateStr.includes("T") ? startDateStr : `${startDateStr}T00:00:00+03:00`,
     ).getTime();
     return !isNaN(startMs) && Date.now() - startMs >= 24 * 60 * 60 * 1000;
   };
   // Determine if end_date has passed (Overdue / Overstay)
   const isPastEndDate = (endDateStr?: string | null): boolean => {
     if (!endDateStr) return false;
-    const todayStr = new Date().toISOString().slice(0, 10);
-    return endDateStr.slice(0, 10) < todayStr;
+    return endDateStr.slice(0, 10) < todayRiyadhStr();
   };
   // Filtered rows for Staff/Admin
   const filteredStaffRows = useMemo(() => {

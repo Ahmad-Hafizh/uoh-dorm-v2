@@ -62,12 +62,15 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
             toast.info(ar ? "تم نشر نموذج جديد" : "New form available");
           } else if ((data.documents_updates ?? 0) > (prev.documents_updates ?? 0)) {
             toast.info(ar ? "تم تحديث حالة طلب وثيقة" : "Document request status updated");
+          } else if ((data.permissions_updates ?? 0) > (prev.permissions_updates ?? 0)) {
+            toast.info(ar ? "تم تحديث حالة طلب الإذن" : "Leave permission status updated");
           }
-        } else if (
-          (user.role === "admin" || user.role === "staff") &&
-          (data.documents_pending ?? 0) > (prev.documents_pending ?? 0)
-        ) {
-          toast.info(ar ? "وصل طلب وثيقة جديد" : "New document request received");
+        } else if (user.role === "admin" || user.role === "staff") {
+          if ((data.documents_pending ?? 0) > (prev.documents_pending ?? 0)) {
+            toast.info(ar ? "وصل طلب وثيقة جديد" : "New document request received");
+          } else if ((data.permissions_pending ?? 0) > (prev.permissions_pending ?? 0)) {
+            toast.info(ar ? "وصل طلب إذن جديد" : "New leave permission request received");
+          }
         }
       }
 

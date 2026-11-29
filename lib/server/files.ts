@@ -21,6 +21,7 @@ const ALLOWED_KINDS = new Set([
   "announcement",
   "announcements",
   "complaint",
+  "permission_ticket",
 ]);
 
 export function sanitizeKind(raw: string | null | undefined): string {
@@ -107,7 +108,7 @@ export async function requireAccessibleFile(id: string, session: Session): Promi
     return file;
   }
 
-  const [ownedDoc, ownedRequest, announcementFile, ownedComplaint, ownedComplaintMsg] =
+  const [ownedDoc, ownedRequest, announcementFile, ownedComplaint, ownedComplaintMsg, ownedPerm] =
     await Promise.all([
       prisma.studentDocument.findFirst({
         where: {
@@ -142,9 +143,23 @@ export async function requireAccessibleFile(id: string, session: Session): Promi
         },
         select: { id: true },
       }),
+      prisma.permission.findFirst({
+        where: {
+          studentId: session.user.id,
+          ticketAttachmentId: file.id,
+        },
+        select: { id: true },
+      }),
     ]);
 
-  if (!ownedDoc && !ownedRequest && !announcementFile && !ownedComplaint && !ownedComplaintMsg) {
+  if (
+    !ownedDoc &&
+    !ownedRequest &&
+    !announcementFile &&
+    !ownedComplaint &&
+    !ownedComplaintMsg &&
+    !ownedPerm
+  ) {
     // Return uniform 404 to avoid leaking whether an arbitrary FileRecord ID exists.
     throw notFound("File not found");
   }
@@ -179,7 +194,7 @@ export async function removeFileIfUnreferenced(fileId: string | null | undefined
   });
   if (!file || file.kind === "letterhead" || file.kind === "logo") return;
 
-  const [docCount, reqCount, annCount, cmpCount, cmpMsgCount] = await Promise.all([
+  const [docCount, reqCount, annCount, cmpCount, cmpMsgCount, permCount] = await Promise.all([
     prisma.studentDocument.count({
       where: { OR: [{ fileId: file.id }, { fileUrl: file.id }] },
     }),
@@ -195,8 +210,19 @@ export async function removeFileIfUnreferenced(fileId: string | null | undefined
     prisma.complaintMessage.count({
       where: { attachments: { has: file.id } },
     }),
+    prisma.permission.count({
+      where: { ticketAttachmentId: file.id },
+    }),
   ]);
-  if (docCount > 0 || reqCount > 0 || annCount > 0 || cmpCount > 0 || cmpMsgCount > 0) return;
+  if (
+    docCount > 0 ||
+    reqCount > 0 ||
+    annCount > 0 ||
+    cmpCount > 0 ||
+    cmpMsgCount > 0 ||
+    permCount > 0
+  )
+    return;
 
   await prisma.fileRecord.delete({ where: { id: file.id } }).catch(() => {});
   await deleteStorageObjects([file]);
