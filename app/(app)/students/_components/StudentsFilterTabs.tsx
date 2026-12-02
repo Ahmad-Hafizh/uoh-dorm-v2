@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,7 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { GraduationCap, Plus, Search } from "lucide-react";
+import { Clock, GraduationCap, Plus, Printer, Search } from "lucide-react";
 import { SortField, SortOrder } from "../_lib/types";
 import { StudentsPageState } from "../_lib/useStudentsPage";
 import { StudentForm } from "./StudentForm";
@@ -37,6 +38,9 @@ export function StudentsFilterTabs({ state }: { state: StudentsPageState }) {
     setSortField,
     setSortOrder,
     isAdmin,
+    isAdminOrStaff,
+    selectedIds,
+    openPrintBuilder,
     setProgramsModalOpen,
     open,
     setOpen,
@@ -97,6 +101,23 @@ export function StudentsFilterTabs({ state }: { state: StudentsPageState }) {
               {counts.on_leave}
             </span>
           </TabsTrigger>
+          <TabsTrigger
+            value="expiring_soon"
+            className="gap-1.5 h-7 px-2.5 text-xs rounded-md"
+            data-testid="tab-expiring-soon"
+          >
+            <Clock className="h-3.5 w-3.5 text-amber-600" />
+            {t("expiring_soon")}
+            <span
+              className={`text-[10px] rounded-full px-1.5 py-0.5 tabular-nums font-semibold ${
+                counts.expiring_soon
+                  ? "bg-amber-100 text-amber-800"
+                  : "bg-white text-slate-600"
+              }`}
+            >
+              {counts.expiring_soon}
+            </span>
+          </TabsTrigger>
         </TabsList>
       </Tabs>
 
@@ -153,6 +174,26 @@ export function StudentsFilterTabs({ state }: { state: StudentsPageState }) {
 
       {/* Action Buttons */}
       <div className="flex flex-wrap items-center gap-2 xl:ms-auto">
+        {isAdminOrStaff && (
+          <Button
+            variant="outline"
+            onClick={() => openPrintBuilder(selectedIds.size > 0 ? "selected" : "filtered")}
+            className="h-9 rounded-lg bg-white border-primary/30 text-primary hover:bg-primary/5 hover:text-primary text-xs font-medium gap-1.5"
+            data-testid="print-build-table-btn"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            <span>{t("print_table_builder")}</span>
+            {selectedIds.size > 0 && (
+              <Badge
+                variant="secondary"
+                className="bg-primary text-primary-foreground text-[10px] px-1.5 py-0 h-4 tabular-nums"
+              >
+                {selectedIds.size}
+              </Badge>
+            )}
+          </Button>
+        )}
+
         {isAdmin && (
           <Button
             variant="outline"

@@ -17,6 +17,15 @@ import {
 } from "./types";
 import { studentFormSchema, EMPTY_FORM } from "./constants";
 import { customZodResolver } from "./utils";
+import { formatSaudiPhoneForWA } from "@/lib/phone";
+import {
+  getStudentDisplayName,
+  isStudentDocumentExpiringSoon,
+} from "./expiry";
+import {
+  DEFAULT_SYSTEM_SETTINGS,
+  type SystemSettingData,
+} from "@/lib/print-settings";
 
 export function useStudentsPage() {
   const { t, lang } = useI18n();
@@ -78,6 +87,17 @@ export function useStudentsPage() {
     | null
   >(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
+  // Selection, Bulk Actions, Quick-View Drawer & Table Print Builder
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [quickViewStudentId, setQuickViewStudentId] = useState<string | null>(null);
+  const [bulkUpdating, setBulkUpdating] = useState(false);
+  const [printBuilderOpen, setPrintBuilderOpen] = useState(false);
+  const [printBuilderScope, setPrintBuilderScope] = useState<
+    "selected" | "filtered" | "all" | undefined
+  >(undefined);
+  const [systemSettings, setSystemSettings] = useState<SystemSettingData>(
+    DEFAULT_SYSTEM_SETTINGS,
+  );
   const reloadPrograms = async () => {
     try {
       const { data } = await api.get("/programs");
@@ -86,13 +106,18 @@ export function useStudentsPage() {
   };
   const load = async () => {
     try {
-      const [{ data: studentsData }, { data: programsData }] = await Promise.all([
-        api.get("/students"),
-        api.get("/programs").catch(() => ({ data: [] })),
-      ]);
+      const [{ data: studentsData }, { data: programsData }, { data: settingsData }] =
+        await Promise.all([
+          api.get("/students"),
+          api.get("/programs").catch(() => ({ data: [] })),
+          api.get("/settings/system").catch(() => ({ data: null })),
+        ]);
       setRows(studentsData);
       setLoaded(true);
       setPrograms(Array.isArray(programsData) ? programsData : []);
+      if (settingsData && typeof settingsData === "object") {
+        setSystemSettings((prev) => ({ ...prev, ...settingsData }));
+      }
     } catch (e) {
       if (loaded)
         toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
@@ -297,8 +322,16 @@ export function useStudentsPage() {
     setConfirmLoading(true);
     try {
       if (confirmTarget.kind === "student") {
-        await api.delete(`/students/${confirmTarget.student.id}`);
+        await api.delete(`/students/${encodeURIComponent(confirmTarget.student.id)}`);
         toast.success(lang === "ar" ? "تم حذف الطالب" : "Student deleted");
+        const deletedId = confirmTarget.student.id;
+        setSelectedIds((prev) => {
+          if (!prev.has(deletedId)) return prev;
+          const next = new Set(prev);
+          next.delete(deletedId);
+          return next;
+        });
+        if (quickViewStudentId === deletedId) setQuickViewStudentId(null);
         setConfirmTarget(null);
         load();
       } else {
@@ -406,6 +439,7 @@ export function useStudentsPage() {
     missing_passport: bySearch.filter((r) => !r.passport_file_id).length,
     missing_iqomah: bySearch.filter((r) => !r.residency_file_id).length,
     missing_any: bySearch.filter((r) => !r.passport_file_id || !r.residency_file_id).length,
+    expiring_soon: bySearch.filter((r) => isStudentDocumentExpiringSoon(r)).length,
   };
   const filtered = bySearch.filter((r) => {
     if (tab === "active") return (r.academicStatus || "ACTIVE") === "ACTIVE";
@@ -415,6 +449,7 @@ export function useStudentsPage() {
     if (tab === "missing_passport") return !r.passport_file_id;
     if (tab === "missing_iqomah") return !r.residency_file_id;
     if (tab === "missing_any") return !r.passport_file_id || !r.residency_file_id;
+    if (tab === "expiring_soon") return isStudentDocumentExpiringSoon(r);
     return true;
   });
   const toggleSort = (field: SortField) => {
@@ -466,10 +501,161 @@ export function useStudentsPage() {
     });
     return sortOrder === "asc" ? comparison : -comparison;
   });
-  const isAdmin = Boolean(
-    user && (user.role === "admin" || (user.role as string).toUpperCase() === "ADMIN"),
-  );
+  const roleUpper = user ? String(user.role).toUpperCase() : "";
+  const isAdmin = roleUpper === "ADMIN";
+  const isAdminOrStaff = roleUpper === "ADMIN" || roleUpper === "STAFF";
   const canDelete = isAdmin;
+
+  const visibleIds = sorted.map((s) => s.id);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+  const someVisibleSelected =
+    visibleIds.some((id) => selectedIds.has(id)) && !allVisibleSelected;
+
+  const toggleSelectRow = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        visibleIds.forEach((id) => next.delete(id));
+      } else {
+        visibleIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  };
+
+  const clearSelection = () => setSelectedIds(new Set());
+
+  const openPrintBuilder = (scope?: "selected" | "filtered" | "all") => {
+    setPrintBuilderScope(scope);
+    setPrintBuilderOpen(true);
+  };
+
+  const copyToClipboard = async (text: string, successMsg: string, emptyMsg?: string) => {
+    if (!text.trim()) {
+      toast.error(emptyMsg || t("no_data"));
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(successMsg);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      toast.success(successMsg);
+    }
+  };
+
+  const handleCopySinglePhone = (phone?: string) => {
+    const trimmed = (phone || "").trim();
+    if (!trimmed) {
+      toast.error(t("no_phone_number"));
+      return;
+    }
+    void copyToClipboard(trimmed, t("phone_copied_toast"), t("no_phone_number"));
+  };
+
+  const getSelectedStudents = (): Student[] => {
+    const inSorted = sorted.filter((r) => selectedIds.has(r.id));
+    const seen = new Set(inSorted.map((r) => r.id));
+    const rest = rows.filter((r) => selectedIds.has(r.id) && !seen.has(r.id));
+    return [...inSorted, ...rest];
+  };
+
+  const handleCopyWAGroupList = () => {
+    const list = getSelectedStudents();
+    if (list.length === 0) {
+      toast.error(t("no_data"));
+      return;
+    }
+    const lines = list.map((s, idx) => {
+      const name = getStudentDisplayName(s, lang);
+      const isInside = (s.residenceStatus || "INSIDE_SAKAN") === "INSIDE_SAKAN";
+      const locationLabel = isInside
+        ? s.room_number
+          ? `${t("room")} ${s.room_number}`
+          : t("inside_sakan")
+        : t("outside_sakan");
+      return `${idx + 1}. ${name} — ${locationLabel}`;
+    });
+    const successMsg = t("wa_group_list_copied").replace("{count}", String(list.length));
+    void copyToClipboard(lines.join("\n"), successMsg);
+  };
+
+  const handleCopySelectedPhones = () => {
+    const list = getSelectedStudents();
+    const seen = new Set<string>();
+    const validPhones: string[] = [];
+    for (const s of list) {
+      const trimmed = (s.phone || "").trim();
+      if (!trimmed || !formatSaudiPhoneForWA(trimmed)) continue;
+      if (!seen.has(trimmed)) {
+        seen.add(trimmed);
+        validPhones.push(trimmed);
+      }
+    }
+    const successMsg = t("numbers_copied_toast").replace("{count}", String(validPhones.length));
+    void copyToClipboard(validPhones.join("\n"), successMsg, t("no_phones_to_copy"));
+  };
+
+  const handleBulkUpdateStatus = async (payload: {
+    residenceStatus?: ResidenceStatus;
+    academicStatus?: AcademicStatus;
+  }) => {
+    const targets = getSelectedStudents();
+    if (targets.length === 0 || bulkUpdating) return;
+    setBulkUpdating(true);
+    try {
+      const succeededIds = new Set<string>();
+      for (const s of targets) {
+        try {
+          await api.patch(`/students/${encodeURIComponent(s.id)}`, payload);
+          succeededIds.add(s.id);
+        } catch {
+          // continue updating remaining selected students
+        }
+      }
+
+      if (succeededIds.size > 0) {
+        setRows((prev) =>
+          prev.map((r) => (succeededIds.has(r.id) ? { ...r, ...payload } : r)),
+        );
+      }
+
+      if (succeededIds.size === targets.length) {
+        toast.success(
+          t("bulk_status_updated").replace("{count}", String(succeededIds.size)),
+        );
+      } else if (succeededIds.size > 0) {
+        toast.warning(
+          t("bulk_status_partial_error")
+            .replace("{success}", String(succeededIds.size))
+            .replace("{total}", String(targets.length)),
+        );
+      } else {
+        toast.error(formatApiError(undefined));
+      }
+    } finally {
+      setBulkUpdating(false);
+    }
+  };
+
+  const quickViewStudent = quickViewStudentId
+    ? rows.find((r) => r.id === quickViewStudentId) ?? null
+    : null;
 
   return {
     loaded,
@@ -552,7 +738,28 @@ export function useStudentsPage() {
     toggleSort,
     sorted,
     isAdmin,
+    isAdminOrStaff,
     canDelete,
+    selectedIds,
+    allVisibleSelected,
+    someVisibleSelected,
+    toggleSelectRow,
+    toggleSelectAllVisible,
+    clearSelection,
+    quickViewStudentId,
+    setQuickViewStudentId,
+    quickViewStudent,
+    bulkUpdating,
+    handleCopySinglePhone,
+    handleCopyWAGroupList,
+    handleCopySelectedPhones,
+    handleBulkUpdateStatus,
+    printBuilderOpen,
+    setPrintBuilderOpen,
+    printBuilderScope,
+    openPrintBuilder,
+    systemSettings,
+    setSystemSettings,
   };
 }
 

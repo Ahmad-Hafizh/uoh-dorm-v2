@@ -3,8 +3,17 @@ import * as React from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 
 import { cn } from "@/lib/utils";
+import { useI18nOptional } from "@/context/I18nContext";
 
-const Tabs = TabsPrimitive.Root;
+/** Tabs root that follows the active language direction (RTL keyboard nav + layout). */
+const Tabs = React.forwardRef<
+  React.ElementRef<typeof TabsPrimitive.Root>,
+  React.ComponentPropsWithoutRef<typeof TabsPrimitive.Root>
+>(({ dir, ...props }, ref) => {
+  const i18n = useI18nOptional();
+  return <TabsPrimitive.Root ref={ref} dir={dir ?? i18n?.dir} {...props} />;
+});
+Tabs.displayName = TabsPrimitive.Root.displayName;
 
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,

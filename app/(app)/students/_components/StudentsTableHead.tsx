@@ -1,13 +1,40 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { StudentsPageState } from "../_lib/useStudentsPage";
 import { SortHeader } from "./SortHeader";
 
 export function StudentsTableHead({ state }: { state: StudentsPageState }) {
-  const { lang, t, sortField, sortOrder, toggleSort } = state;
+  const {
+    lang,
+    t,
+    sortField,
+    sortOrder,
+    toggleSort,
+    isAdminOrStaff,
+    allVisibleSelected,
+    someVisibleSelected,
+    toggleSelectAllVisible,
+  } = state;
   return (
     <thead className="bg-slate-50/80 text-slate-600 text-xs">
       <tr>
+        {isAdminOrStaff && (
+          <th className="w-10 px-3 py-3 text-center">
+            <Checkbox
+              checked={
+                allVisibleSelected
+                  ? true
+                  : someVisibleSelected
+                    ? "indeterminate"
+                    : false
+              }
+              onCheckedChange={toggleSelectAllVisible}
+              aria-label={t("select_all_students")}
+              data-testid="select-all-students-checkbox"
+            />
+          </th>
+        )}
         <SortHeader
           label={lang === "ar" ? "الرقم الجامعي" : "Student Id"}
           field="universityId"
