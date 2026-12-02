@@ -1,14 +1,18 @@
 import axios from "axios";
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import { api, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
+import { useNotifications } from "@/context/NotificationsContext";
 import { toast } from "sonner";
 import { DashboardData } from "./studentDashboard";
+
+const POLL_INTERVAL_MS = 30_000;
 
 export function useStudentDashboard() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
+  const { refresh: refreshNotifications } = useNotifications();
   const [error, setError] = useState(false);
   const [data, setData] = useState<DashboardData | null>(null);
   // Dismissed document notification cards
@@ -36,12 +40,32 @@ export function useStudentDashboard() {
       }
     }
   };
-  useEffect(() => {
-    api
-      .get("/dashboard/student")
-      .then((r) => setData(r.data))
-      .catch(() => setError(true));
+  const load = useCallback(async (silent = false) => {
+    try {
+      const r = await api.get<DashboardData>("/dashboard/student");
+      setData(r.data);
+      setError(false);
+    } catch {
+      if (!silent) setError(true);
+    }
   }, []);
+
+  useEffect(() => {
+    void load(false);
+    const refreshLive = () => {
+      if (document.visibilityState === "visible") {
+        void load(true);
+      }
+    };
+    const timer = window.setInterval(refreshLive, POLL_INTERVAL_MS);
+    window.addEventListener("focus", refreshLive);
+    document.addEventListener("visibilitychange", refreshLive);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshLive);
+      document.removeEventListener("visibilitychange", refreshLive);
+    };
+  }, [load]);
   const [acknowledgingId, setAcknowledgingId] = useState<string | null>(null);
   const handleAcknowledge = async (id: string) => {
     setAcknowledgingId(id);
@@ -63,6 +87,7 @@ export function useStudentDashboard() {
           ),
         };
       });
+      void refreshNotifications();
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {

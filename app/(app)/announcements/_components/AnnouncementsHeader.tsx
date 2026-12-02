@@ -19,7 +19,7 @@ import {
   DialogTrigger,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Plus, X } from "lucide-react";
+import { Plus, X, CheckCheck } from "lucide-react";
 import FileUpload from "@/components/shared/FileUpload";
 import FilePreview from "@/components/shared/FilePreview";
 import { CategoryType } from "../_lib/types";
@@ -29,6 +29,7 @@ import { AnnouncementsPageState } from "../_lib/useAnnouncementsPage";
 export function AnnouncementsHeader({ state }: { state: AnnouncementsPageState }) {
   const {
     t,
+    lang,
     rows,
     isStaff,
     open,
@@ -40,7 +41,9 @@ export function AnnouncementsHeader({ state }: { state: AnnouncementsPageState }
     setForm,
     removeAttachment,
     saving,
+    markAllSeen,
   } = state;
+  const unseenCount = !isStaff ? rows.filter((a) => a.has_seen === false).length : 0;
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
@@ -49,6 +52,21 @@ export function AnnouncementsHeader({ state }: { state: AnnouncementsPageState }
           {rows.length} {t("announcements").toLowerCase()}
         </p>
       </div>
+      {!isStaff && unseenCount > 0 && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void markAllSeen()}
+          className="gap-1.5 text-xs"
+          data-testid="mark-all-announcements-seen"
+        >
+          <CheckCheck className="h-3.5 w-3.5" />
+          {lang === "ar"
+            ? `تحديد الكل كمقروء (${unseenCount})`
+            : `Mark all as seen (${unseenCount})`}
+        </Button>
+      )}
       {isStaff && (
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>

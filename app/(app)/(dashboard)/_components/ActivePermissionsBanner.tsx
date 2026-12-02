@@ -44,7 +44,12 @@ export function ActivePermissionsBanner({
           <div className="grid gap-2.5">
             {data.active_permissions.slice(0, 3).map((p) => {
               const normStatus = (p.status || "").toUpperCase();
-              const todayStr = new Date().toISOString().slice(0, 10);
+              const todayStr = new Intl.DateTimeFormat("en-CA", {
+                timeZone: "Asia/Riyadh",
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+              }).format(new Date());
               const isOverdue =
                 normStatus === "ACTIVE" && (p.end_date || "").slice(0, 10) < todayStr;
               let tone = {

@@ -115,11 +115,11 @@ export function ProfilePermissionsCard({ state }: { state: ProfilePageState }) {
                 title={lang === "ar" ? "الرقم الجامعي" : t("university_id")}
                 description={
                   lang === "ar"
-                    ? "السماح للطالب بتعديل رقمه الجامعي (موصى بتعطيله)"
-                    : "Allow student to edit University ID"
+                    ? "مغلق دائماً لسياسة الأمان — يُعدّل بواسطة الإدارة فقط"
+                    : "Always locked by security policy — staff/admin only"
                 }
-                checked={permissionsForm.allowUniversityId}
-                onChange={(v) => setPermissionsForm({ ...permissionsForm, allowUniversityId: v })}
+                checked={false}
+                onChange={() => {}}
               />
               <PermissionRow
                 title={lang === "ar" ? "البرنامج الأكاديمي" : t("program")}
@@ -189,34 +189,20 @@ export function ProfilePermissionsCard({ state }: { state: ProfilePageState }) {
               />
             </PermissionSection>
 
-            {/* Category 4: Documents & Identity */}
-            <PermissionSection title={lang === "ar" ? "الوثائق والهوية" : t("documents_info")}>
+            {/* Category 4: Documents Vault */}
+            <PermissionSection
+              title={lang === "ar" ? "خزنة الوثائق (/documents)" : "Documents Vault (/documents)"}
+            >
               <PermissionRow
-                title={lang === "ar" ? "بيانات الجواز (الرقم والانتهاء)" : t("passport")}
-                description={
+                title={
                   lang === "ar"
-                    ? "السماح للطالب بتعديل رقم جواز السفر وتاريخ صلاحيته"
-                    : "Allow student to edit passport details"
+                    ? "رفع وإدارة الوثائق في خزنة الوثائق"
+                    : "Upload & manage documents in Vault"
                 }
-                checked={permissionsForm.allowPassportInfo}
-                onChange={(v) => setPermissionsForm({ ...permissionsForm, allowPassportInfo: v })}
-              />
-              <PermissionRow
-                title={lang === "ar" ? "بيانات الإقامة (الرقم والانتهاء)" : t("iqomah_number")}
                 description={
                   lang === "ar"
-                    ? "السماح للطالب بتعديل رقم الإقامة وتاريخ انتهائها"
-                    : "Allow student to edit Iqamah details"
-                }
-                checked={permissionsForm.allowIqamahInfo}
-                onChange={(v) => setPermissionsForm({ ...permissionsForm, allowIqamahInfo: v })}
-              />
-              <PermissionRow
-                title={lang === "ar" ? "رفع واستبدال صور الوثائق" : t("attachments")}
-                description={
-                  lang === "ar"
-                    ? "السماح للطالب برفع أو استبدال صور الجواز والإقامة"
-                    : "Allow student to upload document scans"
+                    ? "السماح للطالب برفع أو استبدال ملفات وثائقه الشخصية في صفحة الوثائق"
+                    : "Allow student to upload or replace personal document files in the Documents Vault"
                 }
                 checked={permissionsForm.allowDocumentsUpload}
                 onChange={(v) =>

@@ -8,7 +8,9 @@ import { StatusBadge } from "./StatusBadge";
 import { TicketDetailModalState } from "../_lib/useTicketDetailModal";
 
 export function TicketDetailHeader({ state }: { state: TicketDetailModalState }) {
-  const { ticket, t, markResolved } = state;
+  const { ticket, t, isStaff, markResolved, updatingTicket } = state;
+  const canMarkResolved =
+    ticket.status !== "RESOLVED" && (isStaff || ticket.status !== "REJECTED");
   return (
     <DialogHeader>
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
@@ -37,11 +39,12 @@ export function TicketDetailHeader({ state }: { state: TicketDetailModalState })
           </div>
         </div>
 
-        {/* Student Mark as Resolved Action */}
-        {ticket.status !== "RESOLVED" && (
+        {/* Mark as Resolved Action */}
+        {canMarkResolved && (
           <Button
             size="sm"
             onClick={markResolved}
+            disabled={updatingTicket}
             className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
           >
             <CheckCircle2 className="h-4 w-4" />

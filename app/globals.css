@@ -190,3 +190,51 @@
   from { transform: translateY(100%); }
   to { transform: translateY(0); }
 }
+
+/* Pagination-safe print roots for Student Table Builder & Form Reports */
+@media print {
+  html,
+  body {
+    overflow: visible !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  [data-radix-portal],
+  [data-sonner-toaster],
+  [role="dialog"] {
+    display: none !important;
+  }
+
+  #student-table-print-root,
+  #form-report-print-root {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    overflow: visible !important;
+  }
+
+  #student-table-print-root table,
+  #form-report-print-root table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+  }
+
+  #student-table-print-root thead,
+  #form-report-print-root thead {
+    display: table-header-group !important;
+  }
+
+  #student-table-print-root tr,
+  #student-table-print-root .print-avoid-break,
+  #form-report-print-root tr,
+  #form-report-print-root .print-avoid-break {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}

@@ -1,5 +1,5 @@
 import axios from "axios";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
@@ -15,7 +15,7 @@ export function useTicketDetailModal({
   ticket: Complaint;
   staffList: StaffUser[];
   onClose(): void;
-  onRefresh(): void;
+  onRefresh(updated?: Complaint): void | Promise<void>;
 }) {
   const { t, lang } = useI18n();
   const { user } = useAuth();
@@ -29,6 +29,11 @@ export function useTicketDetailModal({
   const [priorityVal, setPriorityVal] = useState<ComplaintPriority>(ticket.priority);
   const [assignedVal, setAssignedVal] = useState<string>(ticket.assigned_to_id || "UNASSIGNED");
   const [updatingTicket, setUpdatingTicket] = useState(false);
+  useEffect(() => {
+    setStatusVal(ticket.status);
+    setPriorityVal(ticket.priority);
+    setAssignedVal(ticket.assigned_to_id || "UNASSIGNED");
+  }, [ticket.status, ticket.priority, ticket.assigned_to_id]);
   const updateTicketMeta = async (
     patch: Partial<{
       status: ComplaintStatus;
@@ -38,9 +43,9 @@ export function useTicketDetailModal({
   ) => {
     setUpdatingTicket(true);
     try {
-      await api.patch(`/complaints/${ticket.id}`, patch);
+      const { data } = await api.patch<Complaint>(`/complaints/${ticket.id}`, patch);
       toast.success(t("ticket_updated"));
-      onRefresh();
+      await onRefresh(data);
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {
@@ -61,7 +66,7 @@ export function useTicketDetailModal({
       setAttachment(null);
       setIsInternalNote(false);
       toast.success(t("message_sent"));
-      onRefresh();
+      await onRefresh();
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {
@@ -69,12 +74,17 @@ export function useTicketDetailModal({
     }
   };
   const markResolved = async () => {
+    setUpdatingTicket(true);
     try {
-      await api.patch(`/complaints/${ticket.id}`, { status: "RESOLVED" });
+      const { data } = await api.patch<Complaint>(`/complaints/${ticket.id}`, {
+        status: "RESOLVED",
+      });
       toast.success(t("status_resolved") + " ✓");
-      onRefresh();
+      await onRefresh(data);
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    } finally {
+      setUpdatingTicket(false);
     }
   };
 

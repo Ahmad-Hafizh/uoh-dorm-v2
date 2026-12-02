@@ -1,7 +1,7 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
-import { Pin, AlertTriangle, FileText } from "lucide-react";
+import { Pin, AlertTriangle, FileText, Eye } from "lucide-react";
 import FilePreview from "@/components/shared/FilePreview";
 import { Announcement } from "../_lib/types";
 import { AnnouncementsPageState } from "../_lib/useAnnouncementsPage";
@@ -28,10 +28,11 @@ export function AnnouncementCardBody({
   body: string;
   isUrgentOrPinned: boolean;
 }) {
-  const { renderCategoryBadge, t } = state;
+  const { renderCategoryBadge, t, isStaff, lang, markSeen } = state;
+  const isUnseen = !isStaff && a.has_seen === false;
   return (
     <div className="min-w-0 flex-1">
-      {/* Badge bar: Category, Pinned, Date */}
+      {/* Badge bar: Category, Pinned, New/Seen, Date */}
       <div className="flex items-center gap-2 flex-wrap">
         {renderCategoryBadge(a.category)}
         {a.pinned && (
@@ -40,6 +41,25 @@ export function AnnouncementCardBody({
             {t("pinned")}
           </Badge>
         )}
+        {isUnseen ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void markSeen(a);
+            }}
+            className="inline-flex items-center gap-1 rounded-full bg-primary text-white px-2 py-0.5 text-[10px] font-semibold hover:bg-primary/90"
+            title={lang === "ar" ? "تحديد كمقروء" : "Mark as seen"}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-white" />
+            {t("new_badge")}
+          </button>
+        ) : !isStaff ? (
+          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+            <Eye className="h-3 w-3" />
+            {lang === "ar" ? "تمت المشاهدة" : "Seen"}
+          </span>
+        ) : null}
         <span className="text-[11px] text-muted-foreground tabular-nums">
           {new Date(a.created_at).toLocaleDateString()}
         </span>

@@ -351,6 +351,7 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
     try {
       const { data } = await api.patch("/settings/profile-permissions", permissionsForm);
       setPermissions(data);
+      setPermissionsForm(data);
       toast.success(lang === "ar" ? "تم حفظ إعدادات الصلاحيات بنجاح" : t("settings_saved"));
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
@@ -364,15 +365,15 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
       allowEnglishName: value,
       allowPhone: value,
       allowNationality: value,
-      allowUniversityId: value,
+      allowUniversityId: false,
       allowProgramStudy: value,
       allowAcademicYear: value,
       allowArrivalDate: value,
       allowResidenceStatus: value,
       allowRoomNumber: value,
       allowAddress: value,
-      allowPassportInfo: value,
-      allowIqamahInfo: value,
+      allowPassportInfo: false,
+      allowIqamahInfo: false,
       allowDocumentsUpload: value,
     });
   };

@@ -5,18 +5,41 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { useStudentsPage } from "./_lib/useStudentsPage";
 import { StudentsHeader } from "./_components/StudentsHeader";
 import { StudentsFilterTabs } from "./_components/StudentsFilterTabs";
+import { StudentsBulkActionBar } from "./_components/StudentsBulkActionBar";
 import { StudentsTableHead } from "./_components/StudentsTableHead";
 import { StudentsTableRows } from "./_components/StudentsTableRows";
 import { ResidenceStatusDialog } from "./_components/ResidenceStatusDialog";
 import { ProgramsDialog } from "./_components/ProgramsDialog";
 import { ProgramFormDialog } from "./_components/ProgramFormDialog";
 import { StudentsPageSkeleton } from "./_components/StudentsPageSkeleton";
+import { StudentQuickViewDrawer } from "./_components/StudentQuickViewDrawer";
+import { StudentTablePrintBuilder } from "./_components/print/StudentTablePrintBuilder";
 
 export default function StudentsPage() {
   const state = useStudentsPage();
   if (!state.loaded) return <StudentsPageSkeleton />;
-  const { sorted, t, lang, confirmTarget, setConfirmTarget, confirmLoading, executeConfirmDelete } =
-    state;
+  const {
+    rows,
+    sorted,
+    t,
+    lang,
+    isAdminOrStaff,
+    selectedIds,
+    programs,
+    systemSettings,
+    printBuilderOpen,
+    setPrintBuilderOpen,
+    printBuilderScope,
+    quickViewStudent,
+    setQuickViewStudentId,
+    getProgramDisplay,
+    openEdit,
+    handleCopySinglePhone,
+    confirmTarget,
+    setConfirmTarget,
+    confirmLoading,
+    executeConfirmDelete,
+  } = state;
 
   const confirmTitle =
     confirmTarget?.kind === "program"
@@ -39,51 +62,85 @@ export default function StudentsPage() {
         : "";
 
   return (
-    <div className="space-y-5" data-testid="students-page">
-      <StudentsHeader state={state} />
+    <>
+      <div className="space-y-5 print:hidden" data-testid="students-page">
+        <StudentsHeader state={state} />
 
-      {/* Unified Search, Filter Tabs, Sort & Actions Toolbar */}
-      <StudentsFilterTabs state={state} />
+        {/* Unified Search, Filter Tabs, Sort & Actions Toolbar */}
+        <StudentsFilterTabs state={state} />
 
-      {/* Students Data Table */}
-      <Card className="rounded-xl border-slate-200/80 bg-white shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <StudentsTableHead state={state} />
-            <tbody>
-              {sorted.length === 0 && (
-                <tr>
-                  <td colSpan={8} className="px-4 py-14 text-center text-muted-foreground text-sm">
-                    {t("no_data")}
-                  </td>
-                </tr>
-              )}
-              <StudentsTableRows state={state} />
-            </tbody>
-          </table>
-        </div>
-      </Card>
+        {/* Sticky Bulk Actions Bar */}
+        <StudentsBulkActionBar state={state} />
 
-      {/* Quick Residence Status Change Modal */}
-      <ResidenceStatusDialog state={state} />
+        {/* Students Data Table */}
+        <Card className="rounded-xl border-slate-200/80 bg-white shadow-xs overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <StudentsTableHead state={state} />
+              <tbody>
+                {sorted.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={isAdminOrStaff ? 9 : 8}
+                      className="px-4 py-14 text-center text-muted-foreground text-sm"
+                    >
+                      {t("no_data")}
+                    </td>
+                  </tr>
+                )}
+                <StudentsTableRows state={state} />
+              </tbody>
+            </table>
+          </div>
+        </Card>
 
-      {/* Manage Study Programs Modal (Admin only) */}
-      <ProgramsDialog state={state} />
+        {/* Quick Residence Status Change Modal */}
+        <ResidenceStatusDialog state={state} />
 
-      {/* Add / Edit Single Program Sub-Dialog */}
-      <ProgramFormDialog state={state} />
+        {/* Manage Study Programs Modal (Admin only) */}
+        <ProgramsDialog state={state} />
 
-      {/* In-app Delete Confirmation Popup */}
-      <ConfirmDialog
-        open={!!confirmTarget}
-        onOpenChange={(open) => !open && setConfirmTarget(null)}
-        title={confirmTitle}
-        description={confirmDescription}
-        confirmLabel={t("delete")}
-        cancelLabel={t("cancel")}
-        loading={confirmLoading}
-        onConfirm={executeConfirmDelete}
+        {/* Add / Edit Single Program Sub-Dialog */}
+        <ProgramFormDialog state={state} />
+
+        {/* In-app Delete Confirmation Popup */}
+        <ConfirmDialog
+          open={!!confirmTarget}
+          onOpenChange={(open) => !open && setConfirmTarget(null)}
+          title={confirmTitle}
+          description={confirmDescription}
+          confirmLabel={t("delete")}
+          cancelLabel={t("cancel")}
+          loading={confirmLoading}
+          onConfirm={executeConfirmDelete}
+        />
+      </div>
+
+      {/* Student Table & Print Builder (ADMIN & STAFF) */}
+      {isAdminOrStaff && (
+        <StudentTablePrintBuilder
+          open={printBuilderOpen}
+          onOpenChange={setPrintBuilderOpen}
+          allStudents={rows}
+          filteredStudents={sorted}
+          selectedIds={selectedIds}
+          programs={programs}
+          systemSettings={systemSettings}
+          initialScope={printBuilderScope}
+        />
+      )}
+
+      {/* Student Quick-View Side Drawer */}
+      <StudentQuickViewDrawer
+        student={quickViewStudent}
+        open={Boolean(quickViewStudent)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setQuickViewStudentId(null);
+        }}
+        getProgramDisplay={getProgramDisplay}
+        onEdit={(student) => openEdit(student)}
+        onCopyPhone={handleCopySinglePhone}
       />
-    </div>
+    </>
   );
 }

@@ -37,13 +37,24 @@ model User {
   banReason  String?
   banExpires DateTime?
 
+  // Per-resource notification read cursors (used by /api/notifications/*)
+  announcementsLastReadAt DateTime?
+  documentsLastReadAt     DateTime?
+  permissionsLastReadAt   DateTime?
+
   sessions              Session[]
   accounts              Account[]
   student               Student?
   uploadedFiles         FileRecord[]      @relation("UploadedFiles")
   handledRequests       DocumentRequest[] @relation("HandledDocumentRequests")
-  createdForms          Form[]            @relation("CreatedForms")
-  manualFormSubmissions FormSubmission[]  @relation("ManualFormSubmissions")
+  createdForms              Form[]                        @relation("CreatedForms")
+  manualFormSubmissions     FormSubmission[]              @relation("ManualFormSubmissions")
+  authoredAnnouncements     Announcement[]                @relation("AuthoredAnnouncements")
+  announcementAcks          AnnouncementAcknowledgement[]
+  announcementReads         AnnouncementRead[]
+  assignedComplaints        Complaint[]                   @relation("AssignedComplaints")
+  complaintMessages         ComplaintMessage[]            @relation("ComplaintMessageSender")
+  handledPermissions        Permission[]                  @relation("HandledPermissions")
 
   @@unique([email])
   @@map("user")
@@ -88,6 +99,8 @@ model Student {
   documents        StudentDocument[]
   documentRequests DocumentRequest[]
   formSubmissions  FormSubmission[]
+  complaints       Complaint[]
+  permissions      Permission[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -264,7 +277,8 @@ model Form {
   createdById String?
   createdBy   User?   @relation("CreatedForms", fields: [createdById], references: [id], onDelete: SetNull)
 
-  submissions FormSubmission[]
+  submissions   FormSubmission[]
+  announcements Announcement[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -314,6 +328,196 @@ model FormSubmission {
   @@map("form_submission")
 }
 
+// ─── Announcements ──────────────────────────────────────────────
+
+enum AnnouncementCategory {
+  GENERAL
+  URGENT
+  TRANSPORT
+  IMMIGRATION
+  EVENT
+}
+
+model Announcement {
+  id                String               @id @default(uuid())
+  titleEn           String
+  titleAr           String
+  bodyEn            String
+  bodyAr            String
+  category          AnnouncementCategory @default(GENERAL)
+  attachmentFileIds String[]             @default([])
+  pinned            Boolean              @default(false)
+
+  formId String?
+  form   Form?   @relation(fields: [formId], references: [id], onDelete: SetNull)
+
+  authorId String?
+  author   User?   @relation("AuthoredAnnouncements", fields: [authorId], references: [id], onDelete: SetNull)
+
+  acknowledgements AnnouncementAcknowledgement[]
+  reads            AnnouncementRead[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([pinned, createdAt])
+  @@index([category])
+  @@index([formId])
+  @@map("announcement")
+}
+
+model AnnouncementAcknowledgement {
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  acknowledgedAt DateTime     @default(now())
+
+  @@id([announcementId, userId])
+  @@index([userId])
+  @@map("announcement_acknowledgement")
+}
+
+model AnnouncementRead {
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seenAt         DateTime     @default(now())
+
+  @@id([announcementId, userId])
+  @@index([userId])
+  @@map("announcement_read")
+}
+
+// ─── Complaints & Helpdesk Ticketing ────────────────────────────
+
+enum ComplaintStatus {
+  PENDING
+  ASSIGNED
+  IN_PROGRESS
+  RESOLVED
+  REJECTED
+}
+
+enum ComplaintPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model ComplaintCategory {
+  id          String      @id @default(uuid())
+  name        String      @unique
+  description String?
+  isActive    Boolean     @default(true)
+  complaints  Complaint[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("complaint_category")
+}
+
+model Complaint {
+  id              String            @id @default(uuid())
+  ticketSeq       Int               @unique @default(autoincrement())
+  ticketNumber    String            @unique
+  title           String
+  description     String
+  locationDetails String?
+  attachments     String[]          @default([])
+  status          ComplaintStatus   @default(PENDING)
+  priority        ComplaintPriority @default(MEDIUM)
+
+  categoryId String
+  category   ComplaintCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  studentId String
+  student   Student @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+
+  assignedToId String?
+  assignedTo   User?   @relation("AssignedComplaints", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  messages ComplaintMessage[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([studentId, createdAt])
+  @@index([status, priority])
+  @@index([categoryId])
+  @@index([assignedToId])
+  @@map("complaint")
+}
+
+model ComplaintMessage {
+  id             String   @id @default(uuid())
+  complaintId    String
+  complaint      Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User     @relation("ComplaintMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  message        String
+  attachments    String[] @default([])
+  isInternalNote Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([complaintId, createdAt])
+  @@map("complaint_message")
+}
+
+// ─── Leave Permissions ──────────────────────────────────────────
+
+enum PermissionType {
+  OUT_OF_TOWN
+  OVERNIGHT
+  VACATION
+}
+
+enum PermissionStatus {
+  PENDING
+  APPROVED
+  ACTIVE
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+model Permission {
+  id                 String           @id @default(uuid())
+  studentId          String
+  student            Student          @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  permissionType     PermissionType   @default(OUT_OF_TOWN)
+  destination        String?
+  transportationMode String?
+  overnightAddress   String?
+  emergencyContact   String?
+  ticketAttachmentId String?
+  startDate          DateTime         @db.Date
+  endDate            DateTime         @db.Date
+  reason             String
+  status             PermissionStatus @default(PENDING)
+  adminNote          String           @default("")
+
+  handledById String?
+  handledBy   User?   @relation("HandledPermissions", fields: [handledById], references: [id], onDelete: SetNull)
+
+  startedAt            DateTime?
+  returnedAt           DateTime?
+  returnLatitude       Float?
+  returnLongitude      Float?
+  returnDistanceMeters Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([studentId, createdAt])
+  @@index([status, createdAt])
+  @@index([startDate, endDate])
+  @@map("permission")
+}
+
 // ─── Pluggable file storage metadata & system print settings ─────
 
 model FileRecord {
@@ -337,17 +541,20 @@ model FileRecord {
 }
 
 model SystemSetting {
-  id                    String   @id @default("global")
-  printLetterheadUrl    String?
-  printLogoUrl          String?
-  printHeaderTitleAr    String?
-  printHeaderSubtitleAr String?
-  printHeaderTitleEn    String?
-  printHeaderSubtitleEn String?
-  printLayoutStyle      String   @default("standard")
-  printSignatureName    String?
-  printFooterText       String?
-  updatedAt             DateTime @updatedAt
+  id                     String   @id @default("global")
+  printLetterheadUrl     String?
+  printLogoUrl           String?
+  printHeaderTitleAr     String?
+  printHeaderSubtitleAr  String?
+  printHeaderTitleEn     String?
+  printHeaderSubtitleEn  String?
+  printLayoutStyle       String   @default("standard")
+  printSignatureName     String?
+  printFooterText        String?
+  profileEditPermissions        Json?
+  permissionGeofence            Json?
+  permissionDefaultApprovalNote String?
+  updatedAt                     DateTime @updatedAt
 
   @@map("system_setting")
 }

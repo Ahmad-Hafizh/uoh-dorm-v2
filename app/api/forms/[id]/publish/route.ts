@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { conflict, handle, notFound, requireRole } from "@/lib/server/http";
 import { invalidateFormCache } from "@/lib/server/forms";
-
+import { createLinkedFormAnnouncement } from "@/lib/server/announcements";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 export const POST = handle(async (_req: Request, ctx: Ctx) => {
-  await requireRole("ADMIN", "STAFF");
+  const session = await requireRole("ADMIN", "STAFF");
   const { id } = await ctx.params;
 
   const form = await prisma.form.findUnique({ where: { id } });
@@ -24,5 +24,11 @@ export const POST = handle(async (_req: Request, ctx: Ctx) => {
   });
 
   invalidateFormCache(id);
+
+  // Best-effort auto-announcement so students see newly published forms on the board.
+  await createLinkedFormAnnouncement(form, session.user.id).catch((err) => {
+    console.error("[forms/publish] failed to auto-create announcement:", err);
+  });
+
   return NextResponse.json({ ok: true, publishedAt: now.toISOString() });
 });

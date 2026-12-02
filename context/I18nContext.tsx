@@ -71,3 +71,8 @@ export function useI18n(): I18nValue {
   if (!ctx) throw new Error("useI18n must be used within I18nProvider");
   return ctx;
 }
+
+/** Non-throwing variant for shared UI primitives that may render outside the provider. */
+export function useI18nOptional(): I18nValue | null {
+  return useContext(I18nContext);
+}

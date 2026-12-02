@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,8 @@ import { Lock, CreditCard, BookOpen, IdCard, FileText, Plus, Trash2 } from "luci
 import FileUpload from "@/components/shared/FileUpload";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { toast } from "sonner";
-import { DEFAULT_PROFILE_EDIT_POLICY } from "@/lib/profile-edit-policy";
+import { api } from "@/lib/api";
+import { DEFAULT_PROFILE_EDIT_POLICY, type ProfileEditPolicy } from "@/lib/profile-edit-policy";
 import { DocumentsPageState } from "../_lib/useDocumentsPage";
 import { StudentVaultDoc } from "../_lib/types";
 import { AddStudentDocumentDialog } from "./AddStudentDocumentDialog";
@@ -47,11 +48,21 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
   const [addOpen, setAddOpen] = useState(false);
   const [docToDelete, setDocToDelete] = useState<StudentVaultDoc | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [policy, setPolicy] = useState<ProfileEditPolicy>(DEFAULT_PROFILE_EDIT_POLICY);
+
+  useEffect(() => {
+    if (isStaff) return;
+    api
+      .get<ProfileEditPolicy>("/settings/profile-permissions")
+      .then((r) => {
+        if (r.data) setPolicy(r.data);
+      })
+      .catch(() => {});
+  }, [isStaff]);
 
   if (isStaff || !studentProfile) return null;
 
   const ar = lang === "ar";
-  const policy = DEFAULT_PROFILE_EDIT_POLICY;
   const passportNumber = studentProfile.passportNumber || studentProfile.passport_number || "—";
   const passportExpiry = formatDateInput(
     studentProfile.passportExpiry || studentProfile.passport_expiry,

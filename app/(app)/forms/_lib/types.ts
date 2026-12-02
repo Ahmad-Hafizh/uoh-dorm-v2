@@ -59,3 +59,13 @@ export interface SubmissionDto {
   addedBy: string | null;
   submittedAt: string;
 }
+
+export interface NonResponderDto {
+  id: string;
+  universityId: string;
+  nameEn: string;
+  nameAr: string | null;
+  phone: string | null;
+  residenceStatus: string;
+  roomNumber: string | null;
+}
