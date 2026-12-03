@@ -14,7 +14,9 @@ export function useStudentDashboard() {
   const { user } = useAuth();
   const { refresh: refreshNotifications } = useNotifications();
   const [error, setError] = useState(false);
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
   const [data, setData] = useState<DashboardData | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   // Dismissed document notification cards
   const [dismissedDocIds, setDismissedDocIds] = useState<string[]>(() => {
     if (typeof window !== "undefined") {
@@ -45,10 +47,26 @@ export function useStudentDashboard() {
       const r = await api.get<DashboardData>("/dashboard/student");
       setData(r.data);
       setError(false);
-    } catch {
-      if (!silent) setError(true);
+      setErrorDetail(null);
+    } catch (e) {
+      if (!silent) {
+        setError(true);
+        const detail = axios.isAxiosError(e)
+          ? (e.response?.data as { detail?: string } | undefined)?.detail
+          : undefined;
+        setErrorDetail(detail ?? null);
+      }
     }
   }, []);
+
+  const reload = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await load(false);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [load]);
 
   useEffect(() => {
     void load(false);
@@ -132,7 +150,10 @@ export function useStudentDashboard() {
     lang,
     user,
     error,
+    errorDetail,
     setError,
+    refreshing,
+    reload,
     data,
     setData,
     dismissedDocIds,

@@ -10,9 +10,9 @@ export const GET = handle(async () => {
   return NextResponse.json(rows.map(toProgramDto));
 });
 
-/** POST /api/programs — add a program (ADMIN, STAFF). */
+/** POST /api/programs — add a program (ADMIN only). */
 export const POST = handle(async (req: Request) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireRole("ADMIN");
   const data = createProgramSchema.parse(await readJson(req));
   const program = await prisma.program.create({ data });
   return NextResponse.json(toProgramDto(program), { status: 201 });

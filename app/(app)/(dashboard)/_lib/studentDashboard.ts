@@ -36,6 +36,14 @@ export interface DocumentUpdateItem {
   updated_at: string | null;
   is_unread?: boolean;
 }
+export interface PendingFormItem {
+  id: string;
+  title: string;
+  description: string;
+  closes_at: string | null;
+  question_count: number;
+  use_location: boolean;
+}
 export interface DashboardData {
   profile: {
     full_name: string;
@@ -45,15 +53,18 @@ export interface DashboardData {
     program: string;
     academic_year: string;
     passport_number: string;
+    passport_expiry?: string;
     iqomah_number: string;
     iqomah_expiry: string;
     passport_file_id: string | null;
     iqomah_file_id: string | null;
   } | null;
   iqomah_days_left: number | null;
+  passport_days_left?: number | null;
   complaints_open: number;
   complaints_total: number;
   documents_open: number;
+  documents_completed?: number;
   documents_total: number;
   permissions_total: number;
   active_permissions: {
@@ -68,4 +79,5 @@ export interface DashboardData {
   recent_announcements: Announcement[];
   document_updates?: DocumentUpdateItem[];
   documents_unread_count?: number;
+  pending_forms?: PendingFormItem[];
 }

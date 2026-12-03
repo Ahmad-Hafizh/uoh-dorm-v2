@@ -2,6 +2,7 @@
 
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { PrintSettingsDialog } from "@/components/shared/PrintSettingsDialog";
 import { useStudentsPage } from "./_lib/useStudentsPage";
 import { StudentsHeader } from "./_components/StudentsHeader";
 import { StudentsFilterTabs } from "./_components/StudentsFilterTabs";
@@ -27,8 +28,11 @@ export default function StudentsPage() {
     selectedIds,
     programs,
     systemSettings,
+    setSystemSettings,
     printBuilderOpen,
     setPrintBuilderOpen,
+    printSettingsOpen,
+    setPrintSettingsOpen,
     printBuilderScope,
     quickViewStudent,
     setQuickViewStudentId,
@@ -53,8 +57,8 @@ export default function StudentsPage() {
   const confirmDescription =
     confirmTarget?.kind === "program"
       ? lang === "ar"
-        ? `هل أنت متأكد من حذف البرنامج "${confirmTarget.program.name_ar || confirmTarget.program.name_en}"؟`
-        : `Are you sure you want to delete "${confirmTarget.program.name_en || confirmTarget.program.name_ar}"?`
+        ? `هل أنت متأكد من حذف البرنامج "${confirmTarget.program.nameAr || confirmTarget.program.nameEn}"؟`
+        : `Are you sure you want to delete "${confirmTarget.program.nameEn || confirmTarget.program.nameAr}"?`
       : confirmTarget?.kind === "student"
         ? lang === "ar"
           ? `سيتم حذف الطالب "${confirmTarget.student.arabicName || confirmTarget.student.englishName || confirmTarget.student.full_name}" (${confirmTarget.student.universityId || ""}) وحسابه نهائيًا. لا يمكن التراجع عن هذا الإجراء.`
@@ -127,6 +131,16 @@ export default function StudentsPage() {
           programs={programs}
           systemSettings={systemSettings}
           initialScope={printBuilderScope}
+        />
+      )}
+
+      {/* Inline Global Print Settings Modal (ADMIN & STAFF) */}
+      {isAdminOrStaff && printSettingsOpen && (
+        <PrintSettingsDialog
+          open={printSettingsOpen}
+          onOpenChange={setPrintSettingsOpen}
+          initialSettings={systemSettings}
+          onSaved={(updated) => setSystemSettings((prev) => ({ ...prev, ...updated }))}
         />
       )}
 

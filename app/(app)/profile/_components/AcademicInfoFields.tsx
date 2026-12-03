@@ -58,23 +58,25 @@ export function AcademicInfoFields({ state }: { state: ProfilePageState }) {
                         const found = programs.find(
                           (p) =>
                             p.id === editForm.programStudy ||
-                            p.name_ar === editForm.programStudy ||
-                            p.name_en === editForm.programStudy,
+                            p.nameAr === editForm.programStudy ||
+                            p.nameEn === editForm.programStudy,
                         );
                         if (!found) return editForm.programStudy;
-                        return lang === "ar" ? found.name_ar : found.name_en;
+                        return lang === "ar"
+                          ? found.nameAr || found.nameEn
+                          : found.nameEn || found.nameAr;
                       })()
                     : null}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent className="max-h-60">
                 {programs.map((p) => {
-                  const primary = lang === "ar" ? p.name_ar : p.name_en;
-                  const secondary = lang === "ar" ? p.name_en : p.name_ar;
+                  const primary = lang === "ar" ? p.nameAr || p.nameEn : p.nameEn;
+                  const secondary = lang === "ar" ? p.nameEn : p.nameAr;
                   return (
-                    <SelectItem key={p.id} value={p.name_ar}>
+                    <SelectItem key={p.id} value={p.nameEn}>
                       <span>{primary}</span>
-                      {secondary && (
+                      {secondary && secondary !== primary && (
                         <span className="text-muted-foreground text-[11px] ms-1.5 opacity-70">
                           ({secondary})
                         </span>
@@ -83,7 +85,9 @@ export function AcademicInfoFields({ state }: { state: ProfilePageState }) {
                   );
                 })}
                 {editForm.programStudy &&
-                  !programs.some((p) => p.name_ar === editForm.programStudy) && (
+                  !programs.some(
+                    (p) => p.nameEn === editForm.programStudy || p.nameAr === editForm.programStudy,
+                  ) && (
                     <SelectItem value={editForm.programStudy}>{editForm.programStudy}</SelectItem>
                   )}
               </SelectContent>

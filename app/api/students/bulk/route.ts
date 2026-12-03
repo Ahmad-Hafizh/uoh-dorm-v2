@@ -22,6 +22,6 @@ export const POST = handle(async (req: Request) => {
   if (rows.length > MAX_BULK_ROWS) {
     throw badRequest(`rows: at most ${MAX_BULK_ROWS} per upload; split the file`);
   }
-  const { created, skipped, credentials } = await createStudentsBulk(rows);
-  return NextResponse.json({ created: created.length, skipped, credentials }, { status: 200 });
+  const { created, skipped } = await createStudentsBulk(rows);
+  return NextResponse.json({ created: created.length, skipped }, { status: 200 });
 });

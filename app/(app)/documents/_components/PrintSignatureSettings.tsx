@@ -39,7 +39,7 @@ export function PrintSignatureSettings({ state }: { state: DocumentsPageState })
           <Input
             value={printSignatureName}
             onChange={(e) => setPrintSignatureName(e.target.value)}
-            placeholder="د. فهد الشمري (مشرف الإسكان)"
+            placeholder="مشرف الإسكان الطلابي"
             className="text-xs bg-white"
           />
           <span className="text-[10px] text-muted-foreground block">

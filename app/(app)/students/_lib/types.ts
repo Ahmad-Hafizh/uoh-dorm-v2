@@ -54,8 +54,10 @@ export interface Student {
 }
 export interface StudyProgram {
   id: string;
-  name_ar: string;
-  name_en: string;
+  nameEn: string;
+  nameAr: string | null;
+  active?: boolean;
   created_at?: string;
+  updated_at?: string;
 }
 export type StudentFormData = z.infer<typeof studentFormSchema>;

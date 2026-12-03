@@ -5,6 +5,7 @@ import { fieldsOf, type AnswerValue } from "@/lib/forms/fields";
 import { DEFAULT_RADIUS, radiusOf } from "@/lib/forms/geo";
 import { scheduleState } from "@/lib/forms/schedule";
 import { formatUniversityId } from "@/lib/university-id";
+import { buildExcelBuffer } from "@/lib/excel";
 
 // Short per-instance cache for public reads (page load, location check, submit).
 // Staleness is safe: the atomic SQL insert re-checks location, radius, draft, and opening hours,
@@ -84,6 +85,7 @@ export type InsertOutcome =
   | "duplicate"
   | "deviceUsed"
   | "closed"
+  | "full"
   | "formChanged";
 
 /**
@@ -91,10 +93,14 @@ export type InsertOutcome =
  *  - Form must be published (`draft = false`)
  *  - Form must be within its opening window using the DB clock (`now()`)
  *  - Form's geofence settings must still match what was verified
+ *  - Atomic maxResponses quota check (serializing via row lock on `form` when maxResponses is set)
  *  - Unique (formId, universityId), unique (formId, deviceId) when enabled, and unique submissionId
  */
 export async function insertFormSubmission(
-  form: Pick<Form, "id" | "useLocation" | "latitude" | "longitude" | "radius" | "onePerDevice">,
+  form: Pick<
+    Form,
+    "id" | "useLocation" | "latitude" | "longitude" | "radius" | "onePerDevice" | "maxResponses"
+  >,
   student: StudentSnapshot,
   payload: {
     answers: Record<string, AnswerValue>;
@@ -108,38 +114,41 @@ export async function insertFormSubmission(
   const answersJson = JSON.stringify(payload.answers);
   const p = payload.position;
 
-  let inserted: Array<{ id: string }>;
-
-  if (form.useLocation && p && form.latitude !== null && form.longitude !== null) {
-    const r = radiusOf(form);
-    inserted = await prisma.$queryRaw<Array<{ id: string }>>`
-      INSERT INTO "form_submission" (
-        "id", "formId", "studentId", "universityId",
-        "studentName", "studentArabicName", "studentPhone", "studentNationality",
-        "studentResidence", "studentRoom", "studentProgram",
-        "answers", "latitude", "longitude", "accuracy",
-        "deviceId", "submissionId", "isManual"
-      )
-      SELECT
-        ${rowId}, ${form.id}, ${student.studentId}, ${student.universityId},
-        ${student.studentName}, ${student.studentArabicName}, ${student.studentPhone}, ${student.studentNationality},
-        ${student.studentResidence}, ${student.studentRoom}, ${student.studentProgram},
-        ${answersJson}::jsonb, ${p.latitude}, ${p.longitude}, ${p.accuracy},
-        ${device}, ${payload.submissionId}, false
-      FROM "form"
-      WHERE "id" = ${form.id}
-        AND "draft" = false
-        AND "useLocation" = true
-        AND "latitude" = ${form.latitude}
-        AND "longitude" = ${form.longitude}
-        AND COALESCE("radius", ${DEFAULT_RADIUS}) = ${r}
-        AND ("opensAt" IS NULL OR "opensAt" <= now())
-        AND ("closesAt" IS NULL OR "closesAt" >= now())
-      ON CONFLICT DO NOTHING
-      RETURNING "id"
-    `;
-  } else {
-    inserted = await prisma.$queryRaw<Array<{ id: string }>>`
+  const runInsert = async (db: Pick<typeof prisma, "$queryRaw">): Promise<Array<{ id: string }>> => {
+    if (form.useLocation && p && form.latitude !== null && form.longitude !== null) {
+      const r = radiusOf(form);
+      return db.$queryRaw<Array<{ id: string }>>`
+        INSERT INTO "form_submission" (
+          "id", "formId", "studentId", "universityId",
+          "studentName", "studentArabicName", "studentPhone", "studentNationality",
+          "studentResidence", "studentRoom", "studentProgram",
+          "answers", "latitude", "longitude", "accuracy",
+          "deviceId", "submissionId", "isManual"
+        )
+        SELECT
+          ${rowId}, ${form.id}, ${student.studentId}, ${student.universityId},
+          ${student.studentName}, ${student.studentArabicName}, ${student.studentPhone}, ${student.studentNationality},
+          ${student.studentResidence}, ${student.studentRoom}, ${student.studentProgram},
+          ${answersJson}::jsonb, ${p.latitude}, ${p.longitude}, ${p.accuracy},
+          ${device}, ${payload.submissionId}, false
+        FROM "form"
+        WHERE "id" = ${form.id}
+          AND "draft" = false
+          AND "useLocation" = true
+          AND "latitude" = ${form.latitude}
+          AND "longitude" = ${form.longitude}
+          AND COALESCE("radius", ${DEFAULT_RADIUS}) = ${r}
+          AND ("opensAt" IS NULL OR "opensAt" <= now())
+          AND ("closesAt" IS NULL OR "closesAt" >= now())
+          AND (
+            "maxResponses" IS NULL
+            OR (SELECT COUNT(*)::int FROM "form_submission" WHERE "formId" = ${form.id}) < "maxResponses"
+          )
+        ON CONFLICT DO NOTHING
+        RETURNING "id"
+      `;
+    }
+    return db.$queryRaw<Array<{ id: string }>>`
       INSERT INTO "form_submission" (
         "id", "formId", "studentId", "universityId",
         "studentName", "studentArabicName", "studentPhone", "studentNationality",
@@ -157,15 +166,29 @@ export async function insertFormSubmission(
         AND "useLocation" = false
         AND ("opensAt" IS NULL OR "opensAt" <= now())
         AND ("closesAt" IS NULL OR "closesAt" >= now())
+        AND (
+          "maxResponses" IS NULL
+          OR (SELECT COUNT(*)::int FROM "form_submission" WHERE "formId" = ${form.id}) < "maxResponses"
+        )
       ON CONFLICT DO NOTHING
       RETURNING "id"
     `;
+  };
+
+  let inserted: Array<{ id: string }>;
+  if (form.maxResponses !== null) {
+    inserted = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "form" WHERE "id" = ${form.id} FOR UPDATE`;
+      return runInsert(tx);
+    });
+  } else {
+    inserted = await runInsert(prisma);
   }
 
   if (inserted.length > 0) return "inserted";
 
   // Determine the exact reason nothing was written.
-  const [bySubmission, byStudent, byDevice, current] = await Promise.all([
+  const [bySubmission, byStudent, byDevice, current, currentCount] = await Promise.all([
     prisma.formSubmission.findUnique({
       where: { submissionId: payload.submissionId },
       select: { id: true, formId: true, universityId: true },
@@ -181,6 +204,7 @@ export async function insertFormSubmission(
         })
       : Promise.resolve(null),
     prisma.form.findUnique({ where: { id: form.id } }),
+    prisma.formSubmission.count({ where: { formId: form.id } }),
   ]);
 
   if (
@@ -201,6 +225,9 @@ export async function insertFormSubmission(
     (current.closesAt && current.closesAt.getTime() < now)
   ) {
     return "closed";
+  }
+  if (current.maxResponses !== null && currentCount >= current.maxResponses) {
+    return "full";
   }
   return "formChanged";
 }
@@ -278,7 +305,15 @@ function isTransientDbError(error: unknown): boolean {
 }
 
 /** Public form DTO: never exposes internal lat/lng coordinates or unpublished draft content. */
-export function toPublicFormDto(form: Form) {
+export function toPublicFormDto(
+  form: Form,
+  opts?: {
+    submissionCount?: number;
+    mySubmission?: { id: string; answers: Record<string, AnswerValue>; submittedAt: string } | null;
+  },
+) {
+  const submissionCount = opts?.submissionCount ?? 0;
+  const isFull = form.maxResponses !== null && submissionCount >= form.maxResponses;
   return {
     id: form.id,
     title: form.draft ? "" : form.title,
@@ -289,6 +324,11 @@ export function toPublicFormDto(form: Form) {
     opensAt: form.opensAt ? form.opensAt.toISOString() : null,
     closesAt: form.closesAt ? form.closesAt.toISOString() : null,
     schedule: scheduleState(form),
+    maxResponses: form.maxResponses,
+    submissionCount,
+    isFull,
+    allowEditResponse: form.useLocation ? false : form.allowEditResponse,
+    mySubmission: opts?.mySubmission ?? null,
     fields: form.draft ? [] : fieldsOf(form),
   };
 }
@@ -308,6 +348,10 @@ export function toAdminFormDto(form: Form, submissionCount = 0) {
     longitude: form.longitude,
     radius: radiusOf(form),
     onePerDevice: form.onePerDevice,
+    maxResponses: form.maxResponses,
+    autoAnnounce: form.autoAnnounce,
+    announceCategory: form.announceCategory,
+    allowEditResponse: form.useLocation ? false : form.allowEditResponse,
     fields: fieldsOf(form),
     submissionCount,
     createdAt: form.createdAt.toISOString(),
@@ -343,18 +387,26 @@ export function toSubmissionDto(r: SubmissionWithAddedBy) {
   };
 }
 
-/** Builds a UTF-8 BOM CSV response with formula-injection neutralization. */
-export function buildSubmissionsCsv(form: Form, rows: SubmissionWithAddedBy[]): Response {
+function buildExportColumns(form: Form) {
   const custom = fieldsOf(form);
-  const columns: { header: string; value: (r: SubmissionWithAddedBy) => unknown }[] = [
-    { header: "university_id", value: (r) => formatUniversityId(r.universityId) ?? r.universityId },
-    { header: "name_en", value: (r) => r.studentName },
-    { header: "name_ar", value: (r) => r.studentArabicName ?? "" },
-    { header: "phone", value: (r) => r.studentPhone ?? "" },
-    { header: "nationality", value: (r) => r.studentNationality ?? "" },
-    { header: "residence", value: (r) => r.studentResidence ?? "" },
-    { header: "room_or_address", value: (r) => r.studentRoom ?? "" },
-    { header: "program", value: (r) => r.studentProgram ?? "" },
+  return [
+    {
+      header: "university_id",
+      dir: "ltr" as const,
+      align: "center" as const,
+      value: (r: SubmissionWithAddedBy) => formatUniversityId(r.universityId) ?? r.universityId,
+    },
+    { header: "name_en", dir: "ltr" as const, value: (r: SubmissionWithAddedBy) => r.studentName },
+    {
+      header: "name_ar",
+      dir: "rtl" as const,
+      value: (r: SubmissionWithAddedBy) => r.studentArabicName ?? "",
+    },
+    { header: "phone", dir: "ltr" as const, value: (r: SubmissionWithAddedBy) => r.studentPhone ?? "" },
+    { header: "nationality", value: (r: SubmissionWithAddedBy) => r.studentNationality ?? "" },
+    { header: "residence", value: (r: SubmissionWithAddedBy) => r.studentResidence ?? "" },
+    { header: "room_or_address", value: (r: SubmissionWithAddedBy) => r.studentRoom ?? "" },
+    { header: "program", value: (r: SubmissionWithAddedBy) => r.studentProgram ?? "" },
     ...custom.map((f) => ({
       header: f.label,
       value: (r: SubmissionWithAddedBy) => {
@@ -364,15 +416,33 @@ export function buildSubmissionsCsv(form: Form, rows: SubmissionWithAddedBy[]): 
     })),
     ...(form.useLocation
       ? [
-          { header: "latitude", value: (r: SubmissionWithAddedBy) => r.latitude ?? "" },
-          { header: "longitude", value: (r: SubmissionWithAddedBy) => r.longitude ?? "" },
-          { header: "accuracy_m", value: (r: SubmissionWithAddedBy) => r.accuracy ?? "" },
+          { header: "latitude", dir: "ltr" as const, value: (r: SubmissionWithAddedBy) => r.latitude ?? "" },
+          { header: "longitude", dir: "ltr" as const, value: (r: SubmissionWithAddedBy) => r.longitude ?? "" },
+          { header: "accuracy_m", dir: "ltr" as const, value: (r: SubmissionWithAddedBy) => r.accuracy ?? "" },
         ]
       : []),
-    { header: "submitted_at", value: (r) => r.submittedAt.toISOString() },
-    { header: "source", value: (r) => (r.isManual ? "manual" : "check-in") },
-    { header: "added_by", value: (r) => (r.isManual ? r.addedBy?.email || r.addedBy?.name || "staff" : "") },
+    { header: "submitted_at", dir: "ltr" as const, value: (r: SubmissionWithAddedBy) => r.submittedAt.toISOString() },
+    { header: "source", dir: "ltr" as const, value: (r: SubmissionWithAddedBy) => (r.isManual ? "manual" : "check-in") },
+    {
+      header: "added_by",
+      value: (r: SubmissionWithAddedBy) => (r.isManual ? r.addedBy?.email || r.addedBy?.name || "staff" : ""),
+    },
   ];
+}
+
+function safeExportSlug(title: string): string {
+  return (
+    title
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48) || "form-responses"
+  );
+}
+
+/** Builds a UTF-8 BOM CSV response with formula-injection neutralization. */
+export function buildSubmissionsCsv(form: Form, rows: SubmissionWithAddedBy[]): Response {
+  const columns = buildExportColumns(form);
 
   // Quote every cell and neutralize spreadsheet formulas (=, +, -, @, tab, CR).
   const cell = (v: unknown) =>
@@ -383,16 +453,42 @@ export function buildSubmissionsCsv(form: Form, rows: SubmissionWithAddedBy[]): 
     ...rows.map((r) => columns.map((c) => cell(c.value(r))).join(",")),
   ];
 
-  const safeSlug = form.title
-    .trim()
-    .replace(/[^a-zA-Z0-9_-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48) || "form-responses";
+  const safeSlug = safeExportSlug(form.title);
 
   return new Response("\uFEFF" + lines.join("\r\n"), {
     headers: {
       "Content-Type": "text/csv;charset=utf-8",
       "Content-Disposition": `attachment; filename="${safeSlug}.csv"`,
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+/** Builds an Excel `.xlsx` response with bold headers, auto-width, RTL Arabic support, and formula neutralization. */
+export async function buildSubmissionsXlsx(
+  form: Form,
+  rows: SubmissionWithAddedBy[],
+  rtl = false,
+): Promise<Response> {
+  const columns = buildExportColumns(form);
+  const bytes = await buildExcelBuffer<SubmissionWithAddedBy>({
+    sheetName: form.title || "Responses",
+    rtl,
+    rows,
+    columns: columns.map((c) => ({
+      header: c.header,
+      value: (r) => c.value(r),
+      dir: "dir" in c ? c.dir : undefined,
+      align: "align" in c ? c.align : undefined,
+    })),
+  });
+
+  const safeSlug = safeExportSlug(form.title);
+
+  return new Response(Buffer.from(bytes), {
+    headers: {
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="${safeSlug}.xlsx"`,
       "Cache-Control": "no-store",
     },
   });

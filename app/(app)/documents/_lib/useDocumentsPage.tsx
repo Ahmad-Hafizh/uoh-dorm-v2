@@ -45,7 +45,7 @@ export function useDocumentsPage() {
     print_header_subtitle_en:
       "Ministry of Education\nUniversity of Hail\nDeanship of Student Affairs · Housing Admin",
     print_layout_style: "standard",
-    print_signature_name: "د. فهد الشمري (مشرف الإسكان)",
+    print_signature_name: "مشرف الإسكان الطلابي",
     print_footer_text: null,
   });
   const [togglingWindow, setTogglingWindow] = useState(false);
@@ -63,7 +63,7 @@ export function useDocumentsPage() {
   const [printHeaderSubtitleEn, setPrintHeaderSubtitleEn] = useState(
     "Ministry of Education\nUniversity of Hail\nDeanship of Student Affairs · Housing Admin",
   );
-  const [printSignatureName, setPrintSignatureName] = useState("د. فهد الشمري (مشرف الإسكان)");
+  const [printSignatureName, setPrintSignatureName] = useState("مشرف الإسكان الطلابي");
   const [printFooterText, setPrintFooterText] = useState("");
   const [savingPrintSettings, setSavingPrintSettings] = useState(false);
   // Dossier expansion & printing
@@ -141,7 +141,7 @@ export function useDocumentsPage() {
           res.data.print_header_subtitle_en ??
             "Ministry of Education\nUniversity of Hail\nDeanship of Student Affairs · Housing Admin",
         );
-        setPrintSignatureName(res.data.print_signature_name ?? "د. فهد الشمري (مشرف الإسكان)");
+        setPrintSignatureName(res.data.print_signature_name ?? "مشرف الإسكان الطلابي");
         setPrintFooterText(res.data.print_footer_text || "");
       }
     } catch {
@@ -164,7 +164,7 @@ export function useDocumentsPage() {
       systemSettings.print_header_subtitle_en ??
         "Ministry of Education\nUniversity of Hail\nDeanship of Student Affairs · Housing Admin",
     );
-    setPrintSignatureName(systemSettings.print_signature_name ?? "د. فهد الشمري (مشرف الإسكان)");
+    setPrintSignatureName(systemSettings.print_signature_name ?? "مشرف الإسكان الطلابي");
     setPrintFooterText(systemSettings.print_footer_text || "");
     setPrintSettingsTab("editor");
     setOpenPrintSettings(true);
@@ -206,16 +206,16 @@ export function useDocumentsPage() {
     try {
       const res = await api.get("/document-types");
       if (Array.isArray(res.data)) setDocumentTypes(res.data);
-    } catch {
-      // Silent fallback while APIs are pending DB push
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     }
   };
   const loadCustomDocuments = async () => {
     try {
       const res = await api.get("/student-documents");
       if (Array.isArray(res.data)) setCustomDocuments(res.data);
-    } catch {
-      // Silent fallback while APIs are pending DB push
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     }
   };
   const addCustomDocument = async (payload: {

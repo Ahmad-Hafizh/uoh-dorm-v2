@@ -1,4 +1,3 @@
-import crypto from "node:crypto";
 import { z } from "zod";
 import type {
   DocumentType,
@@ -139,10 +138,6 @@ const fileRef = z
       return false;
     }
   }, "must be a valid file ID or https:// URL");
-/** Cryptographically random one-time initial password (never derived from universityId). */
-function generateInitialPassword(): string {
-  return crypto.randomBytes(9).toString("base64url");
-}
 
 /** "YYYY-MM-DD" (or a full ISO string) → Date at UTC midnight, for @db.Date columns. */
 const date = z
@@ -417,8 +412,10 @@ export function parseCreateStudent(body: Record<string, unknown>) {
     account: {
       universityId: v.universityId,
       email: null,
-      password: v.password ?? generateInitialPassword(),
-      passwordIsDefault: !v.password,
+      // Student onboarding policy: initial password defaults to the normalized universityId
+      // (digits without leading "S"), hashed directly via Better Auth's hasher with
+      // mustChangePassword=true (Better Auth only enforces minPasswordLength on newPassword).
+      password: v.password ?? v.universityId.trim(),
     },
     profile,
     docNumbers: {
@@ -434,7 +431,6 @@ export type CreateStudentInput = {
     universityId: string;
     email: string | null;
     password: string;
-    passwordIsDefault: boolean;
   };
   profile: Omit<Prisma.StudentCreateInput, "user" | "documents"> & {
     documents: {
@@ -470,7 +466,7 @@ const singleCreateStudentSchema = createStudentSchema.extend({
  */
 export async function parseSingleCreateStudent(
   body: Record<string, unknown>,
-): Promise<CreateStudentInput> {
+): Promise<{ input: CreateStudentInput; referencedFileIds: string[] }> {
   const v = singleCreateStudentSchema.parse({
     email: pick(body, ["email"]),
     arabicName: pick(body, ALIASES.arabicName),
@@ -498,12 +494,23 @@ export async function parseSingleCreateStudent(
 
   const parsedDocs = parseDocuments(body);
   const documentsCreate: Prisma.StudentDocumentCreateWithoutStudentInput[] = [];
+  const referencedFileIds: string[] = [];
+
+  const fileLinkOf = (values: DocValues) => {
+    const ref = values.fileUrl;
+    if (typeof ref === "string" && FILE_ID_TOKEN.test(ref)) {
+      referencedFileIds.push(ref);
+      return { file: { connect: { id: ref } } };
+    }
+    return {};
+  };
 
   const passportDoc = parsedDocs.get("PASSPORT") ?? {};
   documentsCreate.push({
     documentType: { connectOrCreate: docTypeConnectOrCreate("PASSPORT") },
     source: "STAFF_ENTRY",
     ...passportDoc,
+    ...fileLinkOf(passportDoc),
     number: v.passportNumber,
   });
 
@@ -512,6 +519,7 @@ export async function parseSingleCreateStudent(
     documentType: { connectOrCreate: docTypeConnectOrCreate("RESIDENCY") },
     source: "STAFF_ENTRY",
     ...residencyDoc,
+    ...fileLinkOf(residencyDoc),
     number: v.residencyNumber,
   });
 
@@ -523,6 +531,7 @@ export async function parseSingleCreateStudent(
         documentType: { connectOrCreate: docTypeConnectOrCreate(type) },
         source: "STAFF_ENTRY",
         ...values,
+        ...fileLinkOf(values),
       });
     }
   }
@@ -544,18 +553,20 @@ export async function parseSingleCreateStudent(
   } satisfies CreateStudentInput["profile"];
 
   return {
-    account: {
-      universityId: v.universityId,
-      email: v.email,
-      password: v.password ?? generateInitialPassword(),
-      passwordIsDefault: !v.password,
+    input: {
+      account: {
+        universityId: v.universityId,
+        email: v.email,
+        password: v.password ?? v.universityId.trim(),
+      },
+      profile,
+      docNumbers: {
+        passport: v.passportNumber,
+        residency: v.residencyNumber,
+      },
+      name: v.englishName,
     },
-    profile,
-    docNumbers: {
-      passport: v.passportNumber,
-      residency: v.residencyNumber,
-    },
-    name: v.englishName,
+    referencedFileIds,
   };
 }
 

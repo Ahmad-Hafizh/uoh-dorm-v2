@@ -78,7 +78,7 @@ export function useStudentsPage() {
   const [programsModalOpen, setProgramsModalOpen] = useState(false);
   const [programFormOpen, setProgramFormOpen] = useState(false);
   const [editingProgram, setEditingProgram] = useState<StudyProgram | null>(null);
-  const [programForm, setProgramForm] = useState({ name_ar: "", name_en: "" });
+  const [programForm, setProgramForm] = useState({ nameAr: "", nameEn: "" });
   const [savingProgram, setSavingProgram] = useState(false);
   const [programSearch, setProgramSearch] = useState("");
   const [confirmTarget, setConfirmTarget] = useState<
@@ -92,6 +92,7 @@ export function useStudentsPage() {
   const [quickViewStudentId, setQuickViewStudentId] = useState<string | null>(null);
   const [bulkUpdating, setBulkUpdating] = useState(false);
   const [printBuilderOpen, setPrintBuilderOpen] = useState(false);
+  const [printSettingsOpen, setPrintSettingsOpen] = useState(false);
   const [printBuilderScope, setPrintBuilderScope] = useState<
     "selected" | "filtered" | "all" | undefined
   >(undefined);
@@ -128,17 +129,17 @@ export function useStudentsPage() {
   }, []);
   const openNewProgram = () => {
     setEditingProgram(null);
-    setProgramForm({ name_ar: "", name_en: "" });
+    setProgramForm({ nameAr: "", nameEn: "" });
     setProgramFormOpen(true);
   };
   const openEditProgram = (prog: StudyProgram) => {
     setEditingProgram(prog);
-    setProgramForm({ name_ar: prog.name_ar, name_en: prog.name_en });
+    setProgramForm({ nameAr: prog.nameAr ?? "", nameEn: prog.nameEn ?? "" });
     setProgramFormOpen(true);
   };
   const saveProgram = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!programForm.name_ar.trim() || !programForm.name_en.trim()) {
+    if (!programForm.nameAr.trim() || !programForm.nameEn.trim()) {
       toast.error(
         lang === "ar"
           ? "يرجى إدخال اسم البرنامج بالعربية والإنجليزية"
@@ -148,16 +149,20 @@ export function useStudentsPage() {
     }
     setSavingProgram(true);
     try {
+      const payload = {
+        nameAr: programForm.nameAr.trim(),
+        nameEn: programForm.nameEn.trim(),
+      };
       if (editingProgram) {
-        await api.patch(`/programs/${editingProgram.id}`, programForm);
+        await api.patch(`/programs/${editingProgram.id}`, payload);
         toast.success(t("program_updated"));
       } else {
-        await api.post("/programs", programForm);
+        await api.post("/programs", payload);
         toast.success(t("program_added"));
       }
       setProgramFormOpen(false);
       setEditingProgram(null);
-      setProgramForm({ name_ar: "", name_en: "" });
+      setProgramForm({ nameAr: "", nameEn: "" });
       await reloadPrograms();
     } catch (err) {
       toast.error(formatApiError(axios.isAxiosError(err) ? err.response?.data?.detail : undefined));
@@ -170,9 +175,9 @@ export function useStudentsPage() {
   };
   const getProgramDisplay = (val?: string) => {
     if (!val) return "—";
-    const found = programs.find((p) => p.id === val || p.name_ar === val || p.name_en === val);
+    const found = programs.find((p) => p.id === val || p.nameAr === val || p.nameEn === val);
     if (!found) return val;
-    return lang === "ar" ? found.name_ar : found.name_en;
+    return lang === "ar" ? found.nameAr || found.nameEn : found.nameEn || found.nameAr || val;
   };
   const openNew = () => {
     setEditing(null);
@@ -185,9 +190,9 @@ export function useStudentsPage() {
     setEditing(r);
     const rawProg = r.programStudy || r.program || "";
     const matched = programs.find(
-      (p) => p.id === rawProg || p.name_ar === rawProg || p.name_en === rawProg,
+      (p) => p.id === rawProg || p.nameAr === rawProg || p.nameEn === rawProg,
     );
-    const resolvedProgram = matched ? matched.name_ar : rawProg;
+    const resolvedProgram = matched ? matched.nameEn : rawProg;
 
     const resNumber = r.residency_number || r.iqomah_number || "";
     const resType =
@@ -756,6 +761,8 @@ export function useStudentsPage() {
     handleBulkUpdateStatus,
     printBuilderOpen,
     setPrintBuilderOpen,
+    printSettingsOpen,
+    setPrintSettingsOpen,
     printBuilderScope,
     openPrintBuilder,
     systemSettings,

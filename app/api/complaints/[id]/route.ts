@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { badRequest, forbidden, handle, notFound, readJson, requireSession } from "@/lib/server/http";
+import { badRequest, forbidden, handle, notFound, readJson, requireRole, requireSession } from "@/lib/server/http";
 import { toComplaintDto, updateComplaintSchema } from "@/lib/server/complaints";
+import { removeFileIfUnreferenced } from "@/lib/server/files";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -112,4 +113,38 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   });
 
   return NextResponse.json(toComplaintDto(updated, true));
+});
+
+/**
+ * DELETE /api/complaints/[id] — Permanently remove a ticket and its messages (ADMIN only).
+ * Cleans up any attachment FileRecords (and backing storage blobs) that are no longer referenced.
+ */
+export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
+  await requireRole("ADMIN");
+  const { id } = await params;
+
+  const existing = await prisma.complaint.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      attachments: true,
+      messages: { select: { attachments: true } },
+    },
+  });
+  if (!existing) throw notFound("Ticket not found");
+
+  const attachmentIds = [
+    ...new Set([
+      ...(existing.attachments ?? []),
+      ...existing.messages.flatMap((m) => m.attachments ?? []),
+    ]),
+  ];
+
+  await prisma.complaint.delete({ where: { id: existing.id } });
+
+  if (attachmentIds.length > 0) {
+    await Promise.all(attachmentIds.map((fid) => removeFileIfUnreferenced(fid)));
+  }
+
+  return NextResponse.json({ ok: true });
 });

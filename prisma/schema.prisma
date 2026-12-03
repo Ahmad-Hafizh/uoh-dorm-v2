@@ -271,6 +271,16 @@ model Form {
   // Anti-cheat guard
   onePerDevice Boolean @default(true)
 
+  // Optional maximum response cap (null = unlimited)
+  maxResponses Int?
+
+  // Auto-announcement settings when publishing
+  autoAnnounce     Boolean              @default(true)
+  announceCategory AnnouncementCategory @default(GENERAL)
+
+  // Allow signed-in students to edit their own submission while form is open (forced false when useLocation = true)
+  allowEditResponse Boolean @default(false)
+
   // Ordered custom FormField[] JSON (universityId is always built-in & required)
   fields Json @default("[]")
 
@@ -528,8 +538,8 @@ model FileRecord {
   contentType      String
   size             Int
   kind             String   // "passport" | "iqomah" | "document" | "request_attachment" | "request_result"
-  uploadedById     String
-  uploadedBy       User     @relation("UploadedFiles", fields: [uploadedById], references: [id], onDelete: Cascade)
+  uploadedById     String?
+  uploadedBy       User?    @relation("UploadedFiles", fields: [uploadedById], references: [id], onDelete: SetNull)
 
   studentDocuments       StudentDocument[] @relation("StudentDocumentFile")
   documentRequestResults DocumentRequest[] @relation("DocumentRequestResultFile")

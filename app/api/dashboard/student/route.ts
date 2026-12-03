@@ -20,8 +20,9 @@ export const GET = handle(async () => {
   const session = await requireRole("STUDENT");
   const userId = session.user.id;
 
+  const now = new Date();
   const todayIso = todayInRiyadhIso();
-  const todayUtc = parseIsoDateOnly(todayIso)!;
+  const todayUtc = parseIsoDateOnly(todayIso);
 
   const [
     userMeta,
@@ -29,11 +30,13 @@ export const GET = handle(async () => {
     complaintsOpen,
     complaintsTotal,
     documentsOpen,
+    documentsCompleted,
     documentsTotal,
     permissionsTotal,
     activePermissions,
     recentAnnouncements,
     recentDocRequests,
+    openForms,
   ] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
@@ -65,6 +68,9 @@ export const GET = handle(async () => {
         studentId: userId,
         status: { in: ["PENDING", "APPROVED", "IN_PROGRESS"] },
       },
+    }),
+    prisma.documentRequest.count({
+      where: { studentId: userId, status: "COMPLETED" },
     }),
     prisma.documentRequest.count({ where: { studentId: userId } }),
     prisma.permission.count({ where: { studentId: userId } }),
@@ -110,6 +116,28 @@ export const GET = handle(async () => {
         documentType: { select: { code: true } },
       },
     }),
+    prisma.form.findMany({
+      where: {
+        draft: false,
+        AND: [
+          { OR: [{ opensAt: null }, { opensAt: { lte: now } }] },
+          { OR: [{ closesAt: null }, { closesAt: { gt: now } }] },
+        ],
+        submissions: { none: { studentId: userId } },
+      },
+      orderBy: [{ closesAt: "asc" }, { createdAt: "desc" }],
+      take: 10,
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        closesAt: true,
+        fields: true,
+        useLocation: true,
+        maxResponses: true,
+        _count: { select: { submissions: true } },
+      },
+    }),
   ]);
 
   // Check which linked forms this student has already submitted
@@ -127,21 +155,34 @@ export const GET = handle(async () => {
       : [],
   );
 
-  // Profile summary + Iqomah expiry calculation
-  const passportDoc = student?.documents.find((d) => d.documentType?.code === "PASSPORT") ?? null;
-  const residencyDoc = student?.documents.find((d) => d.documentType?.code === "RESIDENCY") ?? null;
+  // Profile summary + Iqomah & Passport expiry calculations (null-safe)
+  const studentDocs = student?.documents ?? [];
+  const passportDoc = studentDocs.find((d) => d.documentType?.code === "PASSPORT") ?? null;
+  const residencyDoc = studentDocs.find((d) => d.documentType?.code === "RESIDENCY") ?? null;
 
   let iqomahDaysLeft: number | null = null;
   let iqomahExpiryIso = "";
   if (residencyDoc?.expiresAt) {
     iqomahExpiryIso = formatIsoDateOnly(residencyDoc.expiresAt);
-    const expUtc = parseIsoDateOnly(iqomahExpiryIso)!;
-    iqomahDaysLeft = Math.round((expUtc.getTime() - todayUtc.getTime()) / MS_PER_DAY);
+    const expUtc = parseIsoDateOnly(iqomahExpiryIso);
+    if (expUtc && todayUtc) {
+      iqomahDaysLeft = Math.round((expUtc.getTime() - todayUtc.getTime()) / MS_PER_DAY);
+    }
+  }
+
+  let passportDaysLeft: number | null = null;
+  let passportExpiryIso = "";
+  if (passportDoc?.expiresAt) {
+    passportExpiryIso = formatIsoDateOnly(passportDoc.expiresAt);
+    const expUtc = parseIsoDateOnly(passportExpiryIso);
+    if (expUtc && todayUtc) {
+      passportDaysLeft = Math.round((expUtc.getTime() - todayUtc.getTime()) / MS_PER_DAY);
+    }
   }
 
   const profile = student
     ? {
-        full_name: student.user.name,
+        full_name: student.user?.name ?? "",
         nationality: student.nationality ?? "",
         building:
           student.residenceStatus === "INSIDE_SAKAN"
@@ -151,6 +192,7 @@ export const GET = handle(async () => {
         program: student.program?.nameEn ?? "",
         academic_year: student.academicYear ?? "",
         passport_number: passportDoc?.number ?? "",
+        passport_expiry: passportExpiryIso,
         iqomah_number: residencyDoc?.number ?? "",
         iqomah_expiry: iqomahExpiryIso,
         passport_file_id: passportDoc?.fileId ?? passportDoc?.fileUrl ?? null,
@@ -190,8 +232,8 @@ export const GET = handle(async () => {
     const isUnread = isProcessed && (!docsLastRead || r.updatedAt > docsLastRead);
     return {
       id: r.id,
-      request_type: r.documentType.code.toLowerCase(),
-      status: r.status.toLowerCase(),
+      request_type: r.documentType?.code ? r.documentType.code.toLowerCase() : "other",
+      status: (r.status || "pending").toLowerCase(),
       admin_note: r.adminNote ?? null,
       result_file_id: r.resultFileId ?? null,
       dynamic_data: (r.dynamicData as Record<string, unknown> | null) ?? null,
@@ -201,21 +243,35 @@ export const GET = handle(async () => {
     };
   });
 
+  const pending_forms = openForms
+    .filter((f) => f.maxResponses == null || (f._count?.submissions ?? 0) < f.maxResponses)
+    .map((f) => ({
+      id: f.id,
+      title: f.title,
+      description: f.description ?? "",
+      closes_at: f.closesAt ? f.closesAt.toISOString() : null,
+      question_count: Array.isArray(f.fields) ? f.fields.length : 0,
+      use_location: Boolean(f.useLocation),
+    }));
+
   const documents_unread_count = document_updates.filter((d) => d.is_unread).length;
 
   return NextResponse.json(
     {
       profile,
       iqomah_days_left: iqomahDaysLeft,
+      passport_days_left: passportDaysLeft,
       complaints_open: complaintsOpen,
       complaints_total: complaintsTotal,
       documents_open: documentsOpen,
+      documents_completed: documentsCompleted,
       documents_total: documentsTotal,
       permissions_total: permissionsTotal,
       active_permissions,
       recent_announcements,
       document_updates,
       documents_unread_count,
+      pending_forms,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

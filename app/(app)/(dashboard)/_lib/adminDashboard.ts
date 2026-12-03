@@ -1,5 +1,3 @@
-export const COLORS = ["#1D4ED8", "#0284C7", "#0891B2", "#4F46E5", "#7C3AED", "#059669", "#D97706"];
-
 export type ActivityRange = "7d" | "30d";
 export type ActivityCategory = "all" | "permissions" | "documents" | "complaints" | "forms";
 
@@ -120,7 +118,6 @@ export interface DashboardData {
   activity_overview: ActivityOverview;
   overstay_permissions?: OverstayPermissionItem[];
   iqomah_expiring: IqomahExpiringItem[];
-  nationalities: { nationality: string; count: number }[];
   recent_permissions_pending: PendingPermissionItem[];
   pending_document_requests: PendingDocumentRequestItem[];
   open_complaints: OpenComplaintItem[];

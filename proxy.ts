@@ -18,14 +18,17 @@ const OPEN_ROUTES = ["/f"];
 const CHANGE_PASSWORD = "/change-password";
 
 // Route prefix -> roles allowed (DB stores roles in UPPERCASE).
+// A trailing slash restricts subpaths only (e.g. "/forms/" guards /forms/new, /forms/[id], /forms/[id]/responses while allowing /forms).
 const ROLE_RESTRICTED: Record<string, string[]> = {
   "/students": ["ADMIN", "STAFF"],
   "/staff": ["ADMIN"],
-  "/forms/new": ["ADMIN", "STAFF"],
+  "/forms/": ["ADMIN", "STAFF"],
 };
 
 const matches = (pathname: string, route: string) =>
-  pathname === route || pathname.startsWith(`${route}/`);
+  route.endsWith("/")
+    ? pathname.startsWith(route) && pathname.length > route.length
+    : pathname === route || pathname.startsWith(`${route}/`);
 
 type ProxyUser = { id: string; role?: string | null; mustChangePassword?: boolean | null };
 

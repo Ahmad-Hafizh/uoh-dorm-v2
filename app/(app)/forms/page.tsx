@@ -13,7 +13,7 @@ import { FormsPageSkeleton } from "./_components/FormsPageSkeleton";
 import { ShareQrDialog } from "./_components/ShareQrDialog";
 import { FormStatusBadge } from "./_components/FormPrimitives";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { Check, ClipboardList, ExternalLink, MapPin, Plus, Search, Trash2 } from "lucide-react";
+import { Check, ClipboardList, ExternalLink, MapPin, Pencil, Plus, Search, Trash2 } from "lucide-react";
 
 type Filter = "all" | FormLifecycleStatus;
 
@@ -177,7 +177,10 @@ export default function FormsPage() {
                         <span>{formatDate(f.createdAt)}</span>
                         <span>·</span>
                         <span>
-                          {f.submissionCount} {t("responses_count")}
+                          {f.maxResponses != null
+                            ? `${f.submissionCount} / ${f.maxResponses}`
+                            : f.submissionCount}{" "}
+                          {t("responses_count")}
                         </span>
                       </div>
                     </div>
@@ -258,7 +261,9 @@ export default function FormsPage() {
                   : f.schedule.state === "notOpen"
                     ? "scheduled"
                     : "closed";
-              const canFill = st === "published" && !f.mySubmitted;
+              const canFill = st === "published" && !f.mySubmitted && !f.isFull;
+              const canEdit =
+                st === "published" && f.mySubmitted && f.allowEditResponse && !f.useLocation;
               return (
                 <div
                   key={f.id}
@@ -281,6 +286,11 @@ export default function FormsPage() {
                           {t("submitted")}
                         </span>
                       )}
+                      {f.isFull && !f.mySubmitted && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-medium text-rose-700">
+                          {t("form_quota_full_badge")}
+                        </span>
+                      )}
                       {f.useLocation && (
                         <span className="inline-flex items-center gap-1 text-[11px] text-[#77777f]">
                           <MapPin className="h-3 w-3" />
@@ -299,13 +309,25 @@ export default function FormsPage() {
                         <ExternalLink className="h-3.5 w-3.5" />
                         {t("fill_form")}
                       </Link>
+                    ) : canEdit ? (
+                      <Link
+                        href={`/f/${f.id}`}
+                        className="inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-full border border-[#0864fc] bg-white px-4 text-[13px] font-semibold text-[#0864fc] hover:bg-[#0864fc]/5"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        {t("form_edit_response_btn")}
+                      </Link>
                     ) : (
                       <button
                         type="button"
                         disabled
                         className="inline-flex min-h-9 w-full items-center justify-center rounded-full bg-[#efeff0] px-4 text-[13px] font-medium text-[#77777f] cursor-not-allowed"
                       >
-                        {f.mySubmitted ? t("submitted") : t("form_closed")}
+                        {f.mySubmitted
+                          ? t("submitted")
+                          : f.isFull
+                            ? t("form_quota_full_badge")
+                            : t("form_closed")}
                       </button>
                     )}
                   </div>

@@ -11,15 +11,20 @@ export function useTicketDetailModal({
   staffList,
   onClose,
   onRefresh,
+  onDeleted,
 }: {
   ticket: Complaint;
   staffList: StaffUser[];
   onClose(): void;
   onRefresh(updated?: Complaint): void | Promise<void>;
+  onDeleted?: () => void | Promise<void>;
 }) {
   const { t, lang } = useI18n();
   const { user } = useAuth();
   const isStaff = !!user && (user.role === "admin" || user.role === "staff");
+  const isAdmin = !!user && user.role === "admin";
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deletingTicket, setDeletingTicket] = useState(false);
   const [message, setMessage] = useState("");
   const [isInternalNote, setIsInternalNote] = useState(false);
   const [attachment, setAttachment] = useState<string | null>(null);
@@ -88,6 +93,21 @@ export function useTicketDetailModal({
     }
   };
 
+  const deleteTicket = async () => {
+    setDeletingTicket(true);
+    try {
+      await api.delete(`/complaints/${ticket.id}`);
+      toast.success(t("ticket_deleted_success"));
+      setConfirmDeleteOpen(false);
+      onClose();
+      await onDeleted?.();
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    } finally {
+      setDeletingTicket(false);
+    }
+  };
+
   return {
     ticket,
     staffList,
@@ -97,6 +117,11 @@ export function useTicketDetailModal({
     lang,
     user,
     isStaff,
+    isAdmin,
+    confirmDeleteOpen,
+    setConfirmDeleteOpen,
+    deletingTicket,
+    deleteTicket,
     message,
     setMessage,
     isInternalNote,
