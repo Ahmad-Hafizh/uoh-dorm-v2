@@ -16,7 +16,7 @@
 Menyediakan platform manajemen asrama mahasiswa internasional terpadu yang sepenuhnya berbasis **API + PostgreSQL (Neon)** untuk mengelola data kependudukan mahasiswa, validitas dokumen (Paspor & Iqomah/Visa Pelajar), layanan permintaan dokumen resmi (*Watsa'iq*), perizinan keluar/cuti (*Permissions*) dengan verifikasi geofence GPS, tiket pengaduan/helpdesk (*Complaints*), pengumuman (*Announcements*) dengan bukti baca (*read receipts*), serta formulir digital & presensi QR/GPS (*Forms*).
 
 ### Peningkatan Arsitektur `v1` → `v2`
-- **100% API + PostgreSQL (Tanpa Demo JSON Store / Dual-Write):** Menghapus total arsitektur hybrid Hono JSON store dan bridge cookie `demo_user` dari `v1`; seluruh 52 route API membaca dan menulis langsung ke Neon PostgreSQL melalui **Prisma v7 (`7.10.1`)** dan `@prisma/adapter-pg`.
+- **100% API + PostgreSQL (Tanpa Demo JSON Store / Dual-Write):** Menghapus total arsitektur hybrid Hono JSON store dan bridge cookie `demo_user` dari `v1`; seluruh 53 route API membaca dan menulis langsung ke Neon PostgreSQL melalui **Prisma v7 (`7.10.1`)** dan `@prisma/adapter-pg`.
 - **Autentikasi & Otorisasi Kuat (Better Auth `1.7.26`):** Login dual-identifier (`username` digit University ID untuk mahasiswa, `email` untuk staf/admin), karantina wajib ganti password awal (`mustChangePassword`), dan verifikasi sesi langsung ke database (`disableCookieCache: true`) pada setiap endpoint API.
 - **Pluggable File Storage:** Metadata terpusat di tabel `FileRecord` dengan adapter `local` atau `gdrive`, verifikasi *magic bytes*, kuota penyimpanan per mahasiswa, kontrol akses anti-IDOR, dan pembersihan otomatis file yang tidak lagi direferensikan.
 - **Unified Documents Catalog + Student Vault:** Katalog tipe dokumen terpadu untuk dokumen milik mahasiswa maupun layanan pengajuan dokumen resmi, dengan *auto-delivery* ke vault saat permintaan `COMPLETED` dan partial unique index PostgreSQL untuk mencegah permintaan duplikat aktif.
@@ -42,6 +42,7 @@ Role disimpan dalam huruf besar di basis data (`Role`: `ADMIN`, `STAFF`, `STUDEN
 | Student Dashboard (`GET /api/dashboard/student`) | ❌ (`403`) | ❌ (`403`) | ✅ | ❌ (`401`) |
 | Students — Lihat, Tambah, Edit, Bulk CSV (`GET/POST /api/students`, `PATCH /api/students/[id]`, `POST /api/students/bulk`) | ✅ | ✅ | ❌ (`403`) | ❌ (`401`) |
 | Students — Hapus Mahasiswa (`DELETE /api/students/[id]`) | ✅ | ❌ (`403`) | ❌ (`403`) | ❌ (`401`) |
+| Students — Reset Password Mahasiswa (`POST /api/students/[id]/reset-password`) | ✅ | ❌ (`403` + UI tersembunyi) | ❌ (`403`) | ❌ (`401`) |
 | Profile Sendiri (`GET/PATCH /api/students/me`) | ❌ (`403`) | ❌ (`403`) | ✅ (dibatasi Policy) | ❌ (`401`) |
 | Academic Programs — Baca (`GET /api/programs`) | ✅ | ✅ | ✅ | ❌ (`401`) |
 | Academic Programs — Mutasi (`POST /api/programs`, `PATCH/DELETE /api/programs/[id]`) | ✅ | ❌ (`403` + UI tersembunyi) | ❌ (`403`) | ❌ (`401`) |
@@ -109,7 +110,9 @@ Perlindungan halaman optimistik ditangani oleh `proxy.ts` (bukan batas keamanan 
 - **Session Freshness:** `session.cookieCache.enabled = false` dan seluruh `requireSession()` / `requireRole()` di `lib/server/http.ts` memanggil `auth.api.getSession({ headers, query: { disableCookieCache: true } })`, sehingga ban, pencabutan sesi, perubahan role, atau perubahan password langsung efektif.
 - **Password Onboarding Mahasiswa (`lib/server/students.ts`, `lib/server/create-students.ts`):** Akun `STUDENT` baru (single create maupun bulk CSV import) dibuat dengan password awal `universityId.trim()` (digit ternormalisasi) dan `mustChangePassword: true` (kecuali bila password manual disuplai). Akun `STAFF`/`ADMIN` selalu mewajibkan password eksplisit yang aman.
 - **Karantina `mustChangePassword`:** Ditegakkan di 3 lapis—`proxy.ts`, `lib/auth.ts` (`before` hook), dan `lib/server/http.ts` (`requireSession`). Status hanya dicabut setelah mahasiswa menyelesaikan `POST /api/account/change-password`, yang juga mencabut sesi lainnya.
-- **Batas Fitur Saat Ini:** `auth.api.setUserPassword` + `revokeUserSessions` saat ini baru tersedia untuk manajemen staf di `PATCH /api/staff/[id]` (oleh `ADMIN`); belum ada endpoint reset password mahasiswa oleh admin (lihat Bagian 13).
+- **Admin Reset Password:**
+  - **Staf/Admin (`PATCH /api/staff/[id]`):** `ADMIN` dapat mengatur ulang password akun staf/admin lain melalui `auth.api.setUserPassword` + `revokeUserSessions`.
+  - **Mahasiswa (`POST /api/students/[id]/reset-password`):** Khusus `ADMIN`. Mereset password akun `STUDENT` ke `universityId` (digits-only), mengatur `mustChangePassword: true`, dan langsung mencabut seluruh sesi aktif mahasiswa (`prisma.session.deleteMany`). Menggunakan `auth.api.setUserPassword` untuk ID ≥8 digit dan `ctx.password.hash` atomik untuk ID pendek legacy (<8 digit) agar selaras dengan pembuatan akun awal.
 
 ### 4.2 Admin Dashboard (`/`)
 - **API & Komponen:** `app/api/dashboard/admin/route.ts`, `app/(app)/(dashboard)/_components/AdminDashboard.tsx`, `DashboardKpiRow.tsx`, `ActivityOverviewCard.tsx`, `NeedsActionInboxCard.tsx`.
@@ -137,7 +140,7 @@ Perlindungan halaman optimistik ditangani oleh `proxy.ts` (bukan batas keamanan 
   5. **Null-Safety & Error Handling:** Seluruh perhitungan tanggal kedaluwarsa dan angka KPI dilindungi guard null-safe; bila terjadi error jaringan/API, ditampilkan kartu error bilingual dengan pesan detail dan tombol **Retry**.
 
 ### 4.4 Students Directory, Academic Programs, Print Settings & Excel Export (`/students`)
-- **Direktori & Manajemen:** Pencarian, filter tab (`All`, `Active`, `On Leave`, `Expiring Soon`), multi-sort, Quick-View side drawer, aksi massal (copy telepon / WhatsApp list / update status akademik), edit profil & status hunian (`INSIDE_SAKAN` / `OUTSIDE_SAKAN`), dan pembuatan tunggal (`POST /api/students` dengan validasi kepemilikan file lampiran).
+- **Direktori & Manajemen:** Pencarian, filter tab (`All`, `Active`, `On Leave`, `Expiring Soon`), multi-sort, Quick-View side drawer, aksi massal (copy telepon / WhatsApp list / update status akademik), edit profil & status hunian (`INSIDE_SAKAN` / `OUTSIDE_SAKAN`), pembuatan tunggal (`POST /api/students` dengan validasi kepemilikan file lampiran), serta aksi **Reset Password** khusus `ADMIN` (pada baris tabel dan footer Quick-View drawer dengan `ConfirmDialog` berisi nama, `universityId`, dan 3 konsekuensi eksplisit; memanggil `POST /api/students/[id]/reset-password`).
 - **Bulk CSV Import (`POST /api/students/bulk`):** Hingga **`MAX_BULK_ROWS = 200`** baris per unggahan, hashing password paralel terkendali (`HASH_CONCURRENCY = 4`), transaksi per batch yang mengembalikan ringkasan `{ created, skipped }`, dan password awal mahasiswa = `universityId`.
 - **Academic Programs (`/api/programs`):** Kontrak DTO camelCase (`{ id, nameEn, nameAr, active }`) konsisten di seluruh UI Students & Profile. Operasi mutasi (`POST`/`PATCH`/`DELETE`) dibatasi **khusus `ADMIN`** di backend dan disembunyikan dari `STAFF` di `StudentsFilterTabs.tsx` & `ProgramsDialog.tsx`. Program yang masih dipakai mahasiswa tidak dapat dihapus (`409 Conflict`) dan harus dinonaktifkan.
 - **Inline `PrintSettingsDialog`:** Tombol **Print Settings** tersedia langsung di toolbar `/students` bagi `ADMIN`/`STAFF`, membuka `components/shared/PrintSettingsDialog.tsx` yang terhubung ke `/api/settings/system` & `lib/print-settings.ts` (kop surat standar vs gambar kustom, logo, teks Arab/Inggris, nama penandatangan, catatan kaki, dan pratinjau A4).
@@ -247,7 +250,7 @@ Terdapat **20 migrasi** terurut di `prisma/migrations/` (hingga `20261203130500_
 
 ## 6. API Contract & Security Boundaries
 
-### Ringkasan Seluruh Endpoint API (52 Route)
+### Ringkasan Seluruh Endpoint API (53 Route)
 
 | Endpoint | Methods | Role Guard | Perilaku Ringkas |
 | :--- | :--- | :--- | :--- |
@@ -259,6 +262,7 @@ Terdapat **20 migrasi** terurut di `prisma/migrations/` (hingga `20261203130500_
 | `/api/students/bulk` | `POST` | `ADMIN`, `STAFF` | Impor CSV massal (maks 200 baris, password awal = `universityId`) |
 | `/api/students/me` | `GET`, `PATCH` | `STUDENT` | Profil sendiri; `PATCH` memfilter field di server sesuai `ProfileEditPolicy` |
 | `/api/students/[id]` | `GET`, `PATCH`, `DELETE` | `GET`/`PATCH`: `ADMIN`, `STAFF`; `DELETE`: `ADMIN` | Detail, edit profil/dokumen, hapus permanen mahasiswa + cleanup file pribadi |
+| `/api/students/[id]/reset-password` | `POST` | `ADMIN` | Reset password mahasiswa ke `universityId` (digits-only), set `mustChangePassword: true`, dan cabut seluruh sesi aktif (`sessionsRevoked`) |
 | `/api/programs` | `GET`, `POST` | `GET`: All Auth; `POST`: `ADMIN` | List program studi; tambah program baru (camelCase `nameEn`/`nameAr`) |
 | `/api/programs/[id]` | `PATCH`, `DELETE` | `ADMIN` | Rename/toggle aktif; hapus bila tidak dipakai mahasiswa (`409` bila masih digunakan) |
 | `/api/staff` | `GET`, `POST` | `ADMIN` | Daftar & buat akun `ADMIN`/`STAFF` (password eksplisit) |
@@ -416,18 +420,15 @@ Versi terverifikasi langsung dari `package.json`:
 
 Daftar jujur fitur yang **belum ada di kode `uoh-dorm-v2` saat ini** beserta prioritas implementasi pasca-Wave 3:
 
-### Prioritas Utama Pasca-Wave 3
-1. **Admin Reset Password Mahasiswa (`POST /api/students/[id]/reset-password`):**
-   - **Status Saat Ini:** Belum tersedia. Saat ini `auth.api.setUserPassword` + `revokeUserSessions` baru tersedia untuk akun staf/admin di `app/api/staff/[id]/route.ts`; `app/api/students/[id]/route.ts` hanya menangani pembaruan profil & penghapusan mahasiswa.
-   - **Target Implementasi:** Endpoint khusus `ADMIN` (`POST /api/students/[id]/reset-password`) yang mereset password akun `STUDENT` kembali ke `universityId` (digits-only), mengatur `mustChangePassword: true`, mencabut seluruh sesi aktif mahasiswa (`revokeUserSessions`), serta menambahkan tombol aksi + `ConfirmDialog` di halaman `/students`.
-
 ### Peningkatan Operasional & Skala
-2. **Server-Side Pagination & Filtering:** Menambahkan paginasi dan filter berbasis query parameter pada `GET /api/students`, `/api/documents`, `/api/complaints`, `/api/permissions`, dan `/api/announcements` seiring pertumbuhan volume data.
-3. **Distributed Rate Limiting:** Memindahkan rate-limit pencarian University ID (`missTracker` di `app/api/forms/[id]/submit/route.ts`) serta proteksi login dari in-memory ke store terdistribusi (Redis/Upstash atau Vercel Firewall) untuk lingkungan serverless multi-instance.
-4. **Hardening Lampiran Pengumuman:** Mempersempit `assertAttachmentFilesExist` (`lib/server/announcements.ts`) agar hanya menerima `kind` khusus `announcement`/`announcements` (tidak lagi `general`).
-5. **Pembersihan 52 ESLint Warnings Residual:** Menuntaskan peringatan non-blocking (`react-hooks/set-state-in-effect`, `react-hooks/purity`, dll.) secara bertahap.
+*(Catatan: Fitur **Admin Reset Password Mahasiswa** `POST /api/students/[id]/reset-password` telah selesai diimplementasikan — lihat Bagian 2, 4.1, 4.4, dan 6.)*
+
+1. **Server-Side Pagination & Filtering:** Menambahkan paginasi dan filter berbasis query parameter pada `GET /api/students`, `/api/documents`, `/api/complaints`, `/api/permissions`, dan `/api/announcements` seiring pertumbuhan volume data.
+2. **Distributed Rate Limiting:** Memindahkan rate-limit pencarian University ID (`missTracker` di `app/api/forms/[id]/submit/route.ts`) serta proteksi login dari in-memory ke store terdistribusi (Redis/Upstash atau Vercel Firewall) untuk lingkungan serverless multi-instance.
+3. **Hardening Lampiran Pengumuman:** Mempersempit `assertAttachmentFilesExist` (`lib/server/announcements.ts`) agar hanya menerima `kind` khusus `announcement`/`announcements` (tidak lagi `general`).
+4. **Pembersihan 52 ESLint Warnings Residual:** Menuntaskan peringatan non-blocking (`react-hooks/set-state-in-effect`, `react-hooks/purity`, dll.) secara bertahap.
 
 ### Production Security Hardening (Sebelum Peluncuran Domain Publik dengan PII Nyata)
-6. **Admin / Staff Subdomain Isolation:** Memisahkan portal mahasiswa (`<domain>`) dan portal staf/admin (`admin.<domain>`) dari codebase yang sama dengan host-only cookies dan proteksi Cloudflare Access / IP allowlist jaringan kampus.
-7. **Two-Factor Authentication (2FA):** Mengaktifkan plugin `twoFactor` Better Auth (TOTP/Passkeys) wajib untuk `ADMIN` (dan opsional `STAFF`).
-8. **Audit Logging:** Menambahkan tabel `AuditLog` permanen untuk mencatat aksi sensitif (pembuatan/penghapusan mahasiswa, reset password, perubahan role, dan export data massal).
+5. **Admin / Staff Subdomain Isolation:** Memisahkan portal mahasiswa (`<domain>`) dan portal staf/admin (`admin.<domain>`) dari codebase yang sama dengan host-only cookies dan proteksi Cloudflare Access / IP allowlist jaringan kampus.
+6. **Two-Factor Authentication (2FA):** Mengaktifkan plugin `twoFactor` Better Auth (TOTP/Passkeys) wajib untuk `ADMIN` (dan opsional `STAFF`).
+7. **Audit Logging:** Menambahkan tabel `AuditLog` permanen untuk mencatat aksi sensitif (pembuatan/penghapusan mahasiswa, reset password, perubahan role, dan export data massal).

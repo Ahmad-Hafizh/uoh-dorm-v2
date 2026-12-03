@@ -3,6 +3,7 @@
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { PrintSettingsDialog } from "@/components/shared/PrintSettingsDialog";
+import { normalizeUniversityId } from "@/lib/university-id";
 import { useStudentsPage } from "./_lib/useStudentsPage";
 import { StudentsHeader } from "./_components/StudentsHeader";
 import { StudentsFilterTabs } from "./_components/StudentsFilterTabs";
@@ -24,6 +25,7 @@ export default function StudentsPage() {
     sorted,
     t,
     lang,
+    isAdmin,
     isAdminOrStaff,
     selectedIds,
     programs,
@@ -43,7 +45,21 @@ export default function StudentsPage() {
     setConfirmTarget,
     confirmLoading,
     executeConfirmDelete,
+    resetPasswordTarget,
+    setResetPasswordTarget,
+    resettingPassword,
+    openResetPassword,
+    executeResetPassword,
   } = state;
+
+  const resetTargetName = resetPasswordTarget
+    ? (lang === "ar"
+        ? resetPasswordTarget.arabicName || resetPasswordTarget.englishName || resetPasswordTarget.full_name
+        : resetPasswordTarget.englishName || resetPasswordTarget.arabicName || resetPasswordTarget.full_name) || ""
+    : "";
+  const resetTargetUid = resetPasswordTarget?.universityId
+    ? normalizeUniversityId(String(resetPasswordTarget.universityId))
+    : "—";
 
   const confirmTitle =
     confirmTarget?.kind === "program"
@@ -118,6 +134,38 @@ export default function StudentsPage() {
           loading={confirmLoading}
           onConfirm={executeConfirmDelete}
         />
+
+        {/* Admin-only Reset Student Password Confirmation Popup */}
+        {isAdmin && (
+          <ConfirmDialog
+            open={!!resetPasswordTarget}
+            onOpenChange={(open) => !open && setResetPasswordTarget(null)}
+            title={t("reset_student_password_title")}
+            description={
+              resetPasswordTarget ? (
+                <div className="space-y-2.5 text-start">
+                  <p className="text-slate-700 font-medium">
+                    {t("reset_student_password_intro")
+                      .replace("{name}", resetTargetName)
+                      .replace("{id}", resetTargetUid)}
+                  </p>
+                  <ol className="list-decimal ps-5 space-y-1 text-xs text-slate-600">
+                    <li>
+                      {t("reset_student_password_conseq_1").replace("{id}", resetTargetUid)}
+                    </li>
+                    <li>{t("reset_student_password_conseq_2")}</li>
+                    <li>{t("reset_student_password_conseq_3")}</li>
+                  </ol>
+                </div>
+              ) : undefined
+            }
+            confirmLabel={t("reset_student_password_confirm")}
+            cancelLabel={t("cancel")}
+            variant="destructive"
+            loading={resettingPassword}
+            onConfirm={executeResetPassword}
+          />
+        )}
       </div>
 
       {/* Student Table & Print Builder (ADMIN & STAFF) */}
@@ -154,6 +202,8 @@ export default function StudentsPage() {
         getProgramDisplay={getProgramDisplay}
         onEdit={(student) => openEdit(student)}
         onCopyPhone={handleCopySinglePhone}
+        isAdmin={isAdmin}
+        onResetPassword={openResetPassword}
       />
     </>
   );

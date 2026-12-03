@@ -87,6 +87,8 @@ export function useStudentsPage() {
     | null
   >(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
+  const [resetPasswordTarget, setResetPasswordTarget] = useState<Student | null>(null);
+  const [resettingPassword, setResettingPassword] = useState(false);
   // Selection, Bulk Actions, Quick-View Drawer & Table Print Builder
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [quickViewStudentId, setQuickViewStudentId] = useState<string | null>(null);
@@ -349,6 +351,30 @@ export function useStudentsPage() {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {
       setConfirmLoading(false);
+    }
+  };
+  const openResetPassword = (student: Student) => {
+    if (!isAdmin) return;
+    setResetPasswordTarget(student);
+  };
+  const executeResetPassword = async () => {
+    if (!resetPasswordTarget || resettingPassword) return;
+    setResettingPassword(true);
+    try {
+      const { data } = await api.post<{
+        ok: boolean;
+        studentId: string;
+        universityId: string;
+        sessionsRevoked: number;
+      }>(`/students/${encodeURIComponent(resetPasswordTarget.id)}/reset-password`);
+      toast.success(
+        t("reset_student_password_success").replace("{id}", data.universityId),
+      );
+      setResetPasswordTarget(null);
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    } finally {
+      setResettingPassword(false);
     }
   };
   // Quick change academic status
@@ -733,6 +759,11 @@ export function useStudentsPage() {
     setConfirmTarget,
     confirmLoading,
     executeConfirmDelete,
+    resetPasswordTarget,
+    setResetPasswordTarget,
+    resettingPassword,
+    openResetPassword,
+    executeResetPassword,
     updateAcademicStatus,
     openResidenceModal,
     saveResidenceStatus,
