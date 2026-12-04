@@ -1,14 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCookieCache, getSessionCookie } from "better-auth/cookies";
+import { auth } from "@/lib/auth";
 
 /**
  * Optimistic route protection (replaces the client-side redirects in AuthGuard/GuestGuard).
  *
  * This is NOT the security boundary: data endpoints must still check the session and role
- * themselves. Middleware only decides where to send the user before a page renders.
- *
- * Uses Edge Middleware (middleware.ts) rather than Node.js proxy.ts because OpenNext
- * Cloudflare's experimental Node.js middleware wrapper crashes on workerd.
+ * themselves. Proxy only decides where to send the user before a page renders.
  */
 
 const PUBLIC_ROUTES = ["/login"];
@@ -35,27 +33,18 @@ const matches = (pathname: string, route: string) =>
 type ProxyUser = { id: string; role?: string | null; mustChangePassword?: boolean | null };
 
 /**
- * Resolve the signed-in user. Reads Better Auth's signed cookie cache first (no network);
- * falls back to /api/auth/get-session when a session cookie is present.
+ * Resolve the signed-in user. Reads Better Auth's signed cookie cache first (no DB);
+ * only when that has expired does it fall back to a session lookup.
  */
 async function getUser(request: NextRequest): Promise<ProxyUser | null> {
   const cached = await getCookieCache(request);
   if (cached?.user) return cached.user as ProxyUser;
   if (!getSessionCookie(request)) return null;
-  try {
-    const res = await fetch(new URL("/api/auth/get-session", request.url), {
-      headers: { cookie: request.headers.get("cookie") ?? "" },
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    const session = (await res.json()) as { user?: ProxyUser } | null;
-    return session?.user ?? null;
-  } catch {
-    return null;
-  }
+  const session = await auth.api.getSession({ headers: request.headers });
+  return (session?.user as ProxyUser | undefined) ?? null;
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const redirect = (to: string) =>
     NextResponse.redirect(new URL(to, request.url));

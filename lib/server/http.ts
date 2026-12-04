@@ -1,5 +1,4 @@
 import { headers } from "next/headers";
-import { unstable_rethrow } from "next/navigation";
 import { NextResponse } from "next/server";
 import { isAPIError } from "better-auth/api";
 import { z } from "zod";
@@ -99,7 +98,6 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response
       }
       return await fn(...args);
     } catch (e) {
-      unstable_rethrow(e);
       return toErrorResponse(e, method);
     }
   };

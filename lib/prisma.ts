@@ -9,9 +9,6 @@ const globalForPrisma = global as unknown as {
 function createPrismaClient() {
   const adapter = new PrismaPg({
     connectionString: process.env.DATABASE_URL!,
-    // Cloudflare Workers invalidates TCP sockets when a request ends; maxUses: 1 ensures
-    // pg.Pool never tries to reuse an idle socket from a previous request.
-    maxUses: 1,
   });
   return new PrismaClient({
     adapter,
