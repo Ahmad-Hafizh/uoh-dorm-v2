@@ -16,13 +16,25 @@ export function useLoginPage() {
     try {
       const result = await signInWithIdentifier(email, password);
       if (result.error) {
-        toast.error(result.error.message ?? t("invalid_credentials"));
+        const err = result.error;
+        const msg = err.message?.trim();
+        if (err.status === 429 || (msg && /too many requests/i.test(msg))) {
+          toast.error(t("too_many_requests"));
+        } else if (
+          err.code === "INVALID_EMAIL_OR_PASSWORD" ||
+          err.code === "INVALID_USERNAME_OR_PASSWORD"
+        ) {
+          toast.error(t("invalid_credentials"));
+        } else {
+          toast.error(msg || err.statusText || t("invalid_credentials"));
+        }
       } else {
         toast.success(t("sign_in") + " ✓");
         router.push("/");
       }
-    } catch {
-      toast.error(t("invalid_credentials"));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.trim() : "";
+      toast.error(msg || t("invalid_credentials"));
     } finally {
       setLoading(false);
     }

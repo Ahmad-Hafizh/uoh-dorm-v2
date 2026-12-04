@@ -17,6 +17,18 @@ const trustedProxies = (process.env.TRUSTED_PROXIES ?? "")
   .map((s) => s.trim())
   .filter(Boolean);
 
+const trustedOrigins = Array.from(
+  new Set(
+    [
+      process.env.BETTER_AUTH_URL,
+      process.env.URL,
+      process.env.DEPLOY_PRIME_URL,
+    ]
+      .map((u) => u?.trim().replace(/\/+$/, ""))
+      .filter((u): u is string => Boolean(u)),
+  ),
+);
+
 const MUST_CHANGE_ALLOWED_AUTH_PATHS = new Set([
   "/get-session",
   "/sign-out",
@@ -27,6 +39,8 @@ const MUST_CHANGE_ALLOWED_AUTH_PATHS = new Set([
 ]);
 
 export const auth = betterAuth({
+  baseURL: (process.env.BETTER_AUTH_URL || process.env.URL)?.trim().replace(/\/+$/, ""),
+  trustedOrigins,
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
@@ -108,6 +122,7 @@ export const auth = betterAuth({
   advanced: {
     ipAddress: {
       ipAddressHeaders: [
+        "x-nf-client-connection-ip",
         "x-vercel-forwarded-for",
         "cf-connecting-ip",
         "x-real-ip",

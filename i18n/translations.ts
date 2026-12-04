@@ -22,6 +22,7 @@ export const translations = {
     login_title: "Welcome back",
     login_subtitle: "Access your dormitory account",
     invalid_credentials: "Invalid university ID, email or password",
+    too_many_requests: "Too many requests. Please try again later.",
     // Nav
     dashboard: "Dashboard",
     students: "Students",
@@ -860,6 +861,7 @@ export const translations = {
     login_title: "مرحبًا بعودتك",
     login_subtitle: "ادخل إلى حساب السكن الخاص بك",
     invalid_credentials: "الرقم الجامعي أو البريد الإلكتروني أو كلمة المرور غير صحيحة",
+    too_many_requests: "طلبات كثيرة جدًا. يرجى المحاولة لاحقًا.",
     dashboard: "لوحة التحكم",
     students: "الطلاب",
     complaints: "الشكاوى",
