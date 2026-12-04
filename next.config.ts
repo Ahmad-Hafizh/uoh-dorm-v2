@@ -8,6 +8,21 @@ const nextConfig: NextConfig = {
   experimental: {
     agentFeedback: true,
   },
+  outputFileTracingExcludes: {
+    "*": [
+      "node_modules/prisma/**",
+      "node_modules/@prisma/dev/**",
+      "node_modules/@prisma/engines/**",
+      "node_modules/@electric-sql/**",
+      "node_modules/wrangler/**",
+      "node_modules/miniflare/**",
+      "node_modules/@cloudflare/**",
+      "node_modules/workerd/**",
+      "node_modules/typescript/**",
+      "node_modules/eslint/**",
+      "node_modules/next/dist/compiled/@vercel/og/**",
+    ],
+  },
   async headers() {
     return [
       {
