@@ -20,6 +20,7 @@ import {
   ChevronDown,
   FileWarning,
   Clock,
+  KeyRound,
   UserCheck,
 } from "lucide-react";
 import { useI18n } from "@/context/I18nContext";
@@ -60,6 +61,8 @@ interface StudentQuickViewDrawerProps {
   getProgramDisplay: (val?: string) => string;
   onEdit: (student: Student) => void;
   onCopyPhone: (phone: string) => void;
+  isAdmin?: boolean;
+  onResetPassword?: (student: Student) => void;
 }
 
 export function StudentQuickViewDrawer({
@@ -69,6 +72,8 @@ export function StudentQuickViewDrawer({
   getProgramDisplay,
   onEdit,
   onCopyPhone,
+  isAdmin = false,
+  onResetPassword,
 }: StudentQuickViewDrawerProps) {
   const { t, lang, dir } = useI18n();
   const isRtl = dir === "rtl";
@@ -656,7 +661,20 @@ export function StudentQuickViewDrawer({
         </div>
 
         {/* Footer */}
-        <SheetFooter className="border-t border-slate-200 bg-slate-50/80 px-6 py-3.5 flex flex-row items-center justify-end gap-2 sm:space-x-0">
+        <SheetFooter className="border-t border-slate-200 bg-slate-50/80 px-6 py-3.5 flex flex-row flex-wrap items-center justify-end gap-2 sm:space-x-0">
+          {isAdmin && onResetPassword && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="me-auto gap-1.5 border-amber-200 bg-white text-amber-700 hover:bg-amber-50 hover:text-amber-800"
+              onClick={() => onResetPassword(student)}
+              data-testid="drawer-reset-password-btn"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              <span>{t("reset_password")}</span>
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"

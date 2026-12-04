@@ -115,7 +115,7 @@ export function toAnnouncementDto(
  * (idempotent: skips if an announcement already exists for that formId).
  */
 export async function createLinkedFormAnnouncement(
-  form: Pick<Form, "id" | "title" | "description">,
+  form: Pick<Form, "id" | "title" | "description" | "announceCategory">,
   authorId: string,
 ) {
   const existing = await prisma.announcement.findFirst({
@@ -135,7 +135,7 @@ export async function createLinkedFormAnnouncement(
       bodyAr: desc
         ? `${desc}\n\nيرجى تعبئة النموذج المرفق أدناه.`
         : `تم نشر نموذج جديد "${form.title}". يرجى تعبئته عبر الرابط أدناه.`,
-      category: "GENERAL",
+      category: form.announceCategory ?? "GENERAL",
       pinned: false,
       formId: form.id,
       authorId,

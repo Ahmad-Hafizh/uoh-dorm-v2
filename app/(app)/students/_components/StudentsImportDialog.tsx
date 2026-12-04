@@ -111,6 +111,11 @@ export function StudentsImportDialog({ state }: { state: StudentsPageState }) {
       if (created) {
         toast.success(
           ar ? `تمت إضافة ${created} طالب` : `${created} students imported`,
+          {
+            description: ar
+              ? "كلمة المرور الأولية هي الرقم الجامعي (بدون حرف S) ويجب تغييرها عند أول تسجيل دخول."
+              : "Initial password is each student's University ID (digits without 'S') and must be changed on first sign-in.",
+          },
         );
         load();
       }
@@ -164,8 +169,8 @@ export function StudentsImportDialog({ state }: { state: StudentsPageState }) {
             </DialogTitle>
             <DialogDescription>
               {ar
-                ? "الأعمدة المطلوبة: الاسم بالعربي، الاسم بالإنجليزية، رقم الجواز، الجنسية، رقم الجوال، الرقم الجامعي، رقم الإقامة. اختياري: تاريخ الوصول، رقم الغرفة. كلمة المرور الأولية هي الرقم الجامعي ويجب تغييرها عند أول دخول."
-                : "Required columns: Arabic name, English name, passport number, nationality, phone, university ID, residency number. Optional: arrival date, room number. The initial password is the university ID and must be changed at first sign-in."}
+                ? "الأعمدة المطلوبة: الاسم بالعربي، الاسم بالإنجليزية، رقم الجواز، الجنسية، رقم الجوال، الرقم الجامعي، رقم الإقامة. اختياري: تاريخ الوصول، رقم الغرفة. كلمة المرور الأولية هي الرقم الجامعي (الأرقام بدون حرف S) ويجب تغييرها عند أول دخول."
+                : "Required columns: Arabic name, English name, passport number, nationality, phone, university ID, residency number. Optional: arrival date, room number. The initial password is the University ID (digits without 'S') and must be changed at first sign-in."}
             </DialogDescription>
           </DialogHeader>
 
@@ -255,6 +260,13 @@ export function StudentsImportDialog({ state }: { state: StudentsPageState }) {
                   ? `تمت إضافة ${done.created} طالب`
                   : `${done.created} student(s) created`}
               </p>
+              {done.created > 0 && (
+                <p className="rounded-md border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs text-blue-900">
+                  {ar
+                    ? "كلمة المرور الأولية لكل طالب هي رقمه الجامعي (الأرقام بدون حرف S)، وسيُطلب منه تغييرها فور أول تسجيل دخول."
+                    : "Each student's initial password is their University ID (digits without 'S'), and they will be required to change it on first sign-in."}
+                </p>
+              )}
               <IssueList
                 title={
                   ar

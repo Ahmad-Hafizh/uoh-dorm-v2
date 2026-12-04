@@ -7,6 +7,7 @@ import {
   Download,
   Eye,
   FileSignature,
+  FileSpreadsheet,
   Filter,
   LayoutTemplate,
   PenLine,
@@ -47,6 +48,7 @@ import { StudentPrintDocument } from "./StudentPrintDocument";
 import {
   buildStudentPrintColumns,
   downloadStudentTableCsv,
+  downloadStudentTableXlsx,
   HANDOVER_COLUMNS,
   IMMIGRATION_COLUMNS,
   ROSTER_COLUMNS,
@@ -206,10 +208,10 @@ export function StudentTablePrintBuilder({
     return (val?: string) => {
       if (!val) return "—";
       const found = programs.find(
-        (p) => p.id === val || p.name_ar === val || p.name_en === val,
+        (p) => p.id === val || p.nameAr === val || p.nameEn === val,
       );
       if (!found) return val;
-      return lang === "ar" ? found.name_ar : found.name_en;
+      return lang === "ar" ? found.nameAr || found.nameEn : found.nameEn || found.nameAr || val;
     };
   }, [programs, lang]);
 
@@ -280,6 +282,8 @@ export function StudentTablePrintBuilder({
     }, 60);
   };
 
+  const [exportingXlsx, setExportingXlsx] = useState(false);
+
   const handleExportCsv = () => {
     if (activeColumns.length === 0) {
       toast.error(t("at_least_one_column"));
@@ -291,6 +295,25 @@ export function StudentTablePrintBuilder({
       docTitle.trim() || t("default_handover_title"),
     );
     toast.success(t("csv_exported_success"));
+  };
+
+  const handleExportXlsx = async () => {
+    if (activeColumns.length === 0) {
+      toast.error(t("at_least_one_column"));
+      return;
+    }
+    setExportingXlsx(true);
+    try {
+      await downloadStudentTableXlsx(
+        builderStudents,
+        activeColumns,
+        docTitle.trim() || t("default_handover_title"),
+        lang,
+      );
+      toast.success(t("xlsx_exported_success"));
+    } finally {
+      setExportingXlsx(false);
+    }
   };
 
   const columnCheckboxes: { key: PrintColumnKey; label: string }[] = [
@@ -407,11 +430,23 @@ export function StudentTablePrintBuilder({
                   variant="outline"
                   onClick={handleExportCsv}
                   disabled={activeColumns.length === 0}
-                  className="gap-1.5 h-8 text-xs border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                  className="gap-1.5 h-8 text-xs border-slate-200 text-slate-700 hover:bg-slate-50"
                   data-testid="builder-export-csv-btn"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>{t("export_csv")}</span>
+                </Button>
+
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void handleExportXlsx()}
+                  disabled={activeColumns.length === 0 || exportingXlsx}
+                  className="gap-1.5 h-8 text-xs border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                  data-testid="builder-export-xlsx-btn"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" />
+                  <span>{t("export_xlsx")}</span>
                 </Button>
 
                 <Button

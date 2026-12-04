@@ -32,6 +32,15 @@ import {
 import { isDefaultOrLegacyNote, customZodResolver, getDistanceMeters } from "./utils";
 import { statusBadge } from "../_components/statusBadge";
 
+// Determine if 24 hours have passed since scheduled start_date (Auto Start Journey)
+function isPast24Hours(startDateStr?: string | null): boolean {
+  if (!startDateStr) return false;
+  const startMs = new Date(
+    startDateStr.includes("T") ? startDateStr : `${startDateStr}T00:00:00+03:00`,
+  ).getTime();
+  return !isNaN(startMs) && Date.now() - startMs >= 24 * 60 * 60 * 1000;
+}
+
 export function usePermissionsPage() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
@@ -186,7 +195,9 @@ export function usePermissionsPage() {
     return diffDays < 90;
   }, [watchedType, watchedStartDate, iqomahExpiry]);
   const loadedRef = useRef(false);
-  loadedRef.current = loaded;
+  useEffect(() => {
+    loadedRef.current = loaded;
+  }, [loaded]);
 
   const load = useCallback(
     async (opts?: { silent?: boolean }) => {
@@ -529,14 +540,6 @@ export function usePermissionsPage() {
   const isStartReached = (startDateStr: string) => {
     return startDateStr.slice(0, 10) <= todayRiyadhStr();
   };
-  // Determine if 24 hours have passed since scheduled start_date (Auto Start Journey)
-  const isPast24Hours = (startDateStr?: string | null): boolean => {
-    if (!startDateStr) return false;
-    const startMs = new Date(
-      startDateStr.includes("T") ? startDateStr : `${startDateStr}T00:00:00+03:00`,
-    ).getTime();
-    return !isNaN(startMs) && Date.now() - startMs >= 24 * 60 * 60 * 1000;
-  };
   // Determine if end_date has passed (Overdue / Overstay)
   const isPastEndDate = (endDateStr?: string | null): boolean => {
     if (!endDateStr) return false;
@@ -556,7 +559,10 @@ export function usePermissionsPage() {
         }
       }
       if (filterStatus !== "ALL") {
-        if ((r.status || "").toUpperCase() !== filterStatus) {
+        const normStatus = (r.status || "").toUpperCase();
+        const effectiveStatus =
+          normStatus === "APPROVED" && isPast24Hours(r.start_date) ? "ACTIVE" : normStatus;
+        if (effectiveStatus !== filterStatus) {
           return false;
         }
       }
@@ -763,7 +769,7 @@ export function usePermissionsPage() {
               </Button>
             )}
 
-            {!isStaff && normStatus === "APPROVED" && (
+            {!isStaff && normStatus === "APPROVED" && !isAutoStarted && (
               <Button
                 variant="outline"
                 size="sm"

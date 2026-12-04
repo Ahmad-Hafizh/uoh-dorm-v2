@@ -3,6 +3,8 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
 import { ActivityRange, DashboardData } from "./adminDashboard";
+import { DEFAULT_NOTES } from "@/app/(app)/permissions/_lib/constants";
+import { isDefaultOrLegacyNote } from "@/app/(app)/permissions/_lib/utils";
 
 const POLL_INTERVAL_MS = 30_000;
 
@@ -13,6 +15,7 @@ export function useAdminDashboard() {
   const [range, setRange] = useState<ActivityRange>("7d");
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [defaultApprovalNote, setDefaultApprovalNote] = useState<string | null>(null);
 
   const load = useCallback(
     async (silent = false, nextRange: ActivityRange = range) => {
@@ -53,6 +56,16 @@ export function useAdminDashboard() {
       }
     };
     void fetchInitial();
+    api
+      .get<{ default_approval_note?: string }>("/settings/permissions")
+      .then((r) => {
+        if (active && r.data?.default_approval_note) {
+          setDefaultApprovalNote(r.data.default_approval_note);
+        }
+      })
+      .catch(() => {
+        // Fallback to localized default note
+      });
     const refreshLive = () => {
       if (document.visibilityState === "visible") {
         void load(true, range);
@@ -90,13 +103,22 @@ export function useAdminDashboard() {
   );
 
   const approvePermission = useCallback(
-    (id: string) =>
-      runQuickAction(
+    (id: string) => {
+      const currentNote = defaultApprovalNote?.trim();
+      const noteToSend = isDefaultOrLegacyNote(currentNote)
+        ? DEFAULT_NOTES[lang] || DEFAULT_NOTES.en
+        : currentNote!;
+      return runQuickAction(
         id,
-        () => api.patch(`/permissions/${id}`, { status: "APPROVED" }),
+        () =>
+          api.patch(`/permissions/${id}`, {
+            status: "APPROVED",
+            admin_note: noteToSend,
+          }),
         t("permission_approved_quick"),
-      ),
-    [runQuickAction, t],
+      );
+    },
+    [defaultApprovalNote, lang, runQuickAction, t],
   );
 
   const resolveOverstay = useCallback(

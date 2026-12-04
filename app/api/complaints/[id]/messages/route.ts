@@ -20,7 +20,7 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
 
   const complaint = await prisma.complaint.findUnique({
     where: { id },
-    select: { id: true, studentId: true },
+    select: { id: true, studentId: true, status: true },
   });
   if (!complaint || (!isStaff && complaint.studentId !== session.user.id)) {
     throw notFound("Ticket not found");
@@ -31,6 +31,7 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
   await assertComplaintAttachmentsAllowed(uniqueAttachments, session.user.id, isStaff);
 
   const isInternalNote = isStaff ? parsed.is_internal_note : false;
+  const shouldAutoStart = isStaff && !isInternalNote && complaint.status === "PENDING";
 
   const [created] = await prisma.$transaction([
     prisma.complaintMessage.create({
@@ -45,7 +46,10 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
     }),
     prisma.complaint.update({
       where: { id: complaint.id },
-      data: { updatedAt: new Date() },
+      data: {
+        updatedAt: new Date(),
+        ...(shouldAutoStart ? { status: "IN_PROGRESS" } : {}),
+      },
     }),
   ]);
 

@@ -39,8 +39,8 @@ export function ProgramFormDialog({ state }: { state: StudentsPageState }) {
               required
               dir="rtl"
               placeholder="مثال: هندسة البرمجيات"
-              value={programForm.name_ar}
-              onChange={(e) => setProgramForm({ ...programForm, name_ar: e.target.value })}
+              value={programForm.nameAr}
+              onChange={(e) => setProgramForm({ ...programForm, nameAr: e.target.value })}
               className="text-xs text-start"
             />
           </div>
@@ -52,8 +52,8 @@ export function ProgramFormDialog({ state }: { state: StudentsPageState }) {
               required
               dir="ltr"
               placeholder="e.g. Software Engineering"
-              value={programForm.name_en}
-              onChange={(e) => setProgramForm({ ...programForm, name_en: e.target.value })}
+              value={programForm.nameEn}
+              onChange={(e) => setProgramForm({ ...programForm, nameEn: e.target.value })}
               className="text-xs text-start"
             />
           </div>

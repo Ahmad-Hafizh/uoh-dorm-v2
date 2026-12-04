@@ -14,6 +14,10 @@ export interface AdminFormDto {
   longitude: number | null;
   radius: number;
   onePerDevice: boolean;
+  maxResponses: number | null;
+  autoAnnounce: boolean;
+  announceCategory: "GENERAL" | "URGENT" | "TRANSPORT" | "IMMIGRATION" | "EVENT";
+  allowEditResponse: boolean;
   fields: FormField[];
   submissionCount: number;
   createdAt: string;
@@ -32,6 +36,9 @@ export interface StudentFormDto {
   radius: number;
   fieldCount: number;
   submissionCount: number;
+  maxResponses: number | null;
+  isFull: boolean;
+  allowEditResponse: boolean;
   mySubmitted: boolean;
   mySubmittedAt: string | null;
   myUniversityId: string | null;

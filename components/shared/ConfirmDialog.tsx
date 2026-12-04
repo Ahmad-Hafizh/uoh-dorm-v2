@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +16,7 @@ export interface ConfirmDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description?: string;
+  description?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: "destructive" | "default";
@@ -48,11 +49,16 @@ export function ConfirmDialog({
               <DialogTitle className="text-base font-semibold text-slate-900">
                 {title}
               </DialogTitle>
-              {description && (
-                <DialogDescription className="text-sm text-slate-500">
-                  {description}
-                </DialogDescription>
-              )}
+              {description &&
+                (typeof description === "string" ? (
+                  <DialogDescription className="text-sm text-slate-500">
+                    {description}
+                  </DialogDescription>
+                ) : (
+                  <DialogDescription asChild>
+                    <div className="text-sm text-slate-500">{description}</div>
+                  </DialogDescription>
+                ))}
             </div>
           </div>
         </DialogHeader>

@@ -53,7 +53,7 @@ async function getSettingsDto() {
       settings?.printHeaderSubtitleEn ??
       "Ministry of Education\nUniversity of Hail\nDeanship of Student Affairs · Housing Admin",
     print_layout_style: settings?.printLayoutStyle ?? "standard",
-    print_signature_name: settings?.printSignatureName ?? "د. فهد الشمري (مشرف الإسكان)",
+    print_signature_name: settings?.printSignatureName ?? "مشرف الإسكان الطلابي",
     print_footer_text: settings?.printFooterText ?? null,
     updated_at: settings?.updatedAt.toISOString(),
   };

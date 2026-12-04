@@ -40,7 +40,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [counts, setCounts] = useState<NotificationCounts>(EMPTY_COUNTS);
   const prevCountsRef = useRef<NotificationCounts | null>(null);
   const langRef = useRef(lang);
-  langRef.current = lang;
+  useEffect(() => {
+    langRef.current = lang;
+  }, [lang]);
 
   const refresh = useCallback(async () => {
     if (!user) {

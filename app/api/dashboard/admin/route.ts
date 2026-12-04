@@ -65,7 +65,6 @@ export const GET = handle(async (req: Request) => {
     permissionsPending,
     candidateOverstays,
     expiringResidencyDocs,
-    nationalityGroups,
     recentPendingPermissions,
     pendingDocRequests,
     openComplaints,
@@ -128,10 +127,6 @@ export const GET = handle(async (req: Request) => {
           },
         },
       },
-    }),
-    prisma.student.groupBy({
-      by: ["nationality"],
-      _count: { _all: true },
     }),
     prisma.permission.findMany({
       where: { status: "PENDING" },
@@ -332,15 +327,6 @@ export const GET = handle(async (req: Request) => {
       };
     });
 
-  // Nationalities distribution sorted by descending count
-  const nationalities = nationalityGroups
-    .filter((g) => g.nationality && g.nationality.trim().length > 0)
-    .map((g) => ({
-      nationality: g.nationality!.trim(),
-      count: g._count._all,
-    }))
-    .sort((a, b) => b.count - a.count);
-
   const recent_permissions_pending = recentPendingPermissions.map((p) => ({
     id: p.id,
     user_name: p.student.user.name,
@@ -391,7 +377,6 @@ export const GET = handle(async (req: Request) => {
       activity_overview,
       overstay_permissions,
       iqomah_expiring,
-      nationalities,
       recent_permissions_pending,
       pending_document_requests,
       open_complaints,

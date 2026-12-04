@@ -15,11 +15,39 @@ import { toDatetimeLocal } from "../_lib/utils";
 import { MapPicker, type LatLng } from "./MapPicker";
 import { LocationDialog } from "./LocationDialog";
 import { FieldBuilder } from "./FieldBuilder";
+import { FormPreviewCard } from "./FormPreviewCard";
 import { ShareQrDialog } from "./ShareQrDialog";
 import { FormStatusBadge } from "./FormPrimitives";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Switch } from "@/components/ui/switch";
-import { ArrowLeft, Clock, Loader2, MapPin, Smartphone } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  ArrowLeft,
+  Clock,
+  Eye,
+  Loader2,
+  MapPin,
+  Megaphone,
+  Pencil,
+  SlidersHorizontal,
+  Smartphone,
+  Users,
+} from "lucide-react";
+
+type AnnounceCategory = AdminFormDto["announceCategory"];
+const ANNOUNCE_CATEGORIES: AnnounceCategory[] = [
+  "GENERAL",
+  "URGENT",
+  "TRANSPORT",
+  "IMMIGRATION",
+  "EVENT",
+];
 
 export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
   const router = useRouter();
@@ -42,7 +70,19 @@ export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
   const [opensAt, setOpensAt] = useState(toDatetimeLocal(form?.opensAt));
   const [closesAt, setClosesAt] = useState(toDatetimeLocal(form?.closesAt));
   const [onePerDevice, setOnePerDevice] = useState(form?.onePerDevice ?? true);
+  const [maxResponsesEnabled, setMaxResponsesEnabled] = useState(form?.maxResponses != null);
+  const [maxResponsesInput, setMaxResponsesInput] = useState(
+    form?.maxResponses != null ? String(form.maxResponses) : "",
+  );
+  const [autoAnnounce, setAutoAnnounce] = useState(form?.autoAnnounce ?? true);
+  const [announceCategory, setAnnounceCategory] = useState<AnnounceCategory>(
+    form?.announceCategory ?? "GENERAL",
+  );
+  const [allowEditResponse, setAllowEditResponse] = useState(
+    form?.useLocation ? false : (form?.allowEditResponse ?? false),
+  );
   const [fields, setFields] = useState<FormField[]>(form?.fields ?? []);
+  const [editorTab, setEditorTab] = useState<"build" | "preview">("build");
 
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -71,6 +111,17 @@ export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
     if (timeEnabled && opensAt && closesAt && new Date(closesAt) <= new Date(opensAt)) {
       toast.error(t("form_hours_invalid"));
       return false;
+    }
+    if (maxResponsesEnabled) {
+      const parsedMax = Number(maxResponsesInput);
+      if (!Number.isInteger(parsedMax) || parsedMax < 1 || parsedMax > 100_000) {
+        toast.error(
+          lang === "ar"
+            ? "الحد الأقصى للردود يجب أن يكون رقماً صحيحاً أكبر من 0"
+            : "Response limit must be a whole number of at least 1",
+        );
+        return false;
+      }
     }
     for (const f of fields) {
       if (!f.label.trim()) {
@@ -101,6 +152,10 @@ export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
       opensAt: timeEnabled && opensAt ? new Date(opensAt).toISOString() : null,
       closesAt: timeEnabled && closesAt ? new Date(closesAt).toISOString() : null,
       onePerDevice,
+      maxResponses: maxResponsesEnabled ? Number(maxResponsesInput) : null,
+      autoAnnounce,
+      announceCategory,
+      allowEditResponse: useLocation ? false : allowEditResponse,
       fields: fields.map((f) => ({
         ...f,
         label: f.label.trim(),
@@ -156,6 +211,7 @@ export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
   async function handleLocationToggle(nextOn: boolean) {
     if (!locked) {
       setUseLocation(nextOn);
+      if (nextOn) setAllowEditResponse(false);
       if (nextOn && !point) setLocationDialog("menu");
       return;
     }
@@ -171,6 +227,7 @@ export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
         useLocation: nextOn,
       });
       setUseLocation(nextOn);
+      if (nextOn) setAllowEditResponse(false);
       const { data } = await api.get<AdminFormDto>(`/forms/${encodeURIComponent(form.id)}`);
       setForm(data);
       toast.success(t("form_location_saved"));
@@ -341,7 +398,59 @@ export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
         </section>
       )}
 
-      {/* 2-Column Layout matching UOH Form desktop */}
+      {/* Build / Preview Tab Switcher */}
+      <div
+        role="tablist"
+        aria-label={t("forms")}
+        className="inline-flex items-center gap-1 rounded-full bg-[#efeff0] p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={editorTab === "build"}
+          onClick={() => setEditorTab("build")}
+          data-testid="form-editor-tab-build"
+          className={`inline-flex h-8 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-all ${
+            editorTab === "build"
+              ? "bg-white text-[#242427] shadow-[0_1px_3px_rgba(0,0,0,.08)]"
+              : "text-[#77777f] hover:text-[#242427]"
+          }`}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          <span>{t("form_tab_build")}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={editorTab === "preview"}
+          onClick={() => setEditorTab("preview")}
+          data-testid="form-editor-tab-preview"
+          className={`inline-flex h-8 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-all ${
+            editorTab === "preview"
+              ? "bg-white text-[#242427] shadow-[0_1px_3px_rgba(0,0,0,.08)]"
+              : "text-[#77777f] hover:text-[#242427]"
+          }`}
+        >
+          <Eye className="h-3.5 w-3.5" />
+          <span>{t("form_tab_preview")}</span>
+        </button>
+      </div>
+
+      {editorTab === "preview" ? (
+        <FormPreviewCard
+          title={title}
+          description={description}
+          fields={fields}
+          useLocation={useLocation}
+          radius={radius}
+          maxResponses={
+            maxResponsesEnabled && Number.isInteger(Number(maxResponsesInput)) && Number(maxResponsesInput) > 0
+              ? Number(maxResponsesInput)
+              : null
+          }
+        />
+      ) : (
+      /* 2-Column Layout matching UOH Form desktop */
       <form
         onSubmit={onSaveClick}
         className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-10"
@@ -568,8 +677,129 @@ export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
             </div>
             <p className="text-xs text-[#77777f] m-0">{t("form_one_per_device_desc")}</p>
           </div>
+
+          {/* 4. Max Responses Quota Card */}
+          <div className="rounded-[18px] bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,.06)] space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Users className="h-5 w-5 text-[#242427] shrink-0" />
+                <span className="text-[15px] font-semibold text-[#242427]">
+                  {t("form_max_responses")}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-xs font-medium text-[#242427]">
+                <span className={maxResponsesEnabled ? "" : "text-[#77777f]"}>
+                  {maxResponsesEnabled ? t("form_active") : lang === "ar" ? "غير مفعّل" : "Inactive"}
+                </span>
+                <Switch
+                  disabled={locked}
+                  checked={maxResponsesEnabled}
+                  onCheckedChange={(on) => {
+                    setMaxResponsesEnabled(on);
+                    if (!on) setMaxResponsesInput("");
+                    else if (!maxResponsesInput) setMaxResponsesInput("50");
+                  }}
+                />
+              </div>
+            </div>
+            {maxResponsesEnabled ? (
+              <input
+                type="number"
+                min={1}
+                max={100000}
+                step={1}
+                disabled={locked}
+                value={maxResponsesInput}
+                onChange={(e) => setMaxResponsesInput(e.target.value)}
+                placeholder={t("form_max_responses_placeholder")}
+                data-testid="form-max-responses-input"
+                className="w-full min-h-10 rounded-xl bg-[#f7f7f7] px-3 text-sm font-mono text-[#242427] border border-transparent focus:border-[#0864fc] focus:outline-none disabled:opacity-70"
+              />
+            ) : (
+              <p className="text-xs text-[#77777f] m-0">{t("form_max_responses_desc")}</p>
+            )}
+          </div>
+
+          {/* 5. Auto-Announce on Publish Card */}
+          <div className="rounded-[18px] bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,.06)] space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Megaphone className="h-5 w-5 text-[#242427] shrink-0" />
+                <span className="text-[15px] font-semibold text-[#242427]">
+                  {t("form_auto_announce")}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-xs font-medium text-[#242427]">
+                <span className={autoAnnounce ? "" : "text-[#77777f]"}>
+                  {autoAnnounce ? t("form_active") : lang === "ar" ? "غير مفعّل" : "Inactive"}
+                </span>
+                <Switch
+                  disabled={locked}
+                  checked={autoAnnounce}
+                  onCheckedChange={setAutoAnnounce}
+                />
+              </div>
+            </div>
+            <p className="text-xs text-[#77777f] m-0">{t("form_auto_announce_desc")}</p>
+            {autoAnnounce && (
+              <div className="grid gap-1 pt-0.5">
+                <span className="text-xs font-semibold text-[#737373]">
+                  {t("form_announce_category")}
+                </span>
+                <Select
+                  disabled={locked}
+                  value={announceCategory}
+                  onValueChange={(v) => setAnnounceCategory(v as AnnounceCategory)}
+                >
+                  <SelectTrigger className="min-h-10 rounded-xl border-0 bg-[#f7f7f7] text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ANNOUNCE_CATEGORIES.map((cat) => (
+                      <SelectItem key={cat} value={cat}>
+                        {t(`cat_${cat.toLowerCase()}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+
+          {/* 6. Allow Edit Response Card (forced off in GPS / attendance mode) */}
+          <div className="rounded-[18px] bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,.06)] space-y-2">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Pencil className="h-5 w-5 text-[#242427] shrink-0" />
+                <span className="text-[15px] font-semibold text-[#242427]">
+                  {t("form_allow_edit_response")}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-xs font-medium text-[#242427]">
+                <span className={!useLocation && allowEditResponse ? "" : "text-[#77777f]"}>
+                  {!useLocation && allowEditResponse
+                    ? t("form_active")
+                    : lang === "ar"
+                      ? "غير مفعّل"
+                      : "Inactive"}
+                </span>
+                <Switch
+                  disabled={locked || useLocation}
+                  checked={!useLocation && allowEditResponse}
+                  onCheckedChange={setAllowEditResponse}
+                  data-testid="form-allow-edit-switch"
+                />
+              </div>
+            </div>
+            <p className="text-xs text-[#77777f] m-0">
+              {useLocation
+                ? t("form_allow_edit_location_locked")
+                : t("form_allow_edit_response_desc")}
+            </p>
+          </div>
         </div>
       </form>
+      )}
 
       {locationDialog && (
         <LocationDialog

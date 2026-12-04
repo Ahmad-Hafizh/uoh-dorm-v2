@@ -23,6 +23,6 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettingData = {
   print_header_subtitle_en:
     "Ministry of Education\nUniversity of Hail\nDeanship of Student Affairs · Housing Admin",
   print_layout_style: "standard",
-  print_signature_name: "د. فهد الشمري (مشرف الإسكان)",
+  print_signature_name: "مشرف الإسكان الطلابي",
   print_footer_text: null,
 };

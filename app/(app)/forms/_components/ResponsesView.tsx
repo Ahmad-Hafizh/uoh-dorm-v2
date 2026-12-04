@@ -14,6 +14,7 @@ import { CHART_COLORS } from "../_lib/constants";
 import { ManualEntryDialog } from "./ManualEntryDialog";
 import { NonRespondersTab } from "./NonRespondersTab";
 import { FormReportPrint, type ReportFieldSummary } from "./FormReportPrint";
+import { FileThumb } from "@/components/shared/FilePreview";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -29,6 +30,7 @@ import {
   BarChart3,
   Download,
   ExternalLink,
+  FileSpreadsheet,
   ListFilter,
   Plus,
   Printer,
@@ -211,7 +213,8 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
     }, 60);
   };
 
-  const exportUrl = `${API}/forms/${encodeURIComponent(form.id)}/export`;
+  const exportCsvUrl = `${API}/forms/${encodeURIComponent(form.id)}/export`;
+  const exportXlsxUrl = `${API}/forms/${encodeURIComponent(form.id)}/export?format=xlsx&lang=${lang}`;
   const resetTargetName = resetTarget
     ? lang === "ar" && resetTarget.studentArabicName
       ? resetTarget.studentArabicName
@@ -273,14 +276,25 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
                 {t("print_save_pdf")}
               </button>
               {rows.length > 0 && (
-                <a
-                  href={exportUrl}
-                  download
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border-2 border-[#003b9e] bg-white px-4 text-sm font-semibold text-[#003b9e] hover:bg-[#003b9e]/5"
-                >
-                  <Download className="h-4 w-4" />
-                  {t("export_csv")}
-                </a>
+                <>
+                  <a
+                    href={exportXlsxUrl}
+                    download
+                    data-testid="export-form-xlsx-btn"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full border-2 border-emerald-700 bg-white px-4 text-sm font-semibold text-emerald-700 hover:bg-emerald-50"
+                  >
+                    <FileSpreadsheet className="h-4 w-4" />
+                    {t("export_xlsx")}
+                  </a>
+                  <a
+                    href={exportCsvUrl}
+                    download
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full border-2 border-[#003b9e] bg-white px-4 text-sm font-semibold text-[#003b9e] hover:bg-[#003b9e]/5"
+                  >
+                    <Download className="h-4 w-4" />
+                    {t("export_csv")}
+                  </a>
+                </>
               )}
             </div>
           </div>
@@ -499,14 +513,19 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
                           </td>
                           {form.fields.map((f) => {
                             const raw = r.answers[f.id];
-                            const display = Array.isArray(raw) ? raw.join(", ") : raw || "—";
+                            const strVal = typeof raw === "string" ? raw : "";
+                            const display = Array.isArray(raw) ? raw.join(", ") : strVal || "—";
                             return (
                               <td
                                 key={f.id}
                                 className="whitespace-nowrap border-b border-[#eef0f3] px-4 py-3.5 max-w-[260px] truncate text-[#242427]"
-                                title={display}
+                                title={f.type === "file" ? undefined : display}
                               >
-                                {display}
+                                {f.type === "file" && strVal ? (
+                                  <FileThumb fileId={strVal} label={f.label} />
+                                ) : (
+                                  display
+                                )}
                               </td>
                             );
                           })}
@@ -649,9 +668,13 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
                                 <span className="font-mono text-[10px]">({entry.uid})</span>
                               </span>
                               <span className="text-[#242427] text-end">
-                                {Array.isArray(entry.val)
-                                  ? entry.val.join(", ")
-                                  : String(entry.val)}
+                                {s.field.type === "file" && typeof entry.val === "string" ? (
+                                  <FileThumb fileId={entry.val} label={s.field.label} />
+                                ) : Array.isArray(entry.val) ? (
+                                  entry.val.join(", ")
+                                ) : (
+                                  String(entry.val)
+                                )}
                               </span>
                             </div>
                           ))

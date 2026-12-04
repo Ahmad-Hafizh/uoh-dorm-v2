@@ -8,8 +8,8 @@
  * never self-editable, whatever the policy says (numbers are unique across students, so letting
  * students set them would reveal or squat other students' numbers).
  *
- * There is no settings route yet, so this default is the policy in force. Safe to import on the
- * client.
+ * Used as the fallback default alongside the persisted policy served by
+ * `/api/settings/profile-permissions`. Safe to import on the client.
  */
 export interface ProfileEditPolicy {
   allowArabicName: boolean;

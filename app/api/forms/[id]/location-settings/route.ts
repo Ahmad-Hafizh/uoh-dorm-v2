@@ -46,6 +46,7 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
     where: { id },
     data: {
       ...(useLocation !== undefined && { useLocation }),
+      ...(useLocation === true && { allowEditResponse: false }),
       ...(radius !== undefined && { radius }),
       ...(point ?? {}),
     },

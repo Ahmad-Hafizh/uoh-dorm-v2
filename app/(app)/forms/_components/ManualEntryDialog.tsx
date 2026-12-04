@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Loader2 } from "lucide-react";
+import FileUpload from "@/components/shared/FileUpload";
 
 export function ManualEntryDialog({
   open,
@@ -141,10 +142,20 @@ export function ManualEntryDialog({
                       );
                     })}
                   </div>
+                ) : f.type === "file" ? (
+                  <FileUpload
+                    kind="form"
+                    value={strVal || null}
+                    onChange={(fid) => setA(f.id, fid ?? "")}
+                  />
                 ) : (
                   <Input
                     type={
-                      f.type === "number" || f.type === "email" || f.type === "tel" || f.type === "date"
+                      f.type === "number" ||
+                      f.type === "email" ||
+                      f.type === "tel" ||
+                      f.type === "date" ||
+                      f.type === "time"
                         ? f.type
                         : "text"
                     }

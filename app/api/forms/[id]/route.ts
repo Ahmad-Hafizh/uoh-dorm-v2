@@ -5,7 +5,8 @@ import { cleanFieldConfig } from "@/lib/forms/fields";
 import { cleanRadius } from "@/lib/forms/geo";
 import { cleanSchedule } from "@/lib/forms/schedule";
 import { invalidateFormCache, toAdminFormDto } from "@/lib/server/forms";
-import type { Prisma } from "@/prisma/generated/prisma/client";
+import { ANNOUNCEMENT_CATEGORIES } from "@/lib/server/announcements";
+import type { AnnouncementCategory, Prisma } from "@/prisma/generated/prisma/client";
 
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -97,6 +98,41 @@ export const PATCH = handle(async (req: Request, ctx: Ctx) => {
     throw badRequest("onePerDevice must be a boolean");
   }
 
+  let maxResponses: number | null | undefined = undefined;
+  if (body.maxResponses !== undefined) {
+    if (body.maxResponses === null || body.maxResponses === "") {
+      maxResponses = null;
+    } else {
+      const n = Number(body.maxResponses);
+      if (!Number.isInteger(n) || n < 1 || n > 100_000) {
+        throw badRequest("maxResponses must be a whole number between 1 and 100000");
+      }
+      maxResponses = n;
+    }
+  }
+
+  if (body.autoAnnounce !== undefined && typeof body.autoAnnounce !== "boolean") {
+    throw badRequest("autoAnnounce must be a boolean");
+  }
+
+  let announceCategory: AnnouncementCategory | undefined = undefined;
+  if (body.announceCategory !== undefined && body.announceCategory !== null) {
+    const cat = String(body.announceCategory).toUpperCase() as AnnouncementCategory;
+    if (!ANNOUNCEMENT_CATEGORIES.includes(cat)) {
+      throw badRequest("Invalid announceCategory");
+    }
+    announceCategory = cat;
+  }
+
+  if (body.allowEditResponse !== undefined && typeof body.allowEditResponse !== "boolean") {
+    throw badRequest("allowEditResponse must be a boolean");
+  }
+  const nextAllowEditResponse = useLocation
+    ? false
+    : body.allowEditResponse !== undefined
+      ? body.allowEditResponse
+      : existing.allowEditResponse;
+
   const updated = await prisma.form.update({
     where: { id },
     data: {
@@ -108,6 +144,10 @@ export const PATCH = handle(async (req: Request, ctx: Ctx) => {
       ...(radius !== undefined && { radius }),
       ...(schedule && { opensAt: schedule.opensAt, closesAt: schedule.closesAt }),
       ...(body.onePerDevice !== undefined && { onePerDevice: body.onePerDevice }),
+      ...(maxResponses !== undefined && { maxResponses }),
+      ...(body.autoAnnounce !== undefined && { autoAnnounce: body.autoAnnounce }),
+      ...(announceCategory !== undefined && { announceCategory }),
+      allowEditResponse: nextAllowEditResponse,
       ...(fields !== undefined && { fields: fields as unknown as Prisma.InputJsonValue }),
     },
   });

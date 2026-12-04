@@ -5,8 +5,8 @@ import { adminAc, defaultStatements } from "better-auth/plugins/admin/access";
  * Roles for Better Auth's admin plugin. Keys match the Prisma `Role` enum.
  *
  * These permissions also guard the plugin's own HTTP endpoints (/api/auth/admin/*),
- * so STAFF only gets `user:create`: no set-role, update or delete, which would let a
- * staff member promote themselves or edit admins by calling those endpoints directly.
+ * so STAFF and STUDENT receive no Better Auth admin permissions (student creation goes
+ * through custom /api/students routes), preventing self-promotion or edits to admins.
  */
 export const ac = createAccessControl(defaultStatements);
 

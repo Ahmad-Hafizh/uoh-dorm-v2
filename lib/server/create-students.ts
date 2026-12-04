@@ -95,14 +95,8 @@ export async function createStudentsBulk(rows: unknown[]) {
   const created = valid.length
     ? await insertStudents(valid.map((v) => v.input))
     : [];
-  const credentials = valid
-    .filter((v) => v.input.account.passwordIsDefault)
-    .map((v) => ({
-      universityId: formatUniversityId(v.input.account.universityId),
-      initialPassword: v.input.account.password,
-    }));
   skipped.sort((a, b) => a.row - b.row);
-  return { created, skipped, credentials };
+  return { created, skipped };
 }
 
 function rawUniversityId(body: Record<string, unknown>) {
