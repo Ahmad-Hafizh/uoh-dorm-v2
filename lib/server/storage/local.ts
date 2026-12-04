@@ -5,7 +5,10 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import type { FileStorageAdapter, UploadInput } from "./index";
 
-const UPLOAD_ROOT = path.resolve(process.cwd(), process.env.LOCAL_UPLOAD_DIR || ".uploads");
+const UPLOAD_ROOT = path.resolve(
+  /*turbopackIgnore: true*/ process.cwd(),
+  process.env.LOCAL_UPLOAD_DIR || ".uploads",
+);
 
 /** Ensures storageKey is a single safe filename inside UPLOAD_ROOT (prevents path traversal). */
 function safeFilePath(storageKey: string): string {
@@ -13,7 +16,7 @@ function safeFilePath(storageKey: string): string {
   if (!base || base !== storageKey || base.includes("..")) {
     throw new Error("Invalid storage key");
   }
-  const resolved = path.resolve(UPLOAD_ROOT, base);
+  const resolved = path.resolve(/*turbopackIgnore: true*/ UPLOAD_ROOT, base);
   if (!resolved.startsWith(`${UPLOAD_ROOT}${path.sep}`)) {
     throw new Error("Invalid storage path");
   }
