@@ -72,7 +72,9 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
     iqamahExpiry: "",
   });
   const [savingProfile, setSavingProfile] = useState(false);
-  const [programs, setPrograms] = useState<{ id: string; name_ar: string; name_en: string }[]>([]);
+  const [programs, setPrograms] = useState<
+    { id: string; nameEn: string; nameAr: string | null; active?: boolean }[]
+  >([]);
   // Read URL query parameter safely on client
   useEffect(() => {
     const qId =
@@ -158,12 +160,12 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
   const arrivalDate = formatDate(profile?.arrivalDate ?? profile?.arrival_date);
   const rawProgram = profile?.programStudy || profile?.program_study || profile?.program || "";
   const matchedProgram = programs.find(
-    (p) => p.id === rawProgram || p.name_ar === rawProgram || p.name_en === rawProgram,
+    (p) => p.id === rawProgram || p.nameAr === rawProgram || p.nameEn === rawProgram,
   );
   const programStudy = matchedProgram
     ? lang === "ar"
-      ? matchedProgram.name_ar
-      : matchedProgram.name_en
+      ? matchedProgram.nameAr || matchedProgram.nameEn
+      : matchedProgram.nameEn || matchedProgram.nameAr || "—"
     : rawProgram || "—";
   const academicYear = profile?.academicYear || profile?.academic_year || "—";
   const passportNumber = profile?.passportNumber || profile?.passport_number || "—";
@@ -219,9 +221,9 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
   const openEditModal = () => {
     const rawProg = profile?.programStudy || profile?.program_study || profile?.program || "";
     const matched = programs.find(
-      (p) => p.id === rawProg || p.name_ar === rawProg || p.name_en === rawProg,
+      (p) => p.id === rawProg || p.nameAr === rawProg || p.nameEn === rawProg,
     );
-    const resolvedProg = matched ? matched.name_ar : rawProg;
+    const resolvedProg = matched ? matched.nameEn : rawProg;
 
     setEditForm({
       arabicName: profile?.arabicName || profile?.arabic_name || "",
@@ -302,7 +304,7 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
         updatedData = data;
       }
 
-      setProfile((prev) => ({ ...prev, ...updatedData, ...payload }));
+      setProfile((prev) => ({ ...prev, ...updatedData }));
       toast.success(lang === "ar" ? "تم تحديث بيانات الملف الشخصي بنجاح" : t("profile_updated"));
       setEditModalOpen(false);
     } catch (e) {

@@ -2,13 +2,13 @@
 
 import { Button } from "@/components/ui/button";
 import { DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { CheckCircle2, MapPin } from "lucide-react";
+import { CheckCircle2, MapPin, Trash2 } from "lucide-react";
 import { PriorityBadge } from "./PriorityBadge";
 import { StatusBadge } from "./StatusBadge";
 import { TicketDetailModalState } from "../_lib/useTicketDetailModal";
 
 export function TicketDetailHeader({ state }: { state: TicketDetailModalState }) {
-  const { ticket, t, isStaff, markResolved, updatingTicket } = state;
+  const { ticket, t, isStaff, isAdmin, markResolved, updatingTicket, setConfirmDeleteOpen } = state;
   const canMarkResolved =
     ticket.status !== "RESOLVED" && (isStaff || ticket.status !== "REJECTED");
   return (
@@ -39,18 +39,32 @@ export function TicketDetailHeader({ state }: { state: TicketDetailModalState })
           </div>
         </div>
 
-        {/* Mark as Resolved Action */}
-        {canMarkResolved && (
-          <Button
-            size="sm"
-            onClick={markResolved}
-            disabled={updatingTicket}
-            className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
-          >
-            <CheckCircle2 className="h-4 w-4" />
-            {t("mark_as_resolved")}
-          </Button>
-        )}
+        {/* Header Actions */}
+        <div className="flex items-center gap-2 shrink-0">
+          {canMarkResolved && (
+            <Button
+              size="sm"
+              onClick={markResolved}
+              disabled={updatingTicket}
+              className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {t("mark_as_resolved")}
+            </Button>
+          )}
+          {isAdmin && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setConfirmDeleteOpen(true)}
+              className="gap-1.5 border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+              data-testid="delete-ticket-btn"
+            >
+              <Trash2 className="h-4 w-4" />
+              {t("delete")}
+            </Button>
+          )}
+        </div>
       </div>
     </DialogHeader>
   );

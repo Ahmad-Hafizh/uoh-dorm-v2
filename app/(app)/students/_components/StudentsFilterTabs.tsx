@@ -18,7 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Clock, GraduationCap, Plus, Printer, Search } from "lucide-react";
+import { Clock, GraduationCap, Plus, Printer, Search, Settings } from "lucide-react";
 import { SortField, SortOrder } from "../_lib/types";
 import { StudentsPageState } from "../_lib/useStudentsPage";
 import { StudentForm } from "./StudentForm";
@@ -41,6 +41,7 @@ export function StudentsFilterTabs({ state }: { state: StudentsPageState }) {
     isAdminOrStaff,
     selectedIds,
     openPrintBuilder,
+    setPrintSettingsOpen,
     setProgramsModalOpen,
     open,
     setOpen,
@@ -175,23 +176,34 @@ export function StudentsFilterTabs({ state }: { state: StudentsPageState }) {
       {/* Action Buttons */}
       <div className="flex flex-wrap items-center gap-2 xl:ms-auto">
         {isAdminOrStaff && (
-          <Button
-            variant="outline"
-            onClick={() => openPrintBuilder(selectedIds.size > 0 ? "selected" : "filtered")}
-            className="h-9 rounded-lg bg-white border-primary/30 text-primary hover:bg-primary/5 hover:text-primary text-xs font-medium gap-1.5"
-            data-testid="print-build-table-btn"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            <span>{t("print_table_builder")}</span>
-            {selectedIds.size > 0 && (
-              <Badge
-                variant="secondary"
-                className="bg-primary text-primary-foreground text-[10px] px-1.5 py-0 h-4 tabular-nums"
-              >
-                {selectedIds.size}
-              </Badge>
-            )}
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              onClick={() => openPrintBuilder(selectedIds.size > 0 ? "selected" : "filtered")}
+              className="h-9 rounded-lg bg-white border-primary/30 text-primary hover:bg-primary/5 hover:text-primary text-xs font-medium gap-1.5"
+              data-testid="print-build-table-btn"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              <span>{t("print_table_builder")}</span>
+              {selectedIds.size > 0 && (
+                <Badge
+                  variant="secondary"
+                  className="bg-primary text-primary-foreground text-[10px] px-1.5 py-0 h-4 tabular-nums"
+                >
+                  {selectedIds.size}
+                </Badge>
+              )}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setPrintSettingsOpen(true)}
+              className="h-9 rounded-lg bg-white border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-medium gap-1.5"
+              data-testid="students-print-settings-btn"
+            >
+              <Settings className="h-3.5 w-3.5 text-slate-500" />
+              <span>{t("print_settings")}</span>
+            </Button>
+          </>
         )}
 
         {isAdmin && (

@@ -18,6 +18,7 @@ import {
   Clock,
   Copy,
   FileWarning,
+  KeyRound,
   MessageCircle,
   Pencil,
   Phone,
@@ -45,6 +46,8 @@ export function StudentsTableRows({ state }: { state: StudentsPageState }) {
     t,
     getProgramDisplay,
     openEdit,
+    openResetPassword,
+    isAdmin,
     canDelete,
     del,
     isAdminOrStaff,
@@ -395,6 +398,19 @@ export function StudentsTableRows({ state }: { state: StudentsPageState }) {
                 >
                   <Pencil className="h-4 w-4" />
                 </Button>
+                {isAdmin && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8 text-amber-600 hover:text-amber-700 hover:bg-amber-50"
+                    onClick={() => openResetPassword(r)}
+                    data-testid={`reset-password-${r.id}`}
+                    title={t("reset_password")}
+                    aria-label={t("reset_password")}
+                  >
+                    <KeyRound className="h-4 w-4" />
+                  </Button>
+                )}
                 {canDelete && (
                   <Button
                     size="icon"

@@ -43,6 +43,10 @@ export default function ComplaintsPage() {
           staffList={staffList}
           onClose={() => setSelectedTicket(null)}
           onRefresh={(updated) => refreshCurrentTicket(selectedTicket.id, updated)}
+          onDeleted={() => {
+            setSelectedTicket(null);
+            return load();
+          }}
         />
       )}
 

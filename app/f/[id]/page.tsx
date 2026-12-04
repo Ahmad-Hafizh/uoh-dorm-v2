@@ -27,7 +27,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { AlertTriangle, ArrowLeft, Loader2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Loader2, Pencil } from "lucide-react";
+import FileUpload from "@/components/shared/FileUpload";
 
 type PublicForm = {
   id: string;
@@ -39,6 +40,15 @@ type PublicForm = {
   opensAt: string | null;
   closesAt: string | null;
   schedule: ScheduleState;
+  maxResponses: number | null;
+  submissionCount: number;
+  isFull: boolean;
+  allowEditResponse: boolean;
+  mySubmission: {
+    id: string;
+    answers: Record<string, AnswerValue>;
+    submittedAt: string;
+  } | null;
   fields: FormField[];
 };
 
@@ -109,11 +119,10 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [wasUpdated, setWasUpdated] = useState(false);
+  const [isEditingExisting, setIsEditingExisting] = useState(false);
 
   const submissionIdRef = useRef("");
-  if (!submissionIdRef.current && typeof crypto !== "undefined") {
-    submissionIdRef.current = crypto.randomUUID();
-  }
 
   useEffect(() => {
     if (user && user.role === "student" && user.universityId && !universityId) {
@@ -131,6 +140,15 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
         if (!active) return;
         setForm(res.data);
         if (!res.data.useLocation) setVerified(true);
+        if (
+          res.data.mySubmission &&
+          res.data.allowEditResponse &&
+          !res.data.useLocation &&
+          res.data.schedule.state === "open"
+        ) {
+          setAnswers(res.data.mySubmission.answers ?? {});
+          setIsEditingExisting(true);
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -202,6 +220,19 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
         }
       }
 
+      if (isEditingExisting) {
+        await api.patch(`/forms/${encodeURIComponent(id)}/submit`, {
+          answers: cleaned.answers,
+        });
+        setWasUpdated(true);
+        setSuccess(true);
+        void refreshNotifications();
+        return;
+      }
+
+      if (!submissionIdRef.current && typeof crypto !== "undefined") {
+        submissionIdRef.current = crypto.randomUUID();
+      }
       const payload = {
         universityId: cleaned.universityId,
         answers: cleaned.answers,
@@ -239,6 +270,11 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
           setSubmitError(t("form_student_not_found"));
         } else if (code === "duplicate") {
           setSubmitError(t("form_duplicate_error"));
+        } else if (code === "full") {
+          setForm((prev) => (prev ? { ...prev, isFull: true } : prev));
+          setSubmitError(t("form_quota_full_desc"));
+        } else if (code === "authRequired") {
+          setSubmitError(t("form_file_signin_required"));
         } else if (code === "deviceUsed") {
           setSubmitError(t("form_device_used_error"));
         } else if (code === "formChanged") {
@@ -327,8 +363,8 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
         ) : success ? (
           <Stage
             art={<SuccessArt />}
-            heading={t("form_submitted_title")}
-            body={t("form_submitted_desc")}
+            heading={wasUpdated ? t("form_response_updated_title") : t("form_submitted_title")}
+            body={wasUpdated ? t("form_response_updated_desc") : t("form_submitted_desc")}
             action={
               user ? (
                 <Link
@@ -365,6 +401,18 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
             art={<CalendarArt />}
             heading={t("form_closed")}
             body={t("form_closed_warning")}
+          />
+        ) : form.mySubmission && !isEditingExisting ? (
+          <Stage
+            art={<SuccessArt />}
+            heading={t("form_already_submitted_title")}
+            body={t("form_already_submitted_desc")}
+          />
+        ) : form.isFull && !isEditingExisting ? (
+          <Stage
+            art={<CalendarArt />}
+            heading={t("form_quota_full_title")}
+            body={t("form_quota_full_desc")}
           />
         ) : locationError === "outside" || locationError === "weakSignal" ? (
           <Stage
@@ -447,6 +495,13 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
         ) : (
           <form onSubmit={handleSubmit} className="flex-1 flex flex-col justify-between gap-6 pt-4">
             <div className="space-y-5">
+              {isEditingExisting && (
+                <div className="flex items-start gap-2.5 rounded-xl bg-[#eaf2ff] border border-[#bfdbfe] px-4 py-3 text-xs text-[#003b9e]">
+                  <Pencil className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{t("form_editing_response_banner")}</span>
+                </div>
+              )}
+
               {submitError && (
                 <div className="flex items-start gap-2.5 rounded-xl bg-[#fff0f0] border border-[#f3b4b8] px-4 py-3 text-xs text-[#a83340]">
                   <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
@@ -463,6 +518,7 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
                   id="universityId"
                   dir="ltr"
                   required
+                  disabled={isEditingExisting}
                   value={universityId}
                   onChange={(e) => {
                     setUniversityId(e.target.value);
@@ -470,7 +526,7 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
                     if (submitError) setSubmitError("");
                   }}
                   placeholder={t("form_university_id_placeholder")}
-                  className={`${inputCls} font-mono`}
+                  className={`${inputCls} font-mono disabled:opacity-70`}
                 />
                 {user && user.role === "student" && (
                   <p className="text-[11px] text-[#77777f] m-0">{t("form_prefilled_notice")}</p>
@@ -554,15 +610,39 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
                           );
                         })}
                       </div>
+                    ) : f.type === "file" ? (
+                      user ? (
+                        <div className="rounded-xl bg-white p-3 shadow-[0_1px_2px_rgba(0,0,0,.04)]">
+                          <FileUpload
+                            kind="form"
+                            value={strVal || null}
+                            onChange={(fid) => setAnswer(f.id, fid ?? "")}
+                          />
+                        </div>
+                      ) : (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-900 space-y-2">
+                          <p className="m-0">{t("form_file_signin_required")}</p>
+                          <Link
+                            href="/login"
+                            className="inline-flex items-center rounded-full bg-amber-900 px-3 py-1 text-[11px] font-semibold text-white hover:bg-amber-800"
+                          >
+                            {t("sign_in")}
+                          </Link>
+                        </div>
+                      )
                     ) : (
                       <input
                         id={`field-${f.id}`}
                         type={
-                          f.type === "number" || f.type === "email" || f.type === "tel" || f.type === "date"
+                          f.type === "number" ||
+                          f.type === "email" ||
+                          f.type === "tel" ||
+                          f.type === "date" ||
+                          f.type === "time"
                             ? f.type
                             : "text"
                         }
-                        dir={f.type === "email" || f.type === "tel" ? "ltr" : "auto"}
+                        dir={f.type === "email" || f.type === "tel" || f.type === "time" ? "ltr" : "auto"}
                         required={f.required}
                         value={strVal}
                         onChange={(e) => setAnswer(f.id, e.target.value)}
@@ -585,7 +665,13 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
               disabled={submitting}
               className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0864fc] px-4 text-[15px] font-semibold text-white hover:bg-[#0864fc]/90 disabled:opacity-50"
             >
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : t("submit")}
+              {submitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : isEditingExisting ? (
+                t("form_update_response")
+              ) : (
+                t("submit")
+              )}
             </button>
           </form>
         )}

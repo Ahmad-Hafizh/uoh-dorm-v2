@@ -142,8 +142,12 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
     const isSoftcopyLetter =
       existing.documentType.code === "LETTER_OF_ENROLLMENT" &&
       String(dyn.delivery_method ?? "").toLowerCase() === "softcopy";
-    if (isSoftcopyLetter) {
-      throw badRequest("A signed PDF result file must be uploaded before completing a softcopy letter");
+    if (isSoftcopyLetter || existing.documentType?.requiresResultFile === true) {
+      throw badRequest(
+        isSoftcopyLetter
+          ? "A signed PDF result file must be uploaded before completing a softcopy letter"
+          : "A result file must be uploaded before completing this document request",
+      );
     }
   }
 

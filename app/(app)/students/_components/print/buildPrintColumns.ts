@@ -1,4 +1,5 @@
 import { getCountryLabel } from "@/constants/countries";
+import { buildExcelBuffer } from "@/lib/excel";
 import type { Student } from "../../_lib/types";
 import { resolveStudentResidencyType } from "../../_lib/expiry";
 import type { PrintColumnDef } from "./StudentPrintDocument";
@@ -299,6 +300,55 @@ export function downloadStudentTableCsv(
   const link = document.createElement("a");
   link.href = url;
   link.download = `${safeSlug}-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/** Downloads a formatted `.xlsx` workbook with bold headers, auto-width, RTL support, and formula neutralization. */
+export async function downloadStudentTableXlsx(
+  students: Student[],
+  columns: PrintColumnDef[],
+  title: string,
+  lang: "ar" | "en",
+) {
+  const bytes = await buildExcelBuffer<Student>({
+    sheetName: title || (lang === "ar" ? "الطلاب" : "Students"),
+    rtl: lang === "ar",
+    rows: students,
+    columns: columns.map((c) => ({
+      header: c.header,
+      value: (s, idx) => (c.isBlank ? "" : c.getValue(s, idx)),
+      dir: c.dir,
+      align:
+        c.align === "center"
+          ? "center"
+          : c.align === "start"
+            ? lang === "ar"
+              ? "right"
+              : "left"
+            : c.align === "end"
+              ? lang === "ar"
+                ? "left"
+                : "right"
+              : undefined,
+    })),
+  });
+
+  const blob = new Blob([bytes.buffer as ArrayBuffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const safeSlug =
+    title
+      .trim()
+      .replace(/[^a-zA-Z0-9\u0600-\u06FF_-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48) || "students-list";
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${safeSlug}-${new Date().toISOString().slice(0, 10)}.xlsx`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

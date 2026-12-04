@@ -92,6 +92,7 @@ function requireSameOrigin(req: Request) {
 /** Wraps a route handler: enforces same-origin CSRF checks on mutations and turns thrown errors into `{ detail }` JSON. */
 export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response>) {
   return async (...args: A): Promise<Response> => {
+    const method = args[0] instanceof Request ? args[0].method.toUpperCase() : undefined;
     try {
       if (args[0] instanceof Request) {
         requireSameOrigin(args[0]);
@@ -99,12 +100,12 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response
       return await fn(...args);
     } catch (e) {
       unstable_rethrow(e);
-      return toErrorResponse(e);
+      return toErrorResponse(e, method);
     }
   };
 }
 
-function toErrorResponse(e: unknown): Response {
+function toErrorResponse(e: unknown, method?: string): Response {
   if (e instanceof HttpError) return NextResponse.json({ detail: e.detail }, { status: e.status });
   if (e instanceof z.ZodError) {
     const detail = e.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; ");
@@ -120,6 +121,18 @@ function toErrorResponse(e: unknown): Response {
       return NextResponse.json(
         { detail: `${Array.isArray(target) ? target.join(", ") : target} already exists` },
         { status: 409 },
+      );
+    }
+    if (e.code === "P2003") {
+      if (method === "DELETE") {
+        return NextResponse.json(
+          { detail: "Cannot delete this record because it is still referenced by other records" },
+          { status: 409 },
+        );
+      }
+      return NextResponse.json(
+        { detail: "Referenced record does not exist" },
+        { status: 400 },
       );
     }
     if (e.code === "P2025") return NextResponse.json({ detail: "Not found" }, { status: 404 });

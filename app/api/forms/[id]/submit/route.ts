@@ -2,18 +2,20 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { handle, readJson } from "@/lib/server/http";
+import { handle, readJson, requireRole } from "@/lib/server/http";
 import {
   findPublicForm,
   insertFormSubmission,
   resolveDormStudent,
   withTransientRetry,
 } from "@/lib/server/forms";
+import { assertFilesOwnedBy } from "@/lib/server/documents";
 import { deviceFor } from "@/lib/server/device";
 import { checkPosition } from "@/lib/forms/geo";
 import { scheduleState } from "@/lib/forms/schedule";
-import { cleanSubmission, fieldsOf } from "@/lib/forms/fields";
+import { cleanSubmission, extractFileAnswerIds, fieldsOf } from "@/lib/forms/fields";
 import { normalizeUniversityId } from "@/lib/university-id";
+import type { Prisma } from "@/prisma/generated/prisma/client";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -21,6 +23,7 @@ const SUBMIT_STATUS = {
   duplicate: 409,
   deviceUsed: 409,
   closed: 403,
+  full: 409,
   formChanged: 409,
 } as const;
 
@@ -82,7 +85,8 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
   }
 
   // Validate University ID + custom field answers.
-  const cleaned = cleanSubmission(fieldsOf(form), {
+  const customFields = fieldsOf(form);
+  const cleaned = cleanSubmission(customFields, {
     universityId: body.universityId,
     answers: body.answers,
   });
@@ -113,6 +117,18 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
         { status: 403 },
       );
     }
+  }
+
+  // Verify ownership for any uploaded file answers (file uploads require an authenticated session).
+  const fileIds = extractFileAnswerIds(customFields, cleaned.answers);
+  if (fileIds.length > 0) {
+    if (!session?.user) {
+      return NextResponse.json(
+        { code: "authRequired", detail: "Sign in to submit file attachments" },
+        { status: 401 },
+      );
+    }
+    await assertFilesOwnedBy(fileIds, session.user.id, session.user.role !== "STUDENT");
   }
 
   // Check existing device cookie before DB student lookup to block probing from already-used devices.
@@ -197,4 +213,77 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
     res.headers.append("Set-Cookie", device.setCookie);
   }
   return res;
+});
+
+/**
+ * PATCH /api/forms/[id]/submit — allows a signed-in STUDENT to update their own submission
+ * when `allowEditResponse === true`, `useLocation === false`, and the form is currently open.
+ */
+export const PATCH = handle(async (req: Request, ctx: Ctx) => {
+  const session = await requireRole("STUDENT");
+  const { id } = await ctx.params;
+  const body = await readJson(req);
+
+  const form = await prisma.form.findUnique({ where: { id } });
+  if (!form) {
+    return NextResponse.json({ code: "notConfigured", detail: "Form not found" }, { status: 404 });
+  }
+  if (form.draft) {
+    return NextResponse.json({ code: "notPublished", detail: "Form is not published yet" }, { status: 403 });
+  }
+  if (form.useLocation || !form.allowEditResponse) {
+    return NextResponse.json(
+      { code: "editNotAllowed", detail: "Editing responses is not enabled for this form" },
+      { status: 403 },
+    );
+  }
+
+  const sch = scheduleState(form);
+  if (sch.state !== "open") {
+    return NextResponse.json(
+      { code: sch.state, at: sch.at, detail: "Form is not currently open" },
+      { status: 403 },
+    );
+  }
+
+  const existing = await prisma.formSubmission.findFirst({
+    where: { formId: form.id, studentId: session.user.id },
+  });
+  if (!existing) {
+    return NextResponse.json(
+      { code: "notFound", detail: "No existing submission found to edit" },
+      { status: 404 },
+    );
+  }
+
+  const customFields = fieldsOf(form);
+  const cleaned = cleanSubmission(customFields, {
+    universityId: existing.universityId,
+    answers: body.answers,
+  });
+  if ("field" in cleaned) {
+    return NextResponse.json(
+      {
+        code: "invalid",
+        field: cleaned.field,
+        problem: cleaned.problem,
+        detail: `Invalid field: ${cleaned.field}`,
+      },
+      { status: 400 },
+    );
+  }
+
+  const fileIds = extractFileAnswerIds(customFields, cleaned.answers);
+  if (fileIds.length > 0) {
+    await assertFilesOwnedBy(fileIds, session.user.id, false);
+  }
+
+  await prisma.formSubmission.update({
+    where: { id: existing.id },
+    data: {
+      answers: cleaned.answers as unknown as Prisma.InputJsonValue,
+    },
+  });
+
+  return NextResponse.json({ ok: true, updated: true });
 });

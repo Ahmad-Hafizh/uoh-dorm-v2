@@ -26,7 +26,9 @@ export function MapPicker({
   const markerRef = useRef<L.CircleMarker | null>(null);
   const circleRef = useRef<L.Circle | null>(null);
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
 
   useEffect(() => {
     let mounted = true;

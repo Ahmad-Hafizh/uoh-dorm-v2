@@ -30,12 +30,12 @@ export function ProgramSelectField({ state }: { state: StudentsPageState }) {
             </SelectTrigger>
             <SelectContent className="max-h-60">
               {programs.map((p) => {
-                const primary = lang === "ar" ? p.name_ar : p.name_en;
-                const secondary = lang === "ar" ? p.name_en : p.name_ar;
+                const primary = lang === "ar" ? p.nameAr || p.nameEn : p.nameEn;
+                const secondary = lang === "ar" ? p.nameEn : p.nameAr;
                 return (
-                  <SelectItem key={p.id} value={p.name_ar}>
+                  <SelectItem key={p.id} value={p.nameEn}>
                     <span>{primary}</span>
-                    {secondary && (
+                    {secondary && secondary !== primary && (
                       <span className="text-muted-foreground text-[11px] ms-1.5 opacity-70">
                         ({secondary})
                       </span>
@@ -43,9 +43,10 @@ export function ProgramSelectField({ state }: { state: StudentsPageState }) {
                   </SelectItem>
                 );
               })}
-              {field.value && !programs.some((p) => p.name_ar === field.value) && (
-                <SelectItem value={field.value}>{field.value}</SelectItem>
-              )}
+              {field.value &&
+                !programs.some((p) => p.nameEn === field.value || p.nameAr === field.value) && (
+                  <SelectItem value={field.value}>{field.value}</SelectItem>
+                )}
             </SelectContent>
           </Select>
           {errors.programStudy && (

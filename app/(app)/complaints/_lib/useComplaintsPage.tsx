@@ -30,9 +30,13 @@ export function useComplaintsPage() {
   const [openNew, setOpenNew] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState<Complaint | null>(null);
   const selectedTicketIdRef = useRef<string | null>(null);
-  selectedTicketIdRef.current = selectedTicket?.id ?? null;
   const loadedRef = useRef(false);
-  loadedRef.current = loaded;
+  useEffect(() => {
+    selectedTicketIdRef.current = selectedTicket?.id ?? null;
+  }, [selectedTicket]);
+  useEffect(() => {
+    loadedRef.current = loaded;
+  }, [loaded]);
   const [openCategoriesModal, setOpenCategoriesModal] = useState(false);
   // New ticket form
   const [form, setForm] = useState<{

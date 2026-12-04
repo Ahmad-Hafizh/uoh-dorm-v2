@@ -160,11 +160,11 @@ export function AnnouncementItem({
         </div>
       )}
 
-      {/* Footer: Author and Quick Acknowledge for Urgent */}
+      {/* Footer: Author and Inline Acknowledge */}
       <div className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-slate-100 text-[10px] text-muted-foreground">
         <span className="truncate">— {a.author_name}</span>
 
-        {isUrgent && (
+        {onAcknowledge && (
           <div className="shrink-0">
             {a.has_acknowledged ? (
               <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 gap-1 text-[10px] font-medium h-5">
@@ -175,11 +175,17 @@ export function AnnouncementItem({
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => onAcknowledge?.(a.id)}
+                onClick={() => onAcknowledge(a.id)}
                 disabled={isAcknowledging}
-                className="h-6 px-2 text-[10px] gap-1 border-amber-300 text-amber-900 bg-amber-50 hover:bg-amber-100 font-medium"
+                className={
+                  isUrgent
+                    ? "h-6 px-2.5 text-[10px] gap-1 border-amber-300 text-amber-900 bg-amber-50 hover:bg-amber-100 font-medium"
+                    : "h-6 px-2.5 text-[10px] gap-1 border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-medium"
+                }
               >
-                <CheckCircle2 className="h-3 w-3 text-amber-700" />
+                <CheckCircle2
+                  className={`h-3 w-3 ${isUrgent ? "text-amber-700" : "text-slate-500"}`}
+                />
                 <span>{t("acknowledge_btn")}</span>
               </Button>
             )}

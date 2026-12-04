@@ -22,6 +22,7 @@ const ALLOWED_KINDS = new Set([
   "announcements",
   "complaint",
   "permission_ticket",
+  "form",
 ]);
 
 export function sanitizeKind(raw: string | null | undefined): string {
@@ -176,11 +177,21 @@ export async function deleteStorageObjects(
   );
 }
 
-/** Deletes all underlying storage blobs owned by a user before DB cascade removes FileRecord rows. */
+/**
+ * Deletes personal FileRecord rows and backing storage blobs uploaded by a deleted student,
+ * skipping system/public assets (letterheads, logos, announcements) so shared files are never lost.
+ */
 export async function cleanupUserFilesBeforeDelete(userId: string) {
   const files = await prisma.fileRecord.findMany({
-    where: { uploadedById: userId },
-    select: { provider: true, storageKey: true },
+    where: {
+      uploadedById: userId,
+      kind: { notIn: ["letterhead", "logo", "announcement", "announcements"] },
+    },
+    select: { id: true, provider: true, storageKey: true },
+  });
+  if (!files.length) return;
+  await prisma.fileRecord.deleteMany({
+    where: { id: { in: files.map((f) => f.id) } },
   });
   await deleteStorageObjects(files);
 }
@@ -194,7 +205,7 @@ export async function removeFileIfUnreferenced(fileId: string | null | undefined
   });
   if (!file || file.kind === "letterhead" || file.kind === "logo") return;
 
-  const [docCount, reqCount, annCount, cmpCount, cmpMsgCount, permCount] = await Promise.all([
+  const [docCount, reqCount, annCount, cmpCount, cmpMsgCount, permCount, formRefs] = await Promise.all([
     prisma.studentDocument.count({
       where: { OR: [{ fileId: file.id }, { fileUrl: file.id }] },
     }),
@@ -213,6 +224,11 @@ export async function removeFileIfUnreferenced(fileId: string | null | undefined
     prisma.permission.count({
       where: { ticketAttachmentId: file.id },
     }),
+    prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "form_submission"
+      WHERE "answers"::text LIKE ${`%${file.id}%`}
+      LIMIT 1
+    `,
   ]);
   if (
     docCount > 0 ||
@@ -220,7 +236,8 @@ export async function removeFileIfUnreferenced(fileId: string | null | undefined
     annCount > 0 ||
     cmpCount > 0 ||
     cmpMsgCount > 0 ||
-    permCount > 0
+    permCount > 0 ||
+    formRefs.length > 0
   )
     return;
 

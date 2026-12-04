@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { badRequest, conflict, handle, notFound, readJson, requireRole } from "@/lib/server/http";
-import { cleanSubmission, fieldsOf } from "@/lib/forms/fields";
+import { cleanSubmission, extractFileAnswerIds, fieldsOf } from "@/lib/forms/fields";
 import { insertManualSubmission, resolveDormStudent } from "@/lib/server/forms";
+import { assertFilesOwnedBy } from "@/lib/server/documents";
 
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -15,13 +16,19 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
   const form = await prisma.form.findUnique({ where: { id } });
   if (!form) throw notFound("Form not found");
 
+  const customFields = fieldsOf(form);
   const cleaned = cleanSubmission(
-    fieldsOf(form),
+    customFields,
     { universityId: body.universityId, answers: body.answers },
     { manualMode: true },
   );
   if ("field" in cleaned) {
     throw badRequest(`Invalid field: ${cleaned.field}`);
+  }
+
+  const fileIds = extractFileAnswerIds(customFields, cleaned.answers);
+  if (fileIds.length > 0) {
+    await assertFilesOwnedBy(fileIds, session.user.id, true);
   }
 
   const student = await resolveDormStudent(cleaned.universityId);

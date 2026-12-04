@@ -6,7 +6,8 @@ import { cleanRadius, DEFAULT_RADIUS } from "@/lib/forms/geo";
 import { cleanSchedule, scheduleState } from "@/lib/forms/schedule";
 import { toAdminFormDto } from "@/lib/server/forms";
 import { formatUniversityId } from "@/lib/university-id";
-import type { Prisma } from "@/prisma/generated/prisma/client";
+import { ANNOUNCEMENT_CATEGORIES } from "@/lib/server/announcements";
+import type { AnnouncementCategory, Prisma } from "@/prisma/generated/prisma/client";
 
 
 export const GET = handle(async () => {
@@ -53,6 +54,9 @@ export const GET = handle(async () => {
       radius: f.radius,
       fieldCount: Array.isArray(f.fields) ? f.fields.length : 0,
       submissionCount: f._count.submissions,
+      maxResponses: f.maxResponses,
+      isFull: f.maxResponses !== null && f._count.submissions >= f.maxResponses,
+      allowEditResponse: f.useLocation ? false : f.allowEditResponse,
       mySubmitted: submittedMap.has(f.id),
       mySubmittedAt: submittedMap.get(f.id) ?? null,
       myUniversityId: formatUniversityId(me?.universityId),
@@ -111,6 +115,35 @@ export const POST = handle(async (req: Request) => {
   }
   const onePerDevice = body.onePerDevice !== false;
 
+  let maxResponses: number | null = null;
+  if (body.maxResponses !== undefined && body.maxResponses !== null && body.maxResponses !== "") {
+    const n = Number(body.maxResponses);
+    if (!Number.isInteger(n) || n < 1 || n > 100_000) {
+      throw badRequest("maxResponses must be a whole number between 1 and 100000");
+    }
+    maxResponses = n;
+  }
+
+  if (body.autoAnnounce !== undefined && typeof body.autoAnnounce !== "boolean") {
+    throw badRequest("autoAnnounce must be a boolean");
+  }
+  const autoAnnounce = body.autoAnnounce !== false;
+
+  let announceCategory: AnnouncementCategory = "GENERAL";
+  if (body.announceCategory !== undefined && body.announceCategory !== null) {
+    const cat = String(body.announceCategory).toUpperCase() as AnnouncementCategory;
+    if (!ANNOUNCEMENT_CATEGORIES.includes(cat)) {
+      throw badRequest("Invalid announceCategory");
+    }
+    announceCategory = cat;
+  }
+
+  if (body.allowEditResponse !== undefined && typeof body.allowEditResponse !== "boolean") {
+    throw badRequest("allowEditResponse must be a boolean");
+  }
+  // Attendance / GPS mode always disables response editing.
+  const allowEditResponse = useLocation ? false : body.allowEditResponse === true;
+
   const created = await prisma.form.create({
     data: {
       title,
@@ -123,6 +156,10 @@ export const POST = handle(async (req: Request) => {
       opensAt: schedule.opensAt,
       closesAt: schedule.closesAt,
       onePerDevice,
+      maxResponses,
+      autoAnnounce,
+      announceCategory,
+      allowEditResponse,
       fields: fields as unknown as Prisma.InputJsonValue,
       createdById: session.user.id,
     },

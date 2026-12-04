@@ -3,7 +3,6 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { badRequest, forbidden, handle, notFound, readJson, requireRole } from "@/lib/server/http";
-import { cleanupUserFilesBeforeDelete } from "@/lib/server/files";
 import { staffSelect, toStaffDto, updateStaffSchema } from "@/lib/server/staff";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -68,12 +67,15 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   return NextResponse.json(toStaffDto(await findStaff(target.id)));
 });
 
-/** DELETE /api/staff/{id} (ADMIN, not yourself) — Better Auth removes user, sessions, accounts. */
+/**
+ * DELETE /api/staff/{id} (ADMIN, not yourself) — Better Auth removes user, sessions, accounts.
+ * Files uploaded by staff (system letterheads/logos, announcement attachments, complaint replies,
+ * fulfilled student document results) are preserved and detached via FileRecord.uploadedBy SetNull.
+ */
 export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
   const session = await requireRole("ADMIN");
   const target = await findStaff((await params).id);
   if (target.id === session.user.id) throw badRequest("You can't delete your own account");
-  await cleanupUserFilesBeforeDelete(target.id);
   await auth.api.removeUser({ headers: await headers(), body: { userId: target.id } });
   return NextResponse.json({ ok: true });
 });

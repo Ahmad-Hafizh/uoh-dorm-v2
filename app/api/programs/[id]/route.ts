@@ -7,18 +7,18 @@ type Ctx = { params: Promise<{ id: string }> };
 
 /**
  * PATCH /api/programs/{id} — rename, or set `active: false` to stop offering it; students
- * already in it keep it (ADMIN, STAFF).
+ * already in it keep it (ADMIN only).
  */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireRole("ADMIN");
   const data = updateProgramSchema.parse(await readJson(req));
   const program = await prisma.program.update({ where: { id: (await params).id }, data });
   return NextResponse.json(toProgramDto(program));
 });
 
-/** DELETE /api/programs/{id} — only while no student is in it; otherwise deactivate (ADMIN, STAFF). */
+/** DELETE /api/programs/{id} — only while no student is in it; otherwise deactivate (ADMIN only). */
 export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireRole("ADMIN");
   const { id } = await params;
   const inUse = await prisma.student.count({ where: { programId: id } });
   if (inUse) {

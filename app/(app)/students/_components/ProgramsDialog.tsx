@@ -18,6 +18,7 @@ export function ProgramsDialog({ state }: { state: StudentsPageState }) {
     programs,
     openEditProgram,
     deleteProgram,
+    isAdmin,
   } = state;
   return (
     <Dialog open={programsModalOpen} onOpenChange={setProgramsModalOpen}>
@@ -28,15 +29,17 @@ export function ProgramsDialog({ state }: { state: StudentsPageState }) {
               <GraduationCap className="h-5 w-5 text-indigo-600" />
               {t("manage_programs")}
             </DialogTitle>
-            <Button
-              size="sm"
-              onClick={openNewProgram}
-              className="gap-1.5"
-              data-testid="add-new-program-btn"
-            >
-              <Plus className="h-4 w-4" />
-              {t("add_program")}
-            </Button>
+            {isAdmin && (
+              <Button
+                size="sm"
+                onClick={openNewProgram}
+                className="gap-1.5"
+                data-testid="add-new-program-btn"
+              >
+                <Plus className="h-4 w-4" />
+                {t("add_program")}
+              </Button>
+            )}
           </div>
         </DialogHeader>
 
@@ -57,7 +60,7 @@ export function ProgramsDialog({ state }: { state: StudentsPageState }) {
               <tr>
                 <th className="px-3 py-2.5 text-start">{t("program_name_ar")}</th>
                 <th className="px-3 py-2.5 text-start">{t("program_name_en")}</th>
-                <th className="px-3 py-2.5 text-end w-24">{t("actions")}</th>
+                {isAdmin && <th className="px-3 py-2.5 text-end w-24">{t("actions")}</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -65,7 +68,10 @@ export function ProgramsDialog({ state }: { state: StudentsPageState }) {
                 .filter((p) => {
                   if (!programSearch.trim()) return true;
                   const q = programSearch.toLowerCase();
-                  return p.name_ar.toLowerCase().includes(q) || p.name_en.toLowerCase().includes(q);
+                  return (
+                    (p.nameAr ?? "").toLowerCase().includes(q) ||
+                    (p.nameEn ?? "").toLowerCase().includes(q)
+                  );
                 })
                 .map((p) => (
                   <tr
@@ -74,33 +80,35 @@ export function ProgramsDialog({ state }: { state: StudentsPageState }) {
                     data-testid={`program-row-${p.id}`}
                   >
                     <td className="px-3 py-2.5 font-medium text-slate-900" dir="rtl">
-                      {p.name_ar}
+                      {p.nameAr || "—"}
                     </td>
                     <td className="px-3 py-2.5 text-slate-700" dir="ltr">
-                      {p.name_en}
+                      {p.nameEn || "—"}
                     </td>
-                    <td className="px-3 py-2.5 text-end">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 w-7 p-0 text-slate-600 hover:text-indigo-600"
-                          onClick={() => openEditProgram(p)}
-                          title={t("edit_program")}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 w-7 p-0 text-slate-600 hover:text-destructive"
-                          onClick={() => deleteProgram(p)}
-                          title={t("delete_program")}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </td>
+                    {isAdmin && (
+                      <td className="px-3 py-2.5 text-end">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0 text-slate-600 hover:text-indigo-600"
+                            onClick={() => openEditProgram(p)}
+                            title={t("edit_program")}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0 text-slate-600 hover:text-destructive"
+                            onClick={() => deleteProgram(p)}
+                            title={t("delete_program")}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               {programs.length === 0 && (

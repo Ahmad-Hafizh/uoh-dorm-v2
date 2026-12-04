@@ -7,6 +7,8 @@ export const CUSTOM_FIELD_TYPES = [
   "email",
   "tel",
   "date",
+  "time",
+  "file",
   "select",
   "single_choice",
   "multi_choice",
@@ -159,10 +161,28 @@ export function cleanSubmission(
     if (f.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return bad;
     if (f.type === "tel" && !phoneOk(toAsciiDigits(v), 5)) return bad;
     if (f.type === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return bad;
+    if (f.type === "time" && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(v)) return bad;
+    if (f.type === "file" && !/^[a-zA-Z0-9_-]{1,128}$/.test(v)) return bad;
     if ((f.type === "select" || f.type === "single_choice") && !f.options?.includes(v)) return bad;
 
     answers[f.id] = f.type === "number" || f.type === "tel" ? toAsciiDigits(v) : v;
   }
 
   return { universityId, answers };
+}
+
+/** Extracts all FileRecord IDs referenced by `file`-type fields in cleaned answers. */
+export function extractFileAnswerIds(
+  fields: FormField[],
+  answers: Record<string, AnswerValue>,
+): string[] {
+  const ids: string[] = [];
+  for (const f of fields) {
+    if (f.type !== "file") continue;
+    const val = answers[f.id];
+    if (typeof val === "string" && val.trim()) {
+      ids.push(val.trim());
+    }
+  }
+  return [...new Set(ids)];
 }

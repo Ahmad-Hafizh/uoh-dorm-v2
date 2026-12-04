@@ -25,10 +25,12 @@ export const POST = handle(async (_req: Request, ctx: Ctx) => {
 
   invalidateFormCache(id);
 
-  // Best-effort auto-announcement so students see newly published forms on the board.
-  await createLinkedFormAnnouncement(form, session.user.id).catch((err) => {
-    console.error("[forms/publish] failed to auto-create announcement:", err);
-  });
+  // Best-effort auto-announcement when enabled on the form.
+  if (form.autoAnnounce) {
+    await createLinkedFormAnnouncement(form, session.user.id).catch((err) => {
+      console.error("[forms/publish] failed to auto-create announcement:", err);
+    });
+  }
 
   return NextResponse.json({ ok: true, publishedAt: now.toISOString() });
 });
