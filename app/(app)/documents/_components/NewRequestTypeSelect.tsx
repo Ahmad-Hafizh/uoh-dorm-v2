@@ -19,7 +19,6 @@ export function NewRequestTypeSelect({ state }: { state: NewDocumentRequestState
     setValue,
     availableDocumentTypes,
     studentResidencyType,
-    lang,
     hasActiveRequest,
     selectedDocTypeName,
   } = state;
@@ -34,9 +33,7 @@ export function NewRequestTypeSelect({ state }: { state: NewDocumentRequestState
           {availableDocumentTypes.map((c) => (
             <SelectItem key={c} value={c}>
               {c === "iqomah_renewal" && studentResidencyType === "STUDENT_VISA"
-                ? lang === "ar"
-                  ? "تجديد تأشيرة الطالب"
-                  : "Student Visa Renewal"
+                ? t("doc_student_visa_renewal")
                 : t(c)}
             </SelectItem>
           ))}
@@ -47,7 +44,7 @@ export function NewRequestTypeSelect({ state }: { state: NewDocumentRequestState
       {hasActiveRequest && (
         <Alert
           variant="warning"
-          className="border-amber-300 bg-amber-50 text-amber-900 mt-2"
+          className="rounded-2xl border-amber-300 bg-amber-50 text-amber-900 mt-2"
           data-testid="active-request-alert"
         >
           <AlertCircle className="h-4 w-4 text-amber-600" />
@@ -55,9 +52,7 @@ export function NewRequestTypeSelect({ state }: { state: NewDocumentRequestState
             {t("active_request_exists")}
           </AlertTitle>
           <AlertDescription className="text-xs leading-relaxed text-amber-800 mt-1">
-            {lang === "ar"
-              ? `لديك حالياً طلب (${selectedDocTypeName}) قيد المعالجة. لا يمكنك إنشاء طلب جديد من نفس النوع.`
-              : `You already have an active request for (${selectedDocTypeName}) being processed. You cannot create a new request of the same type.`}
+            {t("doc_active_request_type_desc").replace("{type}", selectedDocTypeName)}
           </AlertDescription>
         </Alert>
       )}

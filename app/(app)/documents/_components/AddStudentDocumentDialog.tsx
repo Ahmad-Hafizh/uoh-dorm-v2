@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -68,7 +69,7 @@ export function AddStudentDocumentDialog({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isCustom && !customName.trim()) {
-      toast.error(ar ? "يرجى إدخال اسم المستند" : "Please enter a document name");
+      toast.error(t("doc_enter_document_name"));
       return;
     }
     setSaving(true);
@@ -100,17 +101,18 @@ export function AddStudentDocumentDialog({
         }
       }}
     >
-      <DialogContent className="max-w-lg rounded-2xl" data-testid="add-student-document-dialog">
+      <DialogContent className="max-w-lg" data-testid="add-student-document-dialog">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <FilePlus2 className="h-4 w-4 text-primary" />
-            <span>{ar ? "إضافة مستند جديد" : "Add Document"}</span>
+            <span>{t("doc_add_document_title")}</span>
           </DialogTitle>
+          <DialogDescription className="sr-only">{t("doc_add_document_desc")}</DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-1">
           <div className="space-y-1.5">
-            <Label className="text-xs">{ar ? "نوع المستند" : "Document Type"}</Label>
+            <Label className="text-xs">{t("doc_document_type")}</Label>
             <Select value={selectedType} onValueChange={setSelectedType}>
               <SelectTrigger data-testid="custom-doc-type-select">
                 <SelectValue />
@@ -121,9 +123,7 @@ export function AddStudentDocumentDialog({
                     {ar ? dt.nameAr || dt.nameEn : dt.nameEn}
                   </SelectItem>
                 ))}
-                <SelectItem value={CUSTOM_TYPE_VALUE}>
-                  {ar ? "مستند مخصص (إدخال الاسم يدويًا)" : "Custom document (enter name)"}
-                </SelectItem>
+                <SelectItem value={CUSTOM_TYPE_VALUE}>{t("doc_custom_doc_option")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -131,18 +131,13 @@ export function AddStudentDocumentDialog({
           {isCustom && (
             <div className="space-y-1.5">
               <Label className="text-xs">
-                {ar ? "اسم المستند" : "Document Name"}{" "}
-                <span className="text-destructive">*</span>
+                {t("doc_document_name")} <span className="text-rose-500">*</span>
               </Label>
               <Input
                 required
                 value={customName}
                 onChange={(e) => setCustomName(e.target.value)}
-                placeholder={
-                  ar
-                    ? "مثال: التأمين الطبي، خطاب المنحة، شهادة الثانوية..."
-                    : "e.g. Medical Insurance, Scholarship Letter..."
-                }
+                placeholder={t("doc_document_name_placeholder")}
                 data-testid="custom-doc-name-input"
               />
             </div>
@@ -151,10 +146,10 @@ export function AddStudentDocumentDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             {(isCustom || chosenType?.hasNumber) && (
               <div className="sm:col-span-2 space-y-1.5">
-                <Label className="text-xs">
-                  {ar ? "رقم المستند (اختياري)" : "Document Number (optional)"}
-                </Label>
+                <Label className="text-xs">{t("doc_document_number_optional")}</Label>
                 <Input
+                  dir="ltr"
+                  className="text-start tabular-nums"
                   value={number}
                   onChange={(e) => setNumber(e.target.value)}
                   data-testid="custom-doc-number-input"
@@ -164,11 +159,11 @@ export function AddStudentDocumentDialog({
 
             {(isCustom || chosenType?.hasIssueDate) && (
               <div className="space-y-1.5">
-                <Label className="text-xs">
-                  {ar ? "تاريخ الإصدار" : "Issue Date"}
-                </Label>
+                <Label className="text-xs">{t("doc_issue_date")}</Label>
                 <Input
+                  dir="ltr"
                   type="date"
+                  className="text-start tabular-nums"
                   value={issuedAt}
                   onChange={(e) => setIssuedAt(e.target.value)}
                   data-testid="custom-doc-issued-input"
@@ -178,11 +173,11 @@ export function AddStudentDocumentDialog({
 
             {(isCustom || chosenType?.hasExpiryDate) && (
               <div className="space-y-1.5">
-                <Label className="text-xs">
-                  {ar ? "تاريخ الانتهاء" : "Expiry Date"}
-                </Label>
+                <Label className="text-xs">{t("doc_expiry_date")}</Label>
                 <Input
+                  dir="ltr"
                   type="date"
+                  className="text-start tabular-nums"
                   value={expiresAt}
                   onChange={(e) => setExpiresAt(e.target.value)}
                   data-testid="custom-doc-expiry-input"
@@ -192,7 +187,7 @@ export function AddStudentDocumentDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs">{ar ? "ملف المستند" : "Document File"}</Label>
+            <Label className="text-xs">{t("doc_document_file")}</Label>
             <FileUpload
               kind="document"
               value={fileId}
@@ -207,15 +202,18 @@ export function AddStudentDocumentDialog({
               variant="outline"
               onClick={() => onOpenChange(false)}
               disabled={saving}
+              className="w-full sm:w-auto"
             >
               {t("cancel")}
             </Button>
             <Button
               type="submit"
+              className="w-full sm:w-auto"
               disabled={saving || (isCustom && !customName.trim())}
               data-testid="custom-doc-submit"
             >
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : t("save")}
+              {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>{t("save")}</span>
             </Button>
           </DialogFooter>
         </form>

@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Plus, Lock, Unlock, Sliders } from "lucide-react";
 import { DocumentsPageState } from "../_lib/useDocumentsPage";
 import { NewDocumentRequest } from "./NewDocumentRequest";
@@ -20,38 +21,36 @@ export function DocumentsHeader({ state }: { state: DocumentsPageState }) {
     studentProfile,
     load,
   } = state;
-  return (
-    <div className="flex flex-wrap items-end justify-between gap-4 print:hidden">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t("documents")}</h1>
-      </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        {/* Admin / Staff Controls: Print Settings & Ticket Window Toggle */}
-        {isStaff && (
+  return (
+    <PageHeader
+      className="print:hidden"
+      title={t("documents")}
+      subtitle={isStaff ? t("doc_subtitle_admin") : t("doc_subtitle_student")}
+      actions={
+        isStaff ? (
           <>
             {/* Print Settings Button */}
             <Button
-              variant="outline"
-              size="sm"
+              variant="pillSecondary"
               onClick={handleOpenPrintSettings}
               className="gap-1.5"
               data-testid="print-settings-btn"
             >
-              <Sliders className="h-4 w-4 text-primary" />
+              <Sliders className="h-3.5 w-3.5 text-primary" />
               <span>{t("print_settings")}</span>
             </Button>
 
             {/* Ticket Window Toggle Switch */}
             <div
-              className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm"
+              className="flex min-h-10 sm:h-9 items-center gap-2.5 rounded-full border border-slate-200 bg-white px-3.5 text-xs shadow-control"
               data-testid="ticket-window-toggle"
             >
-              <div className="flex items-center gap-1.5 font-medium">
+              <div className="flex items-center gap-1.5 font-medium text-slate-700">
                 {systemSettings.is_ticket_window_open ? (
-                  <Unlock className="h-3.5 w-3.5 text-emerald-600" />
+                  <Unlock className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                 ) : (
-                  <Lock className="h-3.5 w-3.5 text-amber-600" />
+                  <Lock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
                 )}
                 <span>{t("ticket_window_status")}:</span>
               </div>
@@ -72,18 +71,16 @@ export function DocumentsHeader({ state }: { state: DocumentsPageState }) {
               />
             </div>
           </>
-        )}
-
-        {/* Student: New Request Button & Dialog */}
-        {!isStaff && (
+        ) : (
           <>
             <Button
-              className="gap-2"
+              variant="pillPrimary"
+              className="w-full sm:w-auto gap-1.5"
               data-testid="new-document-btn"
               onClick={() => setOpenNew(true)}
             >
-              <Plus className="h-4 w-4" />
-              {t("new_document_request")}
+              <Plus className="h-3.5 w-3.5" />
+              <span>{t("new_document_request")}</span>
             </Button>
             <NewDocumentRequest
               open={openNew}
@@ -91,11 +88,11 @@ export function DocumentsHeader({ state }: { state: DocumentsPageState }) {
               rows={rows}
               studentProfile={studentProfile}
               systemSettings={systemSettings}
-              onSuccess={load}
+              onSuccess={() => void load()}
             />
           </>
-        )}
-      </div>
-    </div>
+        )
+      }
+    />
   );
 }

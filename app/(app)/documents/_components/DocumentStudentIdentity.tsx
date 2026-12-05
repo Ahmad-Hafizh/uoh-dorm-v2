@@ -28,7 +28,10 @@ export function DocumentStudentIdentity({
         <span className="text-[10px] text-muted-foreground uppercase font-semibold block">
           {t("passport_number")}
         </span>
-        <span className="text-xs font-mono font-medium text-slate-800 mt-0.5 block">
+        <span
+          dir="ltr"
+          className="text-xs font-mono font-medium text-slate-800 mt-0.5 inline-block tabular-nums"
+        >
           {student?.passport_number || student?.passportNumber || "—"}
         </span>
       </div>
@@ -37,7 +40,10 @@ export function DocumentStudentIdentity({
         <span className="text-[10px] text-muted-foreground uppercase font-semibold block">
           {t("residency_number_label")}
         </span>
-        <span className="text-xs font-mono font-medium text-slate-800 mt-0.5 block">
+        <span
+          dir="ltr"
+          className="text-xs font-mono font-medium text-slate-800 mt-0.5 inline-block tabular-nums"
+        >
           {student?.residency_number || student?.residencyNumber || "—"}
         </span>
       </div>
@@ -46,7 +52,10 @@ export function DocumentStudentIdentity({
         <span className="text-[10px] text-muted-foreground uppercase font-semibold block">
           {t("current_residency_expiry")}
         </span>
-        <span className="text-xs font-mono font-medium text-slate-800 mt-0.5 block">
+        <span
+          dir="ltr"
+          className="text-xs font-mono font-medium text-slate-800 mt-0.5 inline-block tabular-nums"
+        >
           {student?.residency_expiry || student?.residencyExpiry || "—"}
         </span>
       </div>

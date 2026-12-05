@@ -24,7 +24,7 @@ export function DocumentsList({ state }: { state: DocumentsPageState }) {
         return (
           <Card
             key={r.id}
-            className={`p-5 border-slate-200 transition-colors ${
+            className={`p-4 sm:p-5 transition-colors ${
               isExpanded
                 ? "ring-2 ring-primary/20 border-primary/40 bg-slate-50/40"
                 : "hover:border-primary/30"
@@ -32,7 +32,7 @@ export function DocumentsList({ state }: { state: DocumentsPageState }) {
             data-testid={`doc-row-${r.id}`}
           >
             {/* Summary Row */}
-            <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start justify-between gap-3">
               <DocumentRequestSummary state={state} r={r} hasDynamicData={hasDynamicData} />
 
               {/* Row Action Buttons */}
@@ -62,7 +62,7 @@ export function DocumentsList({ state }: { state: DocumentsPageState }) {
                 {/* Dynamic Data View for Letter of Enrollment Requests */}
                 <DocumentLetterDetails state={state} r={r} />
 
-                {/* Render Gambar Paspor dan Dokumen Tinggal Secara Berdampingan */}
+                {/* Side-by-side Passport & Residency document preview cards */}
                 <DocumentDossierFiles state={state} r={r} student={student} />
               </div>
             )}
