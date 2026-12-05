@@ -1,7 +1,8 @@
 "use client";
 
-import { LogIn, Globe, Loader2 } from "lucide-react";
+import { Building2, Globe, Loader2, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
@@ -15,91 +16,98 @@ import { LoginPageState } from "../_lib/useLoginPage";
 
 export function LoginForm({ state }: { state: LoginPageState }) {
   const { lang, setLang, t, setEmail, setPassword, submit, email, password, loading } = state;
+
   return (
-    <div className="flex flex-col justify-center px-6 sm:px-14 py-10 relative">
-      {/* Language switcher */}
-      <div className="absolute top-6 end-6">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1.5"
-              data-testid="login-lang-switcher"
-            >
-              <Globe className="h-4 w-4" />
-              <span className="text-xs font-semibold">{lang.toUpperCase()}</span>
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => setLang("en")}>English</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setLang("ar")}>العربية</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+    <div className="flex min-h-dvh flex-col px-4 py-6 sm:px-10 sm:py-8">
+      {/* Safe top bar (mobile brand + language switcher, zero overlap on short/narrow screens) */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 lg:hidden min-w-0">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-primary-cta">
+            <Building2 className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-bold text-slate-900">{t("app_name")}</div>
+            <div className="truncate text-xs text-slate-500">{t("university_of_hail")}</div>
+          </div>
+        </div>
+
+        <div className="ms-auto shrink-0">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="pillSecondary"
+                className="min-h-10 sm:h-9 gap-1.5"
+                aria-label={t("language")}
+                data-testid="login-lang-switcher"
+              >
+                <Globe className="h-4 w-4 text-slate-500" />
+                <span className="text-xs font-semibold">{lang.toUpperCase()}</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="rounded-2xl">
+              <DropdownMenuItem onClick={() => setLang("en")}>English</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setLang("ar")}>العربية</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
 
-      <div className="mx-auto w-full max-w-md space-y-8">
-        {/* Mobile logo */}
-        <div className="lg:hidden flex items-center gap-3">
-          <div className="grid h-11 w-11 place-items-center rounded-lg bg-primary text-primary-foreground font-bold">
-            H
+      {/* Centered v2 Form Card */}
+      <div className="flex flex-1 items-center justify-center py-8">
+        <Card className="w-full max-w-md rounded-card border-border-subtle p-6 sm:p-8 shadow-card space-y-6">
+          <div className="space-y-1">
+            <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-slate-900">
+              {t("login_title")}
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500">{t("login_subtitle")}</p>
           </div>
-          <div>
-            <div className="text-sm font-bold">{t("app_name")}</div>
-            <div className="text-xs text-muted-foreground">{t("tagline")}</div>
-          </div>
-        </div>
 
-        <div>
-          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">
-            {t("login_title")}
-          </h2>
-          <p className="text-muted-foreground mt-2">{t("login_subtitle")}</p>
-        </div>
+          <form onSubmit={submit} className="space-y-4" data-testid="login-form">
+            <div className="space-y-2">
+              <Label htmlFor="email">{t("login_identifier")}</Label>
+              <Input
+                id="email"
+                type="text"
+                dir="ltr"
+                required
+                autoComplete="username"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                data-testid="login-email"
+                className="text-start"
+              />
+            </div>
 
-        {/* Login form */}
-        <form onSubmit={submit} className="space-y-4" data-testid="login-form">
-          <div className="space-y-2">
-            <Label htmlFor="email">{t("login_identifier")}</Label>
-            <Input
-              id="email"
-              type="text"
-              required
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              data-testid="login-email"
-              className="h-11"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="password">{t("password")}</Label>
-            <PasswordInput
-              id="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              data-testid="login-password"
-              className="h-11"
-            />
-          </div>
-          <Button
-            type="submit"
-            disabled={loading}
-            className="w-full h-11 gap-2"
-            data-testid="login-submit"
-          >
-            {loading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <>
-                <LogIn className="h-4 w-4" />
-                {t("sign_in")}
-              </>
-            )}
-          </Button>
-        </form>
+            <div className="space-y-2">
+              <Label htmlFor="password">{t("password")}</Label>
+              <PasswordInput
+                id="password"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                data-testid="login-password"
+              />
+            </div>
+
+            <Button
+              type="submit"
+              disabled={loading}
+              className="w-full min-h-10 gap-2"
+              data-testid="login-submit"
+            >
+              {loading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <>
+                  <LogIn className="h-4 w-4 rtl-flip" />
+                  <span>{t("sign_in")}</span>
+                </>
+              )}
+            </Button>
+          </form>
+        </Card>
       </div>
     </div>
   );

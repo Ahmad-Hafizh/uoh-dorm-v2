@@ -1,12 +1,15 @@
 "use client";
 
-import { AlertTriangle, ChevronDown, Download, RefreshCw } from "lucide-react";
+import { ChevronDown, Download, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ErrorState } from "@/components/shared/ErrorState";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { useAdminDashboard } from "../_lib/useAdminDashboard";
 import { AdminDashboardSkeleton } from "./AdminDashboardSkeleton";
 import { DashboardKpiRow } from "./DashboardKpiRow";
@@ -19,31 +22,13 @@ export function AdminDashboard() {
 
   if (state.error && !data) {
     return (
-      <div
-        className="mx-auto max-w-[1200px] flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/60 p-10 text-center"
-        data-testid="admin-dashboard-error"
-      >
-        <AlertTriangle className="mb-3 h-8 w-8 text-rose-500" />
-        <h2 className="text-base font-semibold text-slate-900">
-          {state.lang === "ar"
-            ? "تعذر تحميل بيانات لوحة التحكم"
-            : "Failed to load dashboard data"}
-        </h2>
-        <p className="mt-1 text-sm text-slate-600">
-          {state.lang === "ar"
-            ? "حدث خطأ أثناء الاتصال بالخادم. يرجى المحاولة مرة أخرى."
-            : "Something went wrong while connecting to the server. Please try again."}
-        </p>
-        <button
-          type="button"
-          onClick={() => void reload()}
-          disabled={refreshing}
-          data-testid="dashboard-retry-btn"
-          className="mt-4 inline-flex h-9 items-center gap-2 rounded-full border border-slate-300 bg-white px-5 text-xs font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-60"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-          <span>{state.lang === "ar" ? "إعادة المحاولة" : "Retry"}</span>
-        </button>
+      <div className="mx-auto max-w-[1200px]" data-testid="admin-dashboard-error">
+        <ErrorState
+          title={t("dash_load_error_title")}
+          message={t("dash_load_error_desc")}
+          onRetry={() => void reload()}
+          retrying={refreshing}
+        />
       </div>
     );
   }
@@ -75,53 +60,59 @@ export function AdminDashboard() {
   return (
     <div className="mx-auto max-w-[1200px] space-y-5" data-testid="admin-dashboard">
       {/* Header Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[26px] font-bold tracking-tight text-slate-900">{t("dashboard")}</h1>
+      <PageHeader
+        title={t("dashboard")}
+        actions={
+          <>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="pillSecondary"
+                  data-testid="dashboard-range-btn"
+                  className="gap-1.5"
+                >
+                  <span>{range === "7d" ? t("dash_last_7_days") : t("dash_last_30_days")}</span>
+                  <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-40 rounded-2xl">
+                <DropdownMenuItem onClick={() => setRange("7d")}>
+                  {t("dash_last_7_days")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setRange("30d")}>
+                  {t("dash_last_30_days")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
 
-        <div className="flex items-center gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                data-testid="dashboard-range-btn"
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
-              >
-                <span>{range === "7d" ? t("dash_last_7_days") : t("dash_last_30_days")}</span>
-                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-40 rounded-xl">
-              <DropdownMenuItem onClick={() => setRange("7d")}>
-                {t("dash_last_7_days")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setRange("30d")}>
-                {t("dash_last_30_days")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+            <Button
+              type="button"
+              variant="pillSecondary"
+              onClick={handleExportCsv}
+              data-testid="dashboard-export-btn"
+              className="gap-1.5"
+            >
+              <Download className="h-3.5 w-3.5 text-slate-500" />
+              <span>{t("dash_export_csv")}</span>
+            </Button>
 
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            data-testid="dashboard-export-btn"
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
-          >
-            <Download className="h-3.5 w-3.5 text-slate-500" />
-            <span>{t("dash_export_csv")}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void reload()}
-            title={t("dash_refresh")}
-            aria-label={t("dash_refresh")}
-            data-testid="dashboard-refresh-btn"
-            className="grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-          </button>
-        </div>
-      </div>
+            <Button
+              type="button"
+              variant="pillSecondary"
+              size="icon"
+              shape="pill"
+              onClick={() => void reload()}
+              title={t("dash_refresh")}
+              aria-label={t("dash_refresh")}
+              data-testid="dashboard-refresh-btn"
+              className="text-slate-600 hover:text-slate-900"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            </Button>
+          </>
+        }
+      />
 
       {/* 4 Calm Student KPI Cards */}
       <DashboardKpiRow state={state} data={data} />

@@ -1,139 +1,121 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
-import { Clock, CheckCircle2, XCircle, Download, X } from "lucide-react";
+import { CheckCircle2, Clock, Download, X, XCircle } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { fileDownloadUrl } from "@/components/shared/FileUpload";
 import { StudentDashboardState } from "../_lib/useStudentDashboard";
 
 export function DocumentUpdatesList({ state }: { state: StudentDashboardState }) {
-  const { visibleDocUpdates, handleDismiss, t, lang } = state;
+  const { visibleDocUpdates, handleDismiss, t } = state;
+
   return (
     <>
       {visibleDocUpdates.map((doc) => {
         const normStatus = (doc.status || "").toLowerCase();
-        let tone = {
-          bg: "bg-slate-50",
-          border: "border-slate-200",
-          text: "text-slate-900",
-          sub: "text-slate-700",
+
+        let iconMeta = {
           icon: Clock,
-          iconColor: "text-slate-500",
-          badgeClass: "bg-slate-100 text-slate-800",
+          iconWrap: "bg-slate-100 text-slate-600",
+          surface: "border-border-subtle bg-slate-50/50 hover:bg-white",
         };
 
         if (normStatus === "completed") {
-          tone = {
-            bg: "bg-emerald-50/90",
-            border: "border-emerald-200",
-            text: "text-emerald-950",
-            sub: "text-emerald-800",
+          iconMeta = {
             icon: CheckCircle2,
-            iconColor: "text-emerald-600",
-            badgeClass: "bg-emerald-100 text-emerald-800",
+            iconWrap: "bg-emerald-50 text-emerald-600",
+            surface: "border-border-subtle bg-slate-50/50 hover:bg-white",
           };
         } else if (normStatus === "approved") {
-          tone = {
-            bg: "bg-blue-50/90",
-            border: "border-blue-200",
-            text: "text-blue-950",
-            sub: "text-blue-800",
+          iconMeta = {
             icon: CheckCircle2,
-            iconColor: "text-blue-600",
-            badgeClass: "bg-blue-100 text-blue-800",
+            iconWrap: "bg-blue-50 text-primary",
+            surface: "border-border-subtle bg-slate-50/50 hover:bg-white",
           };
         } else if (normStatus === "in_progress") {
-          tone = {
-            bg: "bg-sky-50/90",
-            border: "border-sky-200",
-            text: "text-sky-950",
-            sub: "text-sky-800",
+          iconMeta = {
             icon: Clock,
-            iconColor: "text-sky-600",
-            badgeClass: "bg-sky-100 text-sky-800",
+            iconWrap: "bg-sky-50 text-sky-600",
+            surface: "border-border-subtle bg-slate-50/50 hover:bg-white",
           };
         } else if (normStatus === "rejected") {
-          tone = {
-            bg: "bg-rose-50/90",
-            border: "border-rose-200",
-            text: "text-rose-950",
-            sub: "text-rose-800",
+          iconMeta = {
             icon: XCircle,
-            iconColor: "text-rose-600",
-            badgeClass: "bg-rose-100 text-rose-800",
+            iconWrap: "bg-rose-100 text-rose-600",
+            surface: "border-rose-200 bg-rose-50/50",
           };
         }
 
-        const Icon = tone.icon;
+        const descriptionKey =
+          normStatus === "completed" &&
+          doc.request_type === "letter_of_enrollment" &&
+          doc.result_file_id
+            ? "doc_update_enrollment_ready"
+            : normStatus === "completed" && doc.request_type === "iqomah_renewal"
+              ? "doc_update_iqomah_completed"
+              : normStatus === "completed"
+                ? "doc_update_completed"
+                : normStatus === "in_progress"
+                  ? "doc_update_in_progress"
+                  : normStatus === "rejected"
+                    ? "doc_update_rejected"
+                    : "doc_update_generic";
+
+        const Icon = iconMeta.icon;
+
         return (
           <div
             key={doc.id}
-            className={`relative flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-lg border ${tone.border} ${tone.bg} p-3 sm:p-3.5 pe-9 shadow-sm transition-colors`}
+            className={`relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border p-3.5 sm:p-4 pe-11 transition-colors ${iconMeta.surface}`}
             data-testid={`doc-update-card-${doc.id}`}
           >
             {/* Dismiss / Mark Read Button */}
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
+              shape="pill"
               onClick={(e) => handleDismiss(doc.id, e)}
-              className="absolute top-2.5 end-2.5 p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-black/5 transition-colors"
+              className="absolute top-2.5 end-2.5 h-8 w-8 sm:h-7 sm:w-7 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
               title={t("dismiss")}
               aria-label={t("dismiss")}
               data-testid={`dismiss-doc-${doc.id}`}
             >
               <X className="h-3.5 w-3.5" />
-            </button>
+            </Button>
 
-            <div className="flex items-start gap-2.5 min-w-0">
-              <Icon className={`h-4 w-4 ${tone.iconColor} shrink-0 mt-0.5`} />
+            <div className="flex items-start gap-3 min-w-0">
+              <span
+                className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${iconMeta.iconWrap}`}
+              >
+                <Icon className="h-4 w-4" />
+              </span>
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className={`text-xs font-bold ${tone.text}`}>{t(doc.request_type)}</span>
-                  <Badge className={`${tone.badgeClass} text-[9px] px-1.5 py-0 h-4`}>
-                    {t(doc.status)}
-                  </Badge>
+                  <span className="text-xs font-bold text-slate-900">{t(doc.request_type)}</span>
+                  <StatusBadge status={normStatus} />
                   {doc.is_unread && (
                     <span
-                      className="inline-block h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse"
-                      title="Unread"
+                      className="inline-block h-1.5 w-1.5 rounded-full bg-rose-500 animate-pulse"
+                      title={t("unread")}
+                      aria-label={t("unread")}
                     />
                   )}
-                  <span className="text-[10px] text-muted-foreground tabular-nums">
-                    {doc.updated_at ? new Date(doc.updated_at).toLocaleDateString() : ""}
-                  </span>
+                  {doc.updated_at && (
+                    <span dir="ltr" className="text-[11px] text-slate-500 tabular-nums">
+                      {new Date(doc.updated_at).toLocaleDateString()}
+                    </span>
+                  )}
                 </div>
 
-                <p className={`text-xs ${tone.sub} leading-relaxed line-clamp-2`}>
-                  {normStatus === "completed" &&
-                  doc.request_type === "letter_of_enrollment" &&
-                  doc.result_file_id
-                    ? lang === "ar"
-                      ? "تم اعتماد الخطاب وتوقيعه. يمكنك تحميل النسخة الإلكترونية (PDF) الآن."
-                      : "Your letter of enrollment has been finalized. Download PDF now."
-                    : normStatus === "completed" && doc.request_type === "iqomah_renewal"
-                      ? lang === "ar"
-                        ? "تم استكمال تجديد الإقامة. يرجى تحديث بيانات الإقامة في ملفك الشخصي."
-                        : "Iqomah renewal completed. Please update your profile."
-                      : normStatus === "completed"
-                        ? lang === "ar"
-                          ? "تم استكمال معالجة طلبك بنجاح."
-                          : "Your document request has been completed successfully."
-                        : normStatus === "in_progress"
-                          ? lang === "ar"
-                            ? "طلبك قيد المعالجة من قبل إدارة السكن والجوازات."
-                            : "Your document request is currently being processed."
-                          : normStatus === "rejected"
-                            ? lang === "ar"
-                              ? "تم رفض الطلب من قبل الإدارة."
-                              : "Your document request has been rejected."
-                            : lang === "ar"
-                              ? "تم تحديث حالة طلبك من قبل الإدارة."
-                              : "Your document request has been updated."}
+                <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
+                  {t(descriptionKey)}
                 </p>
 
                 {doc.admin_note && (
-                  <div className="mt-1 text-[11px] italic bg-white/70 rounded px-2 py-0.5 border border-black/5 text-slate-800 line-clamp-1">
-                    <span className="font-semibold not-italic text-slate-600">
+                  <div className="mt-1 rounded-lg border border-border-subtle bg-white px-2.5 py-1 text-[11px] italic text-slate-700 line-clamp-1">
+                    <span className="font-semibold not-italic text-slate-500">
                       {t("admin_note")}:{" "}
                     </span>
                     &ldquo;{doc.admin_note}&rdquo;
@@ -142,13 +124,13 @@ export function DocumentUpdatesList({ state }: { state: StudentDashboardState })
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end sm:self-center">
               {normStatus === "completed" && doc.result_file_id && (
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="pillSecondary"
                   asChild
-                  className="gap-1 h-7 text-xs bg-white text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 border-emerald-300 font-medium px-2.5 shadow-xs"
+                  className="gap-1.5 border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
                 >
                   <a
                     href={fileDownloadUrl(doc.result_file_id)}
@@ -156,31 +138,24 @@ export function DocumentUpdatesList({ state }: { state: StudentDashboardState })
                     rel="noopener noreferrer"
                     download
                   >
-                    <Download className="h-3 w-3 text-emerald-600" />
+                    <Download className="h-3.5 w-3.5 text-emerald-600" />
                     <span>{t("download_letter")}</span>
                   </a>
                 </Button>
               )}
               {normStatus === "completed" && doc.request_type === "iqomah_renewal" && (
-                <Link href="/profile">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs bg-white text-primary border-primary/30 px-2.5"
-                  >
-                    {t("update_profile_now")}
-                  </Button>
-                </Link>
-              )}
-              <Link href="/documents">
                 <Button
+                  asChild
                   size="sm"
-                  variant="ghost"
-                  className={`${tone.text} hover:bg-white/60 h-7 text-xs px-2`}
+                  variant="pillSecondary"
+                  className="border-primary/30 text-primary hover:bg-blue-50"
                 >
-                  {t("view")}
+                  <Link href="/profile">{t("update_profile_now")}</Link>
                 </Button>
-              </Link>
+              )}
+              <Button asChild size="sm" variant="pillSecondary">
+                <Link href="/documents">{t("view")}</Link>
+              </Button>
             </div>
           </div>
         );

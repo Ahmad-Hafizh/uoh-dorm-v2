@@ -852,6 +852,28 @@ export const translations = {
     active: "Active",
     status_in_review: "In review",
     status_open: "Open",
+    // Dashboard & Auth v2 alignment
+    dash_load_error_title: "Failed to load dashboard data",
+    dash_load_error_desc:
+      "Something went wrong while connecting to the server. Please try again.",
+    unread: "Unread",
+    doc_update_enrollment_ready:
+      "Your letter of enrollment has been finalized. Download PDF now.",
+    doc_update_iqomah_completed:
+      "Iqomah renewal completed. Please update your profile.",
+    doc_update_completed: "Your document request has been completed successfully.",
+    doc_update_in_progress: "Your document request is currently being processed.",
+    doc_update_rejected: "Your document request has been rejected.",
+    doc_update_generic: "Your document request has been updated.",
+    rel_just_now: "Just now",
+    rel_minutes_ago: "{count}m ago",
+    rel_hours_ago: "{count}h ago",
+    rel_days_ago: "{count}d ago",
+    university_of_hail: "University of Hail",
+    login_stat_students: "Students",
+    login_stat_nationalities: "Nationalities",
+    login_stat_buildings: "Buildings",
+    password_changed_relogin_desc: "Please sign in again using your new password.",
   },
   ar: {
     app_name: "سكن حائل",
@@ -1695,5 +1717,26 @@ export const translations = {
     active: "نشط",
     status_in_review: "قيد المراجعة",
     status_open: "مفتوح",
+    // Dashboard & Auth v2 alignment
+    dash_load_error_title: "تعذر تحميل بيانات لوحة التحكم",
+    dash_load_error_desc: "حدث خطأ أثناء الاتصال بالخادم. يرجى المحاولة مرة أخرى.",
+    unread: "غير مقروء",
+    doc_update_enrollment_ready:
+      "تم اعتماد الخطاب وتوقيعه. يمكنك تحميل النسخة الإلكترونية (PDF) الآن.",
+    doc_update_iqomah_completed:
+      "تم استكمال تجديد الإقامة. يرجى تحديث بيانات الإقامة في ملفك الشخصي.",
+    doc_update_completed: "تم استكمال معالجة طلبك بنجاح.",
+    doc_update_in_progress: "طلبك قيد المعالجة من قبل إدارة السكن والجوازات.",
+    doc_update_rejected: "تم رفض الطلب من قبل الإدارة.",
+    doc_update_generic: "تم تحديث حالة طلبك من قبل الإدارة.",
+    rel_just_now: "الآن",
+    rel_minutes_ago: "منذ {count} د",
+    rel_hours_ago: "منذ {count} س",
+    rel_days_ago: "منذ {count} ي",
+    university_of_hail: "جامعة حائل",
+    login_stat_students: "الطلاب",
+    login_stat_nationalities: "الجنسيات",
+    login_stat_buildings: "المباني",
+    password_changed_relogin_desc: "يرجى تسجيل الدخول مرة أخرى باستخدام كلمة المرور الجديدة.",
   },
 };
