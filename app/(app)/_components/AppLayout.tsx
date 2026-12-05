@@ -27,7 +27,13 @@ import { useI18n } from "@/context/I18nContext";
 import { useNotifications } from "@/context/NotificationsContext";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -60,15 +66,15 @@ function NavItem({
       data-testid={testid}
       className={`group flex items-center gap-3.5 rounded-xl px-3.5 py-2.5 text-[14px] transition-colors min-w-0 ${
         isActive
-          ? "bg-neutral-100 text-neutral-950 font-semibold"
-          : "text-neutral-500 font-medium hover:bg-neutral-100/70 hover:text-neutral-900"
+          ? "bg-slate-100 text-slate-900 font-semibold"
+          : "text-slate-500 font-medium hover:bg-slate-100/70 hover:text-slate-900"
       }`}
     >
       <Icon
         className={`h-[18px] w-[18px] shrink-0 transition-colors ${
           isActive
-            ? "text-neutral-950 stroke-[2.2]"
-            : "text-neutral-400 stroke-[1.75] group-hover:text-neutral-700"
+            ? "text-slate-900 stroke-[2.2]"
+            : "text-slate-400 stroke-[1.75] group-hover:text-slate-700"
         }`}
       />
       <span className="truncate flex-1 min-w-0">{label}</span>
@@ -82,7 +88,7 @@ function NumberBadge({ count, testid }: { count?: number; testid: string }) {
   if (!count) return null;
   return (
     <span
-      className="ms-auto grid min-w-[20px] h-5 px-1.5 place-items-center rounded-full bg-red-500 text-white text-[10px] font-bold tabular-nums shrink-0"
+      className="ms-auto grid min-w-[20px] h-5 px-1.5 place-items-center rounded-full bg-rose-500 text-white text-[10px] font-bold tabular-nums shrink-0"
       data-testid={testid}
     >
       {count > 99 ? "99+" : count}
@@ -130,7 +136,7 @@ function SidebarContent({
         <Link
           href="/"
           onClick={onNav}
-          className="inline-flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300"
+          className="inline-flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
           title={t("app_full")}
         >
           <Image
@@ -207,9 +213,9 @@ function SidebarContent({
               />
             ) : docsIncomplete ? (
               <span
-                className="ms-auto grid h-5 w-5 place-items-center rounded-full bg-red-500 text-white text-[10px] font-bold shrink-0"
+                className="ms-auto grid h-5 w-5 place-items-center rounded-full bg-rose-500 text-white text-[10px] font-bold shrink-0"
                 data-testid="profile-badge-missing"
-                title="Missing documents"
+                title={t("missing_documents")}
               >
                 !
               </span>
@@ -231,22 +237,22 @@ function SidebarContent({
             <button
               type="button"
               data-testid="user-menu"
-              className="flex w-full items-center gap-3 rounded-2xl p-2 hover:bg-neutral-100/80 transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300"
+              className="flex w-full items-center gap-3 rounded-2xl p-2 hover:bg-slate-100/80 transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
             >
               <Avatar className="h-10 w-10 shrink-0">
-                <AvatarFallback className="bg-neutral-100 text-neutral-700 text-xs font-semibold">
+                <AvatarFallback className="bg-slate-100 text-slate-700 text-xs font-semibold">
                   {initials}
                 </AvatarFallback>
               </Avatar>
               <div className="min-w-0 flex-1 leading-tight">
-                <div className="text-[13px] font-semibold text-neutral-900 truncate">
+                <div className="text-[13px] font-semibold text-slate-900 truncate">
                   {userName}
                 </div>
-                <div className="text-[11px] text-neutral-400 truncate mt-0.5">
+                <div className="text-[11px] text-slate-400 truncate mt-0.5">
                   {userSubtitle}
                 </div>
               </div>
-              <span className="grid h-8 w-8 place-items-center rounded-lg text-neutral-400 shrink-0">
+              <span className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 shrink-0">
                 <MoreVertical className="h-4 w-4" />
               </span>
             </button>
@@ -278,7 +284,7 @@ function SidebarContent({
               className="justify-between"
             >
               <span>English</span>
-              {lang === "en" && <Check className="h-3.5 w-3.5 text-neutral-900" />}
+              {lang === "en" && <Check className="h-3.5 w-3.5 text-slate-900" />}
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => setLang("ar")}
@@ -286,7 +292,7 @@ function SidebarContent({
               className="justify-between"
             >
               <span>العربية</span>
-              {lang === "ar" && <Check className="h-3.5 w-3.5 text-neutral-900" />}
+              {lang === "ar" && <Check className="h-3.5 w-3.5 text-slate-900" />}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -294,7 +300,7 @@ function SidebarContent({
               className="text-destructive focus:text-destructive"
               data-testid="user-menu-logout"
             >
-              <LogOut className="me-2 h-4 w-4" />
+              <LogOut className="me-2 h-4 w-4 rtl-flip" />
               {t("sign_out")}
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -307,7 +313,7 @@ function SidebarContent({
 // ─── Layout (default export) ──────────────────────────────────────────────────
 export default function Layout({ children }: { children: React.ReactNode }) {
   const { data: session } = useSession(); // ✅ Better Auth
-  const { t, lang } = useI18n();
+  const { t, lang, setLang, dir } = useI18n();
   const { counts } = useNotifications();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [studentProfile, setStudentProfile] = useState<{
@@ -357,9 +363,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50/80">
+    <div className="min-h-dvh bg-slate-50/80">
       {/* ── Desktop floating rounded sidebar ─────────────── */}
-      <aside className="hidden lg:flex fixed inset-y-3 start-3 w-[264px] rounded-3xl bg-white border border-neutral-200/70 shadow-[0_4px_24px_rgba(15,23,42,0.05)] z-30 overflow-hidden print:hidden">
+      <aside className="hidden lg:flex fixed inset-y-3 start-3 w-[264px] rounded-3xl bg-white border border-border-subtle shadow-shell z-30 overflow-hidden print:hidden">
         <SidebarContent
           docsIncomplete={docsIncomplete}
           counts={counts}
@@ -373,39 +379,74 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* ── Content wrapper ──────────────────────────────── */}
-      <div className="lg:ps-[288px] min-h-screen flex flex-col print:ps-0 print:m-0">
-        {/* Mobile-only menu trigger (no top bar on desktop) */}
-        <div className="lg:hidden flex items-center gap-2 px-4 pt-4 print:hidden">
-          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-            <SheetTrigger asChild>
-              <Button
-                variant="outline"
-                size="icon"
-                className="rounded-xl bg-white shadow-xs"
-                data-testid="menu-toggle"
+      <div className="lg:ps-[288px] min-h-dvh flex flex-col print:ps-0 print:m-0">
+        {/* Mobile sticky topbar (hidden on desktop) */}
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-border-subtle bg-white/90 px-4 backdrop-blur-md lg:hidden print:hidden">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+              <SheetTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-10 w-10 shrink-0 rounded-full border-slate-200 bg-white shadow-control"
+                  aria-label={t("open_menu")}
+                  data-testid="menu-toggle"
+                >
+                  <Menu className="h-5 w-5" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent
+                side={dir === "rtl" ? "right" : "left"}
+                className="w-[272px] p-0 pb-[max(1rem,env(safe-area-inset-bottom))] overflow-hidden rounded-e-3xl"
               >
-                <Menu className="h-5 w-5" />
-              </Button>
-            </SheetTrigger>
-            <SheetContent
-              side={lang === "ar" ? "right" : "left"}
-              className="w-[272px] p-0 overflow-hidden rounded-e-3xl"
+                <SheetTitle className="sr-only">{t("app_name")}</SheetTitle>
+                <SheetDescription className="sr-only">{t("tagline")}</SheetDescription>
+                <SidebarContent
+                  onNav={() => setMobileOpen(false)}
+                  docsIncomplete={docsIncomplete}
+                  counts={counts}
+                  role={role}
+                  userName={userName}
+                  userSubtitle={userSubtitle}
+                  initials={initials}
+                  onProfile={handleProfile}
+                  onSignOut={handleSignOut}
+                />
+              </SheetContent>
+            </Sheet>
+
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+              title={t("app_full")}
             >
-              <SheetTitle className="sr-only">{t("app_name")}</SheetTitle>
-              <SidebarContent
-                onNav={() => setMobileOpen(false)}
-                docsIncomplete={docsIncomplete}
-                counts={counts}
-                role={role}
-                userName={userName}
-                userSubtitle={userSubtitle}
-                initials={initials}
-                onProfile={handleProfile}
-                onSignOut={handleSignOut}
+              <Image
+                src="/uoh-crest.png"
+                alt={t("app_full")}
+                width={26}
+                height={33}
+                className="h-7 w-auto object-contain shrink-0"
+                priority
               />
-            </SheetContent>
-          </Sheet>
-        </div>
+              <span className="truncate text-sm font-bold tracking-tight text-slate-900">
+                {t("app_name")}
+              </span>
+            </Link>
+          </div>
+
+          <Button
+            type="button"
+            variant="pillSecondary"
+            size="sm"
+            onClick={() => setLang(lang === "ar" ? "en" : "ar")}
+            className="min-h-10 shrink-0 px-3 gap-1.5"
+            aria-label={t("language")}
+            data-testid="mobile-lang-toggle"
+          >
+            <Globe className="h-3.5 w-3.5" />
+            <span>{lang === "ar" ? "EN" : "العربية"}</span>
+          </Button>
+        </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 print:p-0 print:m-0">{children}</main>
       </div>

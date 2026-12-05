@@ -15,6 +15,9 @@ const badgeVariants = cva(
         destructive:
           "border-transparent bg-destructive text-destructive-foreground shadow hover:bg-destructive/80",
         warning: "border-transparent bg-amber-500 text-white shadow hover:bg-amber-600",
+        success: "border-emerald-200 bg-emerald-50 text-emerald-700",
+        info: "border-sky-200 bg-sky-50 text-sky-700",
+        neutral: "border-slate-200 bg-slate-100 text-slate-700",
         outline: "text-foreground",
       },
     },
@@ -24,12 +27,16 @@ const badgeVariants = cva(
   },
 );
 
-function Badge({
-  className,
-  variant,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement> & VariantProps<typeof badgeVariants>) {
-  return <div className={cn(badgeVariants({ variant }), className)} {...props} />;
+export interface BadgeProps
+  extends React.HTMLAttributes<HTMLDivElement>,
+    VariantProps<typeof badgeVariants> {
+  pill?: boolean;
+}
+
+function Badge({ className, variant, pill, ...props }: BadgeProps) {
+  return (
+    <div className={cn(badgeVariants({ variant }), pill && "rounded-full", className)} {...props} />
+  );
 }
 
 export { Badge, badgeVariants };
