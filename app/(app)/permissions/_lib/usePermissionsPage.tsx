@@ -7,9 +7,10 @@ import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/context/NotificationsContext";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import {
   AlertTriangle,
+  ArrowRight,
   Car,
   Home,
   Navigation,
@@ -18,6 +19,7 @@ import {
   Check,
   X,
   XCircle,
+  Loader2,
 } from "lucide-react";
 import { FileThumb } from "@/components/shared/FilePreview";
 import { toast } from "sonner";
@@ -30,7 +32,6 @@ import {
   PermissionType,
 } from "./types";
 import { isDefaultOrLegacyNote, customZodResolver, getDistanceMeters } from "./utils";
-import { statusBadge } from "../_components/statusBadge";
 
 // Determine if 24 hours have passed since scheduled start_date (Auto Start Journey)
 function isPast24Hours(startDateStr?: string | null): boolean {
@@ -48,8 +49,10 @@ export function usePermissionsPage() {
   const isStaff = !!user && (user.role === "admin" || user.role === "staff");
   const isAdmin = !!user && user.role === "admin";
   const [rows, setRows] = useState<Permission[]>([]);
-  // true once the first load succeeded; until then pages show skeletons
+  // true once the first load settled; until then pages show skeletons
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const [openNew, setOpenNew] = useState(false);
   const [edit, setEdit] = useState<Permission | null>(null);
   const [studentEditTarget, setStudentEditTarget] = useState<Permission | null>(null);
@@ -205,17 +208,32 @@ export function usePermissionsPage() {
       try {
         const res = await api.get<Permission[]>("/permissions");
         setRows(res.data);
+        setLoadError(null);
         setLoaded(true);
         if (!silent) {
           void refreshNotifications();
         }
       } catch (e) {
-        if (!silent && loadedRef.current)
-          toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+        const errMsg = formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined);
+        if (!loadedRef.current) {
+          setLoadError(errMsg);
+          setLoaded(true);
+        } else if (!silent) {
+          toast.error(errMsg);
+        }
       }
     },
     [refreshNotifications],
   );
+
+  const retryLoad = useCallback(async () => {
+    setRetrying(true);
+    try {
+      await load();
+    } finally {
+      setRetrying(false);
+    }
+  }, [load]);
 
   const patchLocalRow = useCallback((updated: Permission) => {
     setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
@@ -245,7 +263,7 @@ export function usePermissionsPage() {
     setSaving(true);
     try {
       await api.post("/permissions", data);
-      toast.success(t("submit") + " OK");
+      toast.success(t("perm_submitted_toast"));
       setOpenNew(false);
       reset({
         permission_type: "OUT_OF_TOWN",
@@ -307,7 +325,7 @@ export function usePermissionsPage() {
         admin_note: edit.admin_note,
       });
       patchLocalRow(res.data);
-      toast.success("Updated");
+      toast.success(t("permission_updated"));
       setEdit(null);
       void refreshNotifications();
       void load({ silent: true });
@@ -386,7 +404,7 @@ export function usePermissionsPage() {
     try {
       const res = await api.patch<Permission>(`/permissions/${permissionId}`, { status: "ACTIVE" });
       patchLocalRow(res.data);
-      toast.success(t("start_journey") + " OK");
+      toast.success(t("perm_journey_started_toast"));
       void load({ silent: true });
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
@@ -412,7 +430,7 @@ export function usePermissionsPage() {
       // If geofencing is enabled, verify GPS coordinates
       if (geo && geo.enabled) {
         if (!("geolocation" in navigator)) {
-          toast.error("Geolocation is not supported by your browser");
+          toast.error(t("geolocation_not_supported"));
           setActionLoadingId(null);
           return;
         }
@@ -471,7 +489,7 @@ export function usePermissionsPage() {
           status: "COMPLETED",
         });
         patchLocalRow(res.data);
-        toast.success(t("i_have_returned") + " OK");
+        toast.success(t("perm_returned_toast"));
         void load({ silent: true });
         setActionLoadingId(null);
       }
@@ -483,7 +501,7 @@ export function usePermissionsPage() {
   // Admin Capture Current Location for Geofence
   const handleCaptureAdminLocation = () => {
     if (!("geolocation" in navigator)) {
-      toast.error("Geolocation is not supported");
+      toast.error(t("geolocation_not_supported"));
       return;
     }
     toast.info(t("acquiring_gps"));
@@ -596,70 +614,73 @@ export function usePermissionsPage() {
       !isCurrentlyActive && normStatus === "APPROVED" && isStartReached(r.start_date);
     const isOverdue = isCurrentlyActive && isPastEndDate(r.end_date);
 
+    const isActionBusy = actionLoadingId === r.id;
+
     return (
       <Card
         key={r.id}
-        className={`p-5 border-slate-200 transition-all ${
+        className={`p-4 sm:p-5 transition-all ${
           isOverdue
-            ? "ring-2 ring-rose-500/50 bg-rose-50/30 border-rose-300"
+            ? "border-rose-300 bg-rose-50/40 ring-1 ring-rose-200"
             : isCurrentlyActive
-              ? "ring-2 ring-emerald-500/30 bg-emerald-50/20"
+              ? "border-emerald-300 bg-emerald-50/30 ring-1 ring-emerald-200"
               : "hover:border-primary/30"
         }`}
         data-testid={`perm-${r.id}`}
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge
-                variant="secondary"
-                className="bg-primary/10 text-primary hover:bg-primary/15 text-[10px]"
-              >
-                {t(normType) || t(r.permission_type) || normType}
-              </Badge>
-              {statusBadge(effectiveStatus, t)}
-              {isOverdue && (
-                <Badge
-                  variant="destructive"
-                  className="bg-rose-600 hover:bg-rose-700 text-white text-[10px] gap-1 animate-pulse"
-                >
-                  <AlertTriangle className="h-3 w-3" />
-                  {t("overstay_badge")}
-                </Badge>
+              <StatusBadge
+                tone="info"
+                label={t(normType) || t(r.permission_type) || normType}
+              />
+              <StatusBadge
+                status={effectiveStatus}
+                dot={isCurrentlyActive}
+                label={t(effectiveStatus) || t(effectiveStatus.toLowerCase()) || effectiveStatus}
+              />
+              {isOverdue && <StatusBadge status="overstay" dot className="animate-pulse" />}
+              {isStaff && (
+                <span className="text-xs font-medium text-muted-foreground">· {r.user_name}</span>
               )}
-              {isStaff && <span className="text-xs text-muted-foreground">· {r.user_name}</span>}
             </div>
 
-            <h3 className="text-base font-semibold mt-2 text-slate-900">
-              {r.destination || r.overnight_address || t(normType) || "Trip"}
+            <h3 className="mt-2 text-base font-semibold text-slate-900">
+              {r.destination || r.overnight_address || t(normType) || t("perm_trip_fallback")}
             </h3>
 
             {/* Contextual Dynamic Details */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 mt-1">
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
               {r.transportation_mode && (
                 <span className="inline-flex items-center gap-1">
                   <Car className="h-3.5 w-3.5 text-slate-400" />
-                  {t(`transport_${r.transportation_mode}`) || r.transportation_mode}
+                  <span>{t(`transport_${r.transportation_mode}`) || r.transportation_mode}</span>
                 </span>
               )}
               {r.overnight_address && (
                 <span className="inline-flex items-center gap-1">
                   <Home className="h-3.5 w-3.5 text-slate-400" />
-                  {r.overnight_address}
+                  <span>{r.overnight_address}</span>
                 </span>
               )}
               {r.emergency_contact && (
-                <span className="text-slate-500">
-                  {t("emergency_contact")}: {r.emergency_contact}
+                <span className="inline-flex items-center gap-1 text-slate-500">
+                  <span>{t("emergency_contact")}:</span>
+                  <span dir="ltr" className="tabular-nums">
+                    {r.emergency_contact}
+                  </span>
                 </span>
               )}
             </div>
 
-            <div className="text-sm text-slate-600 mt-1 tabular-nums font-mono">
-              {r.start_date} → {r.end_date}
+            <div className="mt-1.5 inline-flex items-center gap-1.5 font-mono text-xs sm:text-sm text-slate-600 tabular-nums">
+              <span dir="ltr">{r.start_date}</span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400 rtl-flip" />
+              <span dir="ltr">{r.end_date}</span>
             </div>
 
-            <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">{r.reason}</p>
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{r.reason}</p>
 
             {/* Ticket Preview if attached */}
             {r.ticket_attachment_id && (
@@ -674,8 +695,8 @@ export function usePermissionsPage() {
 
             {/* Admin Note */}
             {r.admin_note && (
-              <div className="mt-3 rounded-md bg-slate-50 border border-slate-200 p-3">
-                <div className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mb-1">
+              <div className="mt-3 rounded-2xl border border-border-subtle bg-slate-50/80 p-3">
+                <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                   {t("admin_note")}
                 </div>
                 <div className="text-sm text-slate-700">{r.admin_note}</div>
@@ -684,11 +705,11 @@ export function usePermissionsPage() {
 
             {/* Late Return Alert Warning */}
             {isOverdue && (
-              <div className="mt-3 rounded-md bg-rose-100/90 border border-rose-300 p-3 flex items-start gap-2.5 text-rose-900">
-                <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+              <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50/90 p-3 text-rose-900">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
                 <div className="text-xs">
                   <div className="font-semibold">{t("late_return_alert_title")}</div>
-                  <div className="mt-0.5 text-rose-800 leading-relaxed">
+                  <div className="mt-0.5 leading-relaxed text-rose-800">
                     {t("late_return_alert_student_desc").replace("{date}", r.end_date)}
                   </div>
                 </div>
@@ -697,27 +718,31 @@ export function usePermissionsPage() {
           </div>
 
           {/* Action Buttons */}
-          <div className="flex flex-col items-end gap-2 shrink-0">
+          <div className="flex w-full sm:w-auto flex-wrap items-center justify-end gap-2 shrink-0">
             {/* Staff Quick Action Shortcuts & Review */}
             {isStaff && (
-              <div className="flex items-center gap-1.5 flex-wrap justify-end">
+              <>
                 {normStatus === "PENDING" && (
                   <>
                     <Button
                       size="sm"
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1 h-8 px-2.5 text-xs"
-                      disabled={actionLoadingId === r.id}
+                      className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
+                      disabled={isActionBusy}
                       onClick={() => handleQuickStaffApprove(r.id)}
                       data-testid={`quick-approve-${r.id}`}
                     >
-                      <Check className="h-3.5 w-3.5" />
-                      {t("approve")}
+                      {isActionBusy ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Check className="h-3.5 w-3.5" />
+                      )}
+                      <span>{t("approve")}</span>
                     </Button>
                     <Button
                       size="sm"
                       variant="destructive"
-                      className="gap-1 h-8 px-2.5 text-xs"
-                      disabled={actionLoadingId === r.id}
+                      className="gap-1.5"
+                      disabled={isActionBusy}
                       onClick={() => {
                         setRejectTarget(r);
                         setRejectNote("");
@@ -725,33 +750,32 @@ export function usePermissionsPage() {
                       data-testid={`quick-reject-${r.id}`}
                     >
                       <X className="h-3.5 w-3.5" />
-                      {t("reject")}
+                      <span>{t("reject")}</span>
                     </Button>
                   </>
                 )}
                 <Button
-                  variant="outline"
+                  variant="pillSecondary"
                   size="sm"
-                  className="h-8 text-xs"
                   onClick={() => setEdit({ ...r })}
                   data-testid={`review-perm-${r.id}`}
                 >
                   {t("update")}
                 </Button>
-              </div>
+              </>
             )}
 
             {/* Student Edit Button when status is PENDING */}
             {!isStaff && normStatus === "PENDING" && (
               <Button
-                variant="outline"
+                variant="pillSecondary"
                 size="sm"
-                className="gap-1.5 h-8 text-xs"
+                className="gap-1.5"
                 onClick={() => openEditDialogForStudent(r)}
                 data-testid={`edit-perm-${r.id}`}
               >
                 <Pencil className="h-3.5 w-3.5" />
-                {t("edit")}
+                <span>{t("edit")}</span>
               </Button>
             )}
 
@@ -759,40 +783,49 @@ export function usePermissionsPage() {
             {!isStaff && canStart && (
               <Button
                 size="sm"
-                className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
-                disabled={actionLoadingId === r.id}
+                className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
+                disabled={isActionBusy}
                 onClick={() => handleStartJourney(r.id)}
                 data-testid={`start-journey-${r.id}`}
               >
-                <Navigation className="h-3.5 w-3.5" />
-                {t("start_journey")}
+                {isActionBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Navigation className="h-3.5 w-3.5" />
+                )}
+                <span>{t("start_journey")}</span>
               </Button>
             )}
 
             {!isStaff && normStatus === "APPROVED" && !isAutoStarted && (
               <Button
-                variant="outline"
+                variant="pillSecondary"
                 size="sm"
-                className="border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 gap-1.5 h-8 text-xs"
-                disabled={actionLoadingId === r.id}
+                className="gap-1.5 border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                disabled={isActionBusy}
                 onClick={() => setCancellingPermission(r)}
                 data-testid={`cancel-trip-${r.id}`}
               >
                 <XCircle className="h-3.5 w-3.5" />
-                {t("cancel_trip")}
+                <span>{t("cancel_trip")}</span>
               </Button>
             )}
 
             {!isStaff && isCurrentlyActive && (
               <Button
+                variant="pillPrimary"
                 size="sm"
-                className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5"
-                disabled={actionLoadingId === r.id}
+                className="gap-1.5"
+                disabled={isActionBusy}
                 onClick={() => handleStudentReturnWithGeofence(r.id)}
                 data-testid={`return-journey-${r.id}`}
               >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                {t("i_have_returned")}
+                {isActionBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                )}
+                <span>{t("i_have_returned")}</span>
               </Button>
             )}
           </div>
@@ -803,6 +836,9 @@ export function usePermissionsPage() {
 
   return {
     loaded,
+    loadError,
+    retrying,
+    retryLoad,
     t,
     lang,
     user,

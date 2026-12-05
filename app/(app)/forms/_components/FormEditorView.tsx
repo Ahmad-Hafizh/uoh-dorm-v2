@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import axios from "axios";
@@ -12,7 +13,16 @@ import { DEFAULT_RADIUS, MAX_RADIUS, MIN_RADIUS } from "@/lib/forms/geo";
 import { formStatus } from "@/lib/forms/schedule";
 import type { AdminFormDto } from "../_lib/types";
 import { toDatetimeLocal } from "../_lib/utils";
-import { MapPicker, type LatLng } from "./MapPicker";
+import type { LatLng } from "@/components/shared/MapPicker";
+import { Skeleton } from "@/components/ui/skeleton";
+
+const MapPicker = dynamic(
+  () => import("@/components/shared/MapPicker").then((m) => m.MapPicker),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="h-44 w-full rounded-xl" />,
+  },
+);
 import { LocationDialog } from "./LocationDialog";
 import { FieldBuilder } from "./FieldBuilder";
 import { FormPreviewCard } from "./FormPreviewCard";

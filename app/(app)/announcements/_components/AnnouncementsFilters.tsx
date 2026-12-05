@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -17,25 +18,28 @@ export function AnnouncementsFilters({ state }: { state: AnnouncementsPageState 
   const { t, search, setSearch, selectedCategory, setSelectedCategory, tabFilter, setTabFilter } =
     state;
   return (
-    <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
+    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:flex-1">
         {/* Search Bar */}
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <div className="relative w-full sm:flex-1 sm:max-w-sm">
+          <Search className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder={t("search_announcements")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="ps-9 pe-8 h-9 text-sm"
+            className="rounded-full bg-white border-slate-200 shadow-control ps-9 pe-10"
           />
           {search && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={() => setSearch("")}
-              className="absolute end-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              aria-label={t("ann_clear_search")}
+              className="absolute end-1 top-1/2 -translate-y-1/2 h-8 w-8 text-muted-foreground hover:text-foreground"
             >
               <X className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           )}
         </div>
 
@@ -44,7 +48,7 @@ export function AnnouncementsFilters({ state }: { state: AnnouncementsPageState 
           value={selectedCategory}
           onValueChange={(val) => setSelectedCategory(val as CategoryType | "ALL")}
         >
-          <SelectTrigger className="w-full sm:w-[210px] h-9 text-xs">
+          <SelectTrigger className="w-full sm:w-[200px] rounded-full bg-white border-slate-200 shadow-control">
             <SelectValue placeholder={t("all_categories")} />
           </SelectTrigger>
           <SelectContent>
@@ -62,21 +66,13 @@ export function AnnouncementsFilters({ state }: { state: AnnouncementsPageState 
       <Tabs
         value={tabFilter}
         onValueChange={(v) => setTabFilter(v as "all" | "pinned" | "forms" | "urgent")}
-        className="w-auto shrink-0"
+        className="w-full max-w-full lg:w-auto shrink-0"
       >
-        <TabsList className="grid grid-cols-4 h-9">
-          <TabsTrigger value="all" className="text-xs px-2.5">
-            {t("filter_all")}
-          </TabsTrigger>
-          <TabsTrigger value="pinned" className="text-xs px-2.5">
-            {t("pinned")}
-          </TabsTrigger>
-          <TabsTrigger value="forms" className="text-xs px-2.5">
-            {t("filter_forms")}
-          </TabsTrigger>
-          <TabsTrigger value="urgent" className="text-xs px-2.5">
-            {t("cat_urgent")}
-          </TabsTrigger>
+        <TabsList variant="pill">
+          <TabsTrigger value="all">{t("filter_all")}</TabsTrigger>
+          <TabsTrigger value="pinned">{t("pinned")}</TabsTrigger>
+          <TabsTrigger value="forms">{t("filter_forms")}</TabsTrigger>
+          <TabsTrigger value="urgent">{t("cat_urgent")}</TabsTrigger>
         </TabsList>
       </Tabs>
     </div>

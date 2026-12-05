@@ -16,13 +16,47 @@ export function useRichTextEditorArea({
   t: (k: string) => string;
 }) {
   const [mode, setMode] = useState<"write" | "preview">("write");
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("https://");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const linkSelectionRef = useRef<{ start: number; end: number; selected: string }>({
+    start: 0,
+    end: 0,
+    selected: "",
+  });
+
+  const insertAtSelection = (
+    start: number,
+    end: number,
+    replacement: string,
+    cursorOffset: number,
+  ) => {
+    const nextVal = value.substring(0, start) + replacement + value.substring(end);
+    onChange(nextVal);
+
+    setTimeout(() => {
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+      textarea.focus();
+      const pos = start + cursorOffset;
+      textarea.setSelectionRange(pos, pos);
+    }, 0);
+  };
+
   const applyFormat = (type: "bold" | "italic" | "heading" | "bullet" | "numbered" | "link") => {
     const textarea = textareaRef.current;
     if (!textarea) return;
     const start = textarea.selectionStart;
     const end = textarea.selectionEnd;
     const selected = value.substring(start, end);
+
+    if (type === "link") {
+      linkSelectionRef.current = { start, end, selected };
+      setLinkUrl("https://");
+      setLinkDialogOpen(true);
+      return;
+    }
+
     let replacement = "";
     let cursorOffset = 0;
 
@@ -57,25 +91,36 @@ export function useRichTextEditorArea({
           : `\n1. ${selected || "List item"}\n`;
         cursorOffset = replacement.length;
         break;
-      case "link": {
-        const url = prompt("Enter URL (e.g. https://uoh.edu.sa):") || "https://";
-        replacement = `[${selected || "link text"}](${url})`;
-        cursorOffset = replacement.length;
-        break;
-      }
     }
 
-    const nextVal = value.substring(0, start) + replacement + value.substring(end);
-    onChange(nextVal);
-
-    setTimeout(() => {
-      textarea.focus();
-      const pos = start + cursorOffset;
-      textarea.setSelectionRange(pos, pos);
-    }, 0);
+    insertAtSelection(start, end, replacement, cursorOffset);
   };
 
-  return { label, value, onChange, dir, required, t, mode, setMode, textareaRef, applyFormat };
+  const confirmInsertLink = () => {
+    const { start, end, selected } = linkSelectionRef.current;
+    const trimmed = linkUrl.trim() || "https://";
+    const replacement = `[${selected || "link text"}](${trimmed})`;
+    setLinkDialogOpen(false);
+    insertAtSelection(start, end, replacement, replacement.length);
+  };
+
+  return {
+    label,
+    value,
+    onChange,
+    dir,
+    required,
+    t,
+    mode,
+    setMode,
+    textareaRef,
+    applyFormat,
+    linkDialogOpen,
+    setLinkDialogOpen,
+    linkUrl,
+    setLinkUrl,
+    confirmInsertLink,
+  };
 }
 
 export type RichTextEditorAreaState = ReturnType<typeof useRichTextEditorArea>;

@@ -15,8 +15,10 @@ export function useComplaintsPage() {
   const isAdmin = !!user && user.role === "admin";
   // Data states
   const [rows, setRows] = useState<Complaint[]>([]);
-  // true once the first load succeeded; until then pages show skeletons
+  // true once the first load settled; until then pages show skeletons
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const [categories, setCategories] = useState<ComplaintCategory[]>([]);
   const [staffList, setStaffList] = useState<StaffUser[]>([]);
   const [loading, setLoading] = useState(false);
@@ -66,6 +68,7 @@ export function useComplaintsPage() {
           api.get<ComplaintCategory[]>("/complaint-categories").catch(() => ({ data: [] })),
         ]);
         setRows(cData);
+        setLoadError(null);
         setLoaded(true);
         const cats: ComplaintCategory[] = catData || [];
         setCategories(cats);
@@ -81,14 +84,28 @@ export function useComplaintsPage() {
             .catch(() => {});
         }
       } catch (e) {
-        if (!silent && loadedRef.current)
-          toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+        const errMsg = formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined);
+        if (!loadedRef.current) {
+          setLoadError(errMsg);
+          setLoaded(true);
+        } else if (!silent) {
+          toast.error(errMsg);
+        }
       } finally {
         if (!silent) setLoading(false);
       }
     },
     [isStaff],
   );
+
+  const retryLoad = useCallback(async () => {
+    setRetrying(true);
+    try {
+      await load();
+    } finally {
+      setRetrying(false);
+    }
+  }, [load]);
 
   useEffect(() => {
     void load();
@@ -124,7 +141,7 @@ export function useComplaintsPage() {
   const submitTicket = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!form.category_id && categories.length > 0) {
-      toast.error(lang === "ar" ? "يرجى اختيار تصنيف الشكوى" : "Please select a category");
+      toast.error(t("complaints_select_category_error"));
       return;
     }
     setSubmitting(true);
@@ -194,6 +211,9 @@ export function useComplaintsPage() {
 
   return {
     loaded,
+    loadError,
+    retrying,
+    retryLoad,
     t,
     lang,
     user,

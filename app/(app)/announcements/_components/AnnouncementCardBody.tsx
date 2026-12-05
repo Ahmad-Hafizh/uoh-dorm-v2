@@ -1,13 +1,19 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
-import { Pin, AlertTriangle, FileText, Eye } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { AlertTriangle, FileText, Eye } from "lucide-react";
 import FilePreview from "@/components/shared/FilePreview";
 import { Announcement } from "../_lib/types";
 import { AnnouncementsPageState } from "../_lib/useAnnouncementsPage";
 import { AnnouncementContent } from "./AnnouncementContent";
 import { AnnouncementLinkedForm } from "./AnnouncementLinkedForm";
 import { AnnouncementAcknowledgements } from "./AnnouncementAcknowledgements";
+
+const DATE_LOCALE: Record<string, string> = {
+  ar: "ar-SA",
+  en: "en-US",
+};
 
 export function AnnouncementCardBody({
   state,
@@ -30,47 +36,45 @@ export function AnnouncementCardBody({
 }) {
   const { renderCategoryBadge, t, isStaff, lang, markSeen } = state;
   const isUnseen = !isStaff && a.has_seen === false;
+  const locale = DATE_LOCALE[lang] ?? "en-US";
+
   return (
     <div className="min-w-0 flex-1">
       {/* Badge bar: Category, Pinned, New/Seen, Date */}
-      <div className="flex items-center gap-2 flex-wrap">
+      <div className="flex flex-wrap items-center gap-2">
         {renderCategoryBadge(a.category)}
-        {a.pinned && (
-          <Badge className="bg-primary/10 text-primary hover:bg-primary/15 gap-1 text-[11px]">
-            <Pin className="h-3 w-3" />
-            {t("pinned")}
-          </Badge>
-        )}
+        {a.pinned && <StatusBadge tone="info" label={t("pinned")} />}
         {isUnseen ? (
-          <button
+          <Button
             type="button"
+            size="sm"
             onClick={(e) => {
               e.stopPropagation();
               void markSeen(a);
             }}
-            className="inline-flex items-center gap-1 rounded-full bg-primary text-white px-2 py-0.5 text-[10px] font-semibold hover:bg-primary/90"
-            title={lang === "ar" ? "تحديد كمقروء" : "Mark as seen"}
+            className="h-6 min-h-0 gap-1 px-2.5 text-[11px] font-semibold"
+            title={t("ann_mark_seen")}
           >
             <span className="h-1.5 w-1.5 rounded-full bg-white" />
-            {t("new_badge")}
-          </button>
+            <span>{t("new_badge")}</span>
+          </Button>
         ) : !isStaff ? (
           <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
             <Eye className="h-3 w-3" />
-            {lang === "ar" ? "تمت المشاهدة" : "Seen"}
+            <span>{t("ann_seen")}</span>
           </span>
         ) : null}
-        <span className="text-[11px] text-muted-foreground tabular-nums">
-          {new Date(a.created_at).toLocaleDateString()}
+        <span dir="ltr" className="text-[11px] text-muted-foreground tabular-nums">
+          {new Date(a.created_at).toLocaleDateString(locale)}
         </span>
       </div>
 
       {/* Title */}
-      <div className="flex items-center gap-2 mt-2">
-        {isUrgent && <AlertTriangle className="h-5 w-5 text-red-600 shrink-0" />}
+      <div className="mt-2 flex items-center gap-2">
+        {isUrgent && <AlertTriangle className="h-5 w-5 shrink-0 text-rose-600" />}
         <h3
-          className={`text-lg font-semibold tracking-tight ${
-            isUrgent ? "text-red-950 font-bold" : "text-slate-900"
+          className={`text-base sm:text-lg font-semibold tracking-tight ${
+            isUrgent ? "font-bold text-rose-950" : "text-slate-900"
           }`}
         >
           {title}
@@ -88,12 +92,12 @@ export function AnnouncementCardBody({
 
       {/* Media Attachments Preview */}
       {a.attachment_file_ids && a.attachment_file_ids.length > 0 && (
-        <div className="mt-4 pt-3 border-t border-slate-100/80 space-y-2">
-          <div className="text-[11px] font-medium text-slate-500 flex items-center gap-1.5">
+        <div className="mt-4 space-y-2 border-t border-slate-100/80 pt-3">
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
             <FileText className="h-3.5 w-3.5 text-slate-400" />
             <span>{t("attachments")}</span>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {a.attachment_file_ids.map((fileId) => (
               <FilePreview key={fileId} fileId={fileId} />
             ))}
@@ -101,7 +105,7 @@ export function AnnouncementCardBody({
         </div>
       )}
 
-      {/* ── Smart Form Integration Section (No duplicate badges) ─ */}
+      {/* ── Smart Form Integration Section ─ */}
       <AnnouncementLinkedForm state={state} a={a} />
 
       {/* ── Footer: Author, Acknowledgment Status & Controls ─ */}

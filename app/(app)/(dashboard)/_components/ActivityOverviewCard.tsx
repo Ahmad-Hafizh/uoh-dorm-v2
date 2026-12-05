@@ -298,14 +298,13 @@ export function ActivityOverviewCard({
         </div>
 
         {/* Right Nested Stadium Bar Chart Well */}
-        <div className="flex min-h-[204px] flex-col justify-end rounded-2xl border border-slate-100 bg-slate-50/60 px-2.5 pt-6 pb-4 sm:px-6">
+        <div className="flex flex-col justify-end rounded-2xl border border-border-subtle bg-slate-50/40 p-4 sm:px-6 sm:py-5">
           <div className="grid grid-cols-7 items-end gap-1.5 sm:gap-3">
             {buckets.map((bucket, idx) => {
               const val = getBucketValue(bucket, category);
               const isSelected = idx === activeIdx;
               const label = formatBucketLabel(bucket, range, lang, t("dash_today"));
-              // True stadium capsule proportions: min height 44px (pill/circle) up to 124px
-              const heightPx = val <= 0 ? 44 : Math.round(44 + (val / maxBarValue) * 80);
+              const heightPct = val > 0 ? Math.min(100, Math.round(30 + (val / maxBarValue) * 70)) : 0;
 
               return (
                 <Button
@@ -315,32 +314,46 @@ export function ActivityOverviewCard({
                   onClick={() => setSelectedIndex(idx)}
                   aria-label={`${label}: ${val}`}
                   data-testid={`activity-bar-${idx}`}
-                  className="group flex h-auto min-w-0 flex-col items-center gap-0 rounded-lg p-0 hover:bg-transparent focus-visible:ring-2"
+                  className="group flex h-auto min-h-0 sm:h-auto w-full min-w-0 flex-col items-center justify-end gap-1.5 rounded-lg p-0 px-0 py-0 hover:bg-transparent focus-visible:ring-2"
                 >
                   <span
-                    className={`mb-2 h-4 text-[11px] font-bold tabular-nums transition-opacity ${
-                      isSelected
-                        ? `opacity-100 ${meta.valueText}`
-                        : "opacity-0 text-slate-500 group-hover:opacity-100"
+                    className={`flex h-4 items-center justify-center text-[11px] font-semibold leading-none tabular-nums transition-opacity ${
+                      val > 0 || isSelected
+                        ? isSelected
+                          ? `opacity-100 ${meta.valueText}`
+                          : "opacity-100 text-slate-500"
+                        : "opacity-0 text-slate-400 group-hover:opacity-100"
                     }`}
                   >
                     {val}
                   </span>
 
-                  <div className="flex h-[126px] w-full items-end justify-center">
-                    <div
-                      className={`w-6 sm:w-8 md:w-10 rounded-full transition-all duration-300 group-hover:brightness-95 ${
-                        isSelected ? meta.activeBarClass : meta.inactiveBarClass
-                      }`}
-                      style={{ height: `${heightPx}px` }}
-                    />
+                  <div className="flex h-[120px] sm:h-[140px] w-full items-end justify-center">
+                    {val <= 0 ? (
+                      <div
+                        className={`h-8 w-8 sm:h-9 sm:w-9 rounded-full transition-all duration-300 group-hover:brightness-95 ${
+                          isSelected ? meta.activeBarClass : "bg-slate-100"
+                        }`}
+                      />
+                    ) : (
+                      <div
+                        className={`w-6 sm:w-8 md:w-10 rounded-full transition-all duration-300 group-hover:brightness-95 ${
+                          isSelected ? meta.activeBarClass : meta.inactiveBarClass
+                        }`}
+                        style={{
+                          height: `${heightPct}%`,
+                          minHeight: "36px",
+                          maxHeight: "100%",
+                        }}
+                      />
+                    )}
                   </div>
 
                   <span
-                    className={`mt-2.5 max-w-full truncate text-[11px] sm:text-xs transition-colors ${
+                    className={`max-w-full truncate text-[11px] leading-tight transition-colors ${
                       isSelected
-                        ? "font-bold text-slate-900"
-                        : "font-normal text-slate-500 group-hover:text-slate-700"
+                        ? "font-semibold text-slate-900"
+                        : "font-medium text-slate-500 group-hover:text-slate-700"
                     }`}
                   >
                     {label}

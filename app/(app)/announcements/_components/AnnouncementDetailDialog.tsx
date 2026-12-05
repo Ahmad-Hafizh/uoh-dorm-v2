@@ -1,13 +1,24 @@
 "use client";
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Badge } from "@/components/ui/badge";
-import { AlertTriangle, FileText, Pin } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { AlertTriangle, FileText } from "lucide-react";
 import { RichTextContent } from "@/components/shared/RichTextContent";
 import FilePreview from "@/components/shared/FilePreview";
 import { AnnouncementLinkedForm } from "./AnnouncementLinkedForm";
 import { AnnouncementAcknowledgements } from "./AnnouncementAcknowledgements";
 import { AnnouncementsPageState } from "../_lib/useAnnouncementsPage";
+
+const DATE_LOCALE: Record<string, string> = {
+  ar: "ar-SA",
+  en: "en-US",
+};
 
 export function AnnouncementDetailDialog({ state }: { state: AnnouncementsPageState }) {
   const { activeAnnouncement, setActiveAnnouncement, lang, t, renderCategoryBadge } = state;
@@ -18,43 +29,42 @@ export function AnnouncementDetailDialog({ state }: { state: AnnouncementsPageSt
   const body = lang === "ar" ? a.body_ar : a.body_en;
   const isUrgent = a.category === "URGENT";
   const isUrgentOrPinned = isUrgent || a.pinned;
+  const locale = DATE_LOCALE[lang] ?? "en-US";
 
   return (
     <Dialog open={!!activeAnnouncement} onOpenChange={(o) => !o && setActiveAnnouncement(null)}>
-      <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto">
-        <DialogHeader className="space-y-2.5 text-start">
-          <div className="flex items-center gap-2 flex-wrap">
+      <DialogContent className="max-w-2xl">
+        <DialogHeader className="space-y-2.5 text-start pe-6">
+          <div className="flex flex-wrap items-center gap-2">
             {renderCategoryBadge(a.category)}
-            {a.pinned && (
-              <Badge className="bg-primary/10 text-primary hover:bg-primary/15 gap-1 text-[11px]">
-                <Pin className="h-3 w-3" />
-                {t("pinned")}
-              </Badge>
-            )}
-            <span className="text-[11px] text-muted-foreground tabular-nums">
-              {new Date(a.created_at).toLocaleString(lang === "ar" ? "ar-SA" : "en-US", {
+            {a.pinned && <StatusBadge tone="info" label={t("pinned")} />}
+            <span dir="ltr" className="text-[11px] text-muted-foreground tabular-nums">
+              {new Date(a.created_at).toLocaleString(locale, {
                 dateStyle: "medium",
                 timeStyle: "short",
               })}
             </span>
           </div>
 
-          <DialogTitle className="flex items-start gap-2 text-xl leading-snug">
-            {isUrgent && <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />}
+          <DialogTitle className="flex items-start gap-2 text-lg sm:text-xl leading-snug">
+            {isUrgent && <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />}
             <span>{title}</span>
           </DialogTitle>
+          <DialogDescription className="sr-only">
+            {t("ann_detail_dialog_desc")}
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="pt-2 space-y-4">
+        <div className="space-y-4 pt-2">
           <RichTextContent text={body} />
 
           {a.attachment_file_ids && a.attachment_file_ids.length > 0 && (
-            <div className="pt-3 border-t border-slate-100 space-y-2">
-              <div className="text-xs font-medium text-slate-500 flex items-center gap-1.5">
+            <div className="space-y-2 border-t border-slate-100 pt-3">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
                 <FileText className="h-3.5 w-3.5 text-slate-400" />
                 <span>{t("attachments")}</span>
               </div>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {a.attachment_file_ids.map((fileId) => (
                   <FilePreview key={fileId} fileId={fileId} />
                 ))}

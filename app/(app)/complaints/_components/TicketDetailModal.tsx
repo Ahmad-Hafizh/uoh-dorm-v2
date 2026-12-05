@@ -30,7 +30,7 @@ export function TicketDetailModal({
   return (
     <>
       <Dialog open onOpenChange={(o) => !o && onClose()}>
-        <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto">
+        <DialogContent className="max-w-3xl">
           <TicketDetailHeader state={state} />
 
           {/* Staff Controls (Status & Assignment) */}

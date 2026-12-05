@@ -8,7 +8,23 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { Layers, Trash2, Pencil, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ComplaintCategory } from "../_lib/types";
@@ -25,12 +41,14 @@ export function CategoryManagerModal({
   onClose(): void;
   onReload(): void;
 }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const [editingCat, setEditingCat] = useState<ComplaintCategory | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ComplaintCategory | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const startNew = () => {
     setEditingCat(null);
@@ -64,7 +82,7 @@ export function CategoryManagerModal({
           is_active: isActive,
         });
       }
-      toast.success(lang === "ar" ? "تم حفظ التصنيف" : "Category saved");
+      toast.success(t("complaints_category_saved"));
       startNew();
       onReload();
     } catch (e) {
@@ -81,131 +99,222 @@ export function CategoryManagerModal({
     } catch {}
   };
 
-  const deleteCategory = async (id: string) => {
-    if (!confirm(lang === "ar" ? "هل أنت متأكد من حذف هذا التصنيف؟" : "Delete this category?"))
-      return;
+  const confirmDeleteCategory = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await api.delete(`/complaint-categories/${id}`);
-      toast.success(lang === "ar" ? "تم حذف التصنيف" : "Category deleted");
+      await api.delete(`/complaint-categories/${deleteTarget.id}`);
+      toast.success(t("complaints_category_deleted"));
+      setDeleteTarget(null);
       onReload();
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    } finally {
+      setDeleting(false);
     }
   };
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Layers className="h-5 w-5 text-primary" />
-            {t("manage_categories")}
-          </DialogTitle>
-        </DialogHeader>
+    <>
+      <Dialog open onOpenChange={(o) => !o && !saving && onClose()}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Layers className="h-5 w-5 text-primary shrink-0" />
+              <span>{t("manage_categories")}</span>
+            </DialogTitle>
+            <DialogDescription>{t("complaints_categories_desc")}</DialogDescription>
+          </DialogHeader>
 
-        <div className="space-y-5 pt-2">
-          {/* Form */}
-          <form
-            onSubmit={handleSave}
-            className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-3"
-          >
-            <div className="font-semibold text-xs text-slate-800">
-              {editingCat ? t("edit_category") : t("add_category")}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label className="text-xs">{t("category_name")}</Label>
-                <Input
-                  required
-                  placeholder="مثال: التكييف والتهوية (HVAC)"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="text-xs bg-white"
-                />
+          <div className="space-y-5 pt-2">
+            {/* Form */}
+            <form
+              onSubmit={handleSave}
+              className="space-y-3 rounded-2xl border border-border-subtle bg-slate-50/80 p-4"
+            >
+              <div className="text-xs font-semibold text-slate-800">
+                {editingCat ? t("edit_category") : t("add_category")}
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">{t("category_description")}</Label>
-                <Input
-                  placeholder="وصف مختصر لمجال الأعطال..."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="text-xs bg-white"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between pt-1">
-              <div className="flex items-center gap-2">
-                <Switch id="cat-active" checked={isActive} onCheckedChange={setIsActive} />
-                <Label htmlFor="cat-active" className="text-xs cursor-pointer">
-                  {t("category_active")}
-                </Label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">{t("category_name")}</Label>
+                  <Input
+                    required
+                    placeholder={t("complaints_category_name_placeholder")}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="bg-white"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">{t("category_description")}</Label>
+                  <Input
+                    placeholder={t("complaints_category_desc_placeholder")}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    className="bg-white"
+                  />
+                </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                {editingCat && (
-                  <Button type="button" variant="outline" size="sm" onClick={startNew}>
-                    {t("cancel")}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex items-center gap-2">
+                  <Switch id="cat-active" checked={isActive} onCheckedChange={setIsActive} />
+                  <Label htmlFor="cat-active" className="cursor-pointer text-xs">
+                    {t("category_active")}
+                  </Label>
+                </div>
+
+                <div className="flex w-full sm:w-auto items-center justify-end gap-2">
+                  {editingCat && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={startNew}
+                      disabled={saving}
+                    >
+                      {t("cancel")}
+                    </Button>
+                  )}
+                  <Button type="submit" size="sm" disabled={saving}>
+                    {saving ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : editingCat ? (
+                      t("save")
+                    ) : (
+                      t("add")
+                    )}
                   </Button>
-                )}
-                <Button type="submit" size="sm" disabled={saving}>
-                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : editingCat ? t("save") : t("add")}
-                </Button>
+                </div>
               </div>
-            </div>
-          </form>
+            </form>
 
-          {/* Categories List */}
-          <div className="border rounded-lg overflow-hidden">
-            <table className="w-full text-xs text-start">
-              <thead className="bg-slate-50 border-b text-slate-600 font-semibold">
-                <tr>
-                  <th className="px-3 py-2 text-start">{t("category_name")}</th>
-                  <th className="px-3 py-2 text-start">{t("category_description")}</th>
-                  <th className="px-3 py-2 text-center w-20">{t("category_active")}</th>
-                  <th className="px-3 py-2 text-end w-20">
-                    {lang === "ar" ? "إجراءات" : "Actions"}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {categories.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/60">
-                    <td className="px-3 py-2.5 font-medium text-slate-900">{c.name}</td>
-                    <td className="px-3 py-2.5 text-muted-foreground">{c.description || "—"}</td>
-                    <td className="px-3 py-2.5 text-center">
-                      <Switch
-                        checked={c.is_active}
-                        onCheckedChange={() => toggleCategoryActive(c)}
-                      />
-                    </td>
-                    <td className="px-3 py-2.5 text-end">
-                      <div className="flex items-center justify-end gap-1">
+            {/* Categories List */}
+            {categories.length === 0 ? (
+              <EmptyState compact title={t("no_data")} />
+            ) : (
+              <>
+                {/* Mobile Stacked Cards (< md) */}
+                <div className="space-y-2.5 md:hidden">
+                  {categories.map((c) => (
+                    <div
+                      key={c.id}
+                      className="rounded-2xl border border-border-subtle bg-white p-3.5 shadow-control"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-medium text-sm text-slate-900">{c.name}</div>
+                          <div className="mt-0.5 text-xs text-muted-foreground">
+                            {c.description || "—"}
+                          </div>
+                        </div>
+                        <Switch
+                          checked={c.is_active}
+                          onCheckedChange={() => toggleCategoryActive(c)}
+                          aria-label={t("category_active")}
+                        />
+                      </div>
+                      <div className="mt-3 flex items-center justify-end gap-1 border-t border-slate-100 pt-2">
                         <Button
+                          type="button"
                           variant="ghost"
-                          size="sm"
-                          className="h-7 w-7 p-0 text-slate-600"
+                          size="icon"
+                          className="text-slate-600"
+                          aria-label={t("edit")}
                           onClick={() => startEdit(c)}
                         >
-                          <Pencil className="h-3.5 w-3.5" />
+                          <Pencil className="h-4 w-4" />
                         </Button>
                         <Button
+                          type="button"
                           variant="ghost"
-                          size="sm"
-                          className="h-7 w-7 p-0 text-destructive"
-                          onClick={() => deleteCategory(c.id)}
+                          size="icon"
+                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                          aria-label={t("delete")}
+                          onClick={() => setDeleteTarget(c)}
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-4 w-4" />
                         </Button>
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Table (>= md) */}
+                <div className="hidden overflow-hidden rounded-2xl border border-border-subtle md:block">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{t("category_name")}</TableHead>
+                        <TableHead>{t("category_description")}</TableHead>
+                        <TableHead className="w-24 text-center">{t("category_active")}</TableHead>
+                        <TableHead className="w-24 text-end">{t("actions")}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {categories.map((c) => (
+                        <TableRow key={c.id}>
+                          <TableCell className="font-medium text-slate-900">{c.name}</TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {c.description || "—"}
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <Switch
+                              checked={c.is_active}
+                              onCheckedChange={() => toggleCategoryActive(c)}
+                              aria-label={t("category_active")}
+                            />
+                          </TableCell>
+                          <TableCell className="text-end">
+                            <div className="flex items-center justify-end gap-1">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-slate-600"
+                                aria-label={t("edit")}
+                                onClick={() => startEdit(c)}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                                aria-label={t("delete")}
+                                onClick={() => setDeleteTarget(c)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
+            )}
           </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => !o && !deleting && setDeleteTarget(null)}
+        title={t("complaints_category_delete_title")}
+        description={t("complaints_category_delete_desc").replace(
+          "{name}",
+          deleteTarget?.name || "",
+        )}
+        confirmLabel={t("delete")}
+        cancelLabel={t("cancel")}
+        variant="destructive"
+        loading={deleting}
+        onConfirm={confirmDeleteCategory}
+      />
+    </>
   );
 }

@@ -1,8 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { MapPicker, type LatLng } from "./MapPicker";
+import dynamic from "next/dynamic";
+import type { LatLng } from "@/components/shared/MapPicker";
+import { Skeleton } from "@/components/ui/skeleton";
 import { RadiusControl } from "./FormPrimitives";
+
+const MapPicker = dynamic(
+  () => import("@/components/shared/MapPicker").then((m) => m.MapPicker),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="h-full w-full rounded-none" />,
+  },
+);
 import { locate } from "@/lib/forms/location";
 import { MAX_RADIUS, MIN_RADIUS } from "@/lib/forms/geo";
 import { useI18n } from "@/context/I18nContext";

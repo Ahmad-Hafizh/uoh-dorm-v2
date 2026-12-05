@@ -2,183 +2,278 @@
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { MessageSquareWarning, MapPin, UserCheck, MessageSquare } from "lucide-react";
 import { ComplaintStatus } from "../_lib/types";
-import { PriorityBadge } from "./PriorityBadge";
-import { StatusBadge } from "./StatusBadge";
 import { ComplaintsPageState } from "../_lib/useComplaintsPage";
+
+const DATE_LOCALE: Record<string, string> = {
+  ar: "ar-SA",
+  en: "en-US",
+};
 
 export function ComplaintsTable({ state }: { state: ComplaintsPageState }) {
   const { filteredRows, t, isStaff, viewMode, openTicketDetail, lang } = state;
+  const locale = DATE_LOCALE[lang] ?? "en-US";
+
+  if (filteredRows.length === 0) {
+    return <EmptyState icon={MessageSquareWarning} title={t("no_tickets_found")} />;
+  }
+
+  if (isStaff && viewMode === "kanban") {
+    return (
+      /* Kanban Board View */
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {(["PENDING", "ASSIGNED", "IN_PROGRESS", "RESOLVED"] as ComplaintStatus[]).map(
+          (colStatus) => {
+            const colTickets = filteredRows.filter((r) => r.status === colStatus);
+            return (
+              <div
+                key={colStatus}
+                className="space-y-3 rounded-2xl border border-border-subtle bg-slate-50/80 p-3"
+              >
+                <div className="flex items-center justify-between px-1">
+                  <StatusBadge status={colStatus} />
+                  <span
+                    dir="ltr"
+                    className="rounded-full border border-slate-200 bg-white px-2 py-0.5 font-mono text-xs text-muted-foreground tabular-nums"
+                  >
+                    {colTickets.length}
+                  </span>
+                </div>
+
+                <div className="max-h-[70vh] space-y-2.5 overflow-y-auto pe-1">
+                  {colTickets.map((ticket) => (
+                    <Card
+                      key={ticket.id}
+                      onClick={() => openTicketDetail(ticket)}
+                      className="cursor-pointer rounded-2xl p-3.5 transition-all hover:border-primary/40 hover:shadow-card"
+                      data-testid={`kanban-card-${ticket.id}`}
+                    >
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <span
+                          dir="ltr"
+                          className="font-mono text-[11px] font-bold text-primary tabular-nums"
+                        >
+                          {ticket.ticket_number}
+                        </span>
+                        <StatusBadge
+                          status={ticket.priority}
+                          className={ticket.priority === "URGENT" ? "animate-pulse" : undefined}
+                        />
+                      </div>
+                      <h4 className="line-clamp-1 text-xs font-semibold text-slate-900">
+                        {ticket.title}
+                      </h4>
+                      {ticket.location_details && (
+                        <div className="mt-1 flex items-center gap-1 truncate text-[11px] text-muted-foreground">
+                          <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
+                          <span className="truncate">{ticket.location_details}</span>
+                        </div>
+                      )}
+                      <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+                        <span className="max-w-[140px] truncate font-medium">
+                          {ticket.student_name}
+                        </span>
+                        {(ticket.messages_count || 0) > 0 && (
+                          <span
+                            dir="ltr"
+                            className="inline-flex items-center gap-1 text-primary tabular-nums"
+                          >
+                            <MessageSquare className="h-3 w-3" />
+                            {ticket.messages_count}
+                          </span>
+                        )}
+                      </div>
+                    </Card>
+                  ))}
+                  {colTickets.length === 0 && (
+                    <EmptyState compact title={t("complaints_no_tickets_column")} />
+                  )}
+                </div>
+              </div>
+            );
+          },
+        )}
+      </div>
+    );
+  }
+
   return (
     <>
-      {filteredRows.length === 0 ? (
-        <Card className="p-12 border-slate-200 text-center text-muted-foreground border-dashed">
-          <MessageSquareWarning className="h-8 w-8 mx-auto mb-2 opacity-50" />
-          {t("no_tickets_found")}
-        </Card>
-      ) : isStaff && viewMode === "kanban" ? (
-        /* Kanban Board View */
-        <div className="grid gap-4 md:grid-cols-4 overflow-x-auto pb-4">
-          {(["PENDING", "ASSIGNED", "IN_PROGRESS", "RESOLVED"] as ComplaintStatus[]).map(
-            (colStatus) => {
-              const colTickets = filteredRows.filter((r) => r.status === colStatus);
-              return (
-                <div
-                  key={colStatus}
-                  className="bg-slate-50/80 rounded-xl p-3 border border-slate-200/80 space-y-3 min-w-[260px]"
-                >
-                  <div className="flex items-center justify-between px-1">
-                    <span className="font-semibold text-xs text-slate-800 flex items-center gap-1.5">
-                      <StatusBadge status={colStatus} t={t} />
-                    </span>
-                    <span className="text-xs text-muted-foreground font-mono bg-white px-2 py-0.5 rounded-full border border-slate-200">
-                      {colTickets.length}
-                    </span>
-                  </div>
+      {/* Mobile Stacked Cards (< md) */}
+      <div className="space-y-3 md:hidden">
+        {filteredRows.map((r) => (
+          <Card
+            key={r.id}
+            onClick={() => openTicketDetail(r)}
+            className="cursor-pointer p-4 transition-all hover:border-primary/30"
+            data-testid={`complaint-card-${r.id}`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span dir="ltr" className="font-mono text-xs font-bold text-primary tabular-nums">
+                {r.ticket_number}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <StatusBadge
+                  status={r.priority}
+                  className={r.priority === "URGENT" ? "animate-pulse" : undefined}
+                />
+                <StatusBadge status={r.status} />
+              </div>
+            </div>
 
-                  <div className="space-y-2.5 max-h-[70vh] overflow-y-auto pe-1">
-                    {colTickets.map((ticket) => (
-                      <Card
-                        key={ticket.id}
-                        onClick={() => openTicketDetail(ticket)}
-                        className="p-3.5 hover:border-primary/40 hover:shadow-xs transition-all cursor-pointer bg-white"
-                        data-testid={`kanban-card-${ticket.id}`}
-                      >
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <span className="font-mono text-[11px] font-bold text-primary">
-                            {ticket.ticket_number}
-                          </span>
-                          <PriorityBadge priority={ticket.priority} t={t} />
-                        </div>
-                        <h4 className="font-semibold text-xs text-slate-900 line-clamp-1">
-                          {ticket.title}
-                        </h4>
-                        {ticket.location_details && (
-                          <div className="text-[11px] text-muted-foreground flex items-center gap-1 mt-1 truncate">
-                            <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
-                            <span>{ticket.location_details}</span>
-                          </div>
-                        )}
-                        <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2.5 pt-2 border-t border-slate-100">
-                          <span className="truncate max-w-[120px] font-medium">
-                            {ticket.student_name}
-                          </span>
-                          {(ticket.messages_count || 0) > 0 && (
-                            <span className="flex items-center gap-1 text-primary">
-                              <MessageSquare className="h-3 w-3" />
-                              {ticket.messages_count}
-                            </span>
-                          )}
-                        </div>
-                      </Card>
-                    ))}
-                    {colTickets.length === 0 && (
-                      <div className="py-8 text-center text-xs text-muted-foreground border border-dashed rounded-lg bg-white/50">
-                        {lang === "ar" ? "لا توجد تذاكر" : "No tickets"}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            },
-          )}
-        </div>
-      ) : (
-        /* Table View */
-        <Card className="border-slate-200 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-start">
-              <thead className="bg-slate-50/80 border-b text-slate-600 font-semibold">
-                <tr>
-                  <th className="px-4 py-3 text-start w-32">{t("ticket_number")}</th>
-                  <th className="px-4 py-3 text-start">{t("title")}</th>
-                  <th className="px-4 py-3 text-start">{t("complaint_category")}</th>
-                  <th className="px-4 py-3 text-start w-28">{t("priority")}</th>
-                  <th className="px-4 py-3 text-start w-28">{t("status")}</th>
-                  {isStaff && (
-                    <th className="px-4 py-3 text-start">{lang === "ar" ? "الطالب" : "Student"}</th>
+            <h3 className="mt-2 text-sm font-semibold text-slate-900">{r.title}</h3>
+
+            {r.location_details && (
+              <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                <span>{r.location_details}</span>
+              </div>
+            )}
+
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+              {r.category_name && <span>{r.category_name}</span>}
+              {isStaff && (
+                <span className="font-medium text-slate-800">· {r.student_name}</span>
+              )}
+              {isStaff && (
+                <span className="inline-flex items-center gap-1 text-muted-foreground">
+                  {r.assigned_to_name ? (
+                    <>
+                      <UserCheck className="h-3 w-3 text-primary" />
+                      <span className="text-slate-700">{r.assigned_to_name}</span>
+                    </>
+                  ) : (
+                    <span className="italic text-slate-400">{t("unassigned")}</span>
                   )}
-                  {isStaff && <th className="px-4 py-3 text-start">{t("assigned_to")}</th>}
-                  <th className="px-4 py-3 text-start w-28">
-                    {lang === "ar" ? "التاريخ" : "Date"}
-                  </th>
-                  <th className="px-4 py-3 text-end w-20">
-                    {lang === "ar" ? "الإجراء" : "Action"}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredRows.map((r) => (
-                  <tr
-                    key={r.id}
-                    onClick={() => openTicketDetail(r)}
-                    className="hover:bg-slate-50/70 cursor-pointer transition-colors"
-                    data-testid={`complaint-row-${r.id}`}
+                </span>
+              )}
+            </div>
+
+            <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5">
+              <span dir="ltr" className="text-xs text-muted-foreground tabular-nums">
+                {new Date(r.created_at).toLocaleDateString(locale, {
+                  month: "numeric",
+                  day: "numeric",
+                })}
+              </span>
+              <Button
+                size="sm"
+                variant="pillSecondary"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openTicketDetail(r);
+                }}
+              >
+                {t("view")}
+              </Button>
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      {/* Desktop Table View (>= md) */}
+      <Card className="hidden overflow-hidden md:block">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-32">{t("ticket_number")}</TableHead>
+              <TableHead>{t("title")}</TableHead>
+              <TableHead>{t("complaint_category")}</TableHead>
+              <TableHead className="w-28">{t("priority")}</TableHead>
+              <TableHead className="w-28">{t("status")}</TableHead>
+              {isStaff && <TableHead>{t("student")}</TableHead>}
+              {isStaff && <TableHead>{t("assigned_to")}</TableHead>}
+              <TableHead className="w-28">{t("complaints_date_col")}</TableHead>
+              <TableHead className="w-20 text-end">{t("complaints_action_col")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filteredRows.map((r) => (
+              <TableRow
+                key={r.id}
+                onClick={() => openTicketDetail(r)}
+                className="cursor-pointer"
+                data-testid={`complaint-row-${r.id}`}
+              >
+                <TableCell>
+                  <span
+                    dir="ltr"
+                    className="inline-block font-mono text-xs font-bold text-primary tabular-nums"
                   >
-                    <td className="px-4 py-3 font-mono font-bold text-primary">
-                      {r.ticket_number}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-slate-900 leading-tight">{r.title}</div>
-                      {r.location_details && (
-                        <div className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
-                          <MapPin className="h-3 w-3 text-slate-400 shrink-0" />
-                          <span>{r.location_details}</span>
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-slate-700">{r.category_name}</td>
-                    <td className="px-4 py-3">
-                      <PriorityBadge priority={r.priority} t={t} />
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge status={r.status} t={t} />
-                    </td>
-                    {isStaff && (
-                      <td className="px-4 py-3 font-medium text-slate-800">{r.student_name}</td>
+                    {r.ticket_number}
+                  </span>
+                </TableCell>
+                <TableCell>
+                  <div className="font-semibold leading-tight text-slate-900">{r.title}</div>
+                  {r.location_details && (
+                    <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+                      <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
+                      <span>{r.location_details}</span>
+                    </div>
+                  )}
+                </TableCell>
+                <TableCell className="text-slate-700">{r.category_name}</TableCell>
+                <TableCell>
+                  <StatusBadge
+                    status={r.priority}
+                    className={r.priority === "URGENT" ? "animate-pulse" : undefined}
+                  />
+                </TableCell>
+                <TableCell>
+                  <StatusBadge status={r.status} />
+                </TableCell>
+                {isStaff && (
+                  <TableCell className="font-medium text-slate-800">{r.student_name}</TableCell>
+                )}
+                {isStaff && (
+                  <TableCell className="text-muted-foreground">
+                    {r.assigned_to_name ? (
+                      <span className="inline-flex items-center gap-1 font-medium text-slate-700">
+                        <UserCheck className="h-3 w-3 text-primary" />
+                        <span>{r.assigned_to_name}</span>
+                      </span>
+                    ) : (
+                      <span className="italic text-slate-400">{t("unassigned")}</span>
                     )}
-                    {isStaff && (
-                      <td className="px-4 py-3 text-muted-foreground">
-                        {r.assigned_to_name ? (
-                          <span className="flex items-center gap-1 text-slate-700 font-medium">
-                            <UserCheck className="h-3 w-3 text-indigo-600" />
-                            {r.assigned_to_name}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400 italic">{t("unassigned")}</span>
-                        )}
-                      </td>
-                    )}
-                    <td className="px-4 py-3 text-muted-foreground tabular-nums">
-                      {new Date(r.created_at).toLocaleDateString(
-                        lang === "ar" ? "ar-SA" : "en-US",
-                        {
-                          month: "numeric",
-                          day: "numeric",
-                        },
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-end">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openTicketDetail(r);
-                        }}
-                        className="h-7 text-xs text-primary hover:text-primary hover:bg-primary/10"
-                      >
-                        {lang === "ar" ? "عرض" : "View"}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
+                  </TableCell>
+                )}
+                <TableCell>
+                  <span dir="ltr" className="inline-block text-xs text-muted-foreground tabular-nums">
+                    {new Date(r.created_at).toLocaleDateString(locale, {
+                      month: "numeric",
+                      day: "numeric",
+                    })}
+                  </span>
+                </TableCell>
+                <TableCell className="text-end">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openTicketDetail(r);
+                    }}
+                    className="text-xs text-primary hover:bg-primary/10 hover:text-primary"
+                  >
+                    {t("view")}
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Card>
     </>
   );
 }

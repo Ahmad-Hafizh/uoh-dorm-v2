@@ -10,6 +10,21 @@ export type LatLng = { latitude: number; longitude: number };
 const DEFAULT_CENTER: [number, number] = [27.5236, 41.6966];
 const BRAND_PRIMARY_HEX = "#2563EB";
 
+function createPinIcon(leaflet: typeof L, interactive: boolean) {
+  return leaflet.divIcon({
+    className: "",
+    html: `<div style="width:18px;height:18px;border-radius:9999px;background:${BRAND_PRIMARY_HEX};border:3px solid #ffffff;box-shadow:0 2px 8px rgba(37,99,235,0.45);${
+      interactive ? "cursor:grab;" : ""
+    }"></div>`,
+    iconSize: [18, 18],
+    iconAnchor: [9, 9],
+  });
+}
+
+function roundCoord(n: number): number {
+  return Number(n.toFixed(6));
+}
+
 export function MapPicker({
   point,
   radius,
@@ -25,9 +40,11 @@ export function MapPicker({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const markerRef = useRef<L.CircleMarker | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
   const circleRef = useRef<L.Circle | null>(null);
+  const lastCoordsRef = useRef<string | null>(null);
   const onChangeRef = useRef(onChange);
+
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
@@ -38,12 +55,30 @@ export function MapPicker({
     let resizeObserver: ResizeObserver | null = null;
     const timers: number[] = [];
 
+    const attachMarkerEvents = (marker: L.Marker) => {
+      if (!interactive) return;
+      marker.on("drag", () => {
+        const ll = marker.getLatLng();
+        circleRef.current?.setLatLng(ll);
+      });
+      marker.on("dragend", () => {
+        const ll = marker.getLatLng();
+        circleRef.current?.setLatLng(ll);
+        const next = {
+          latitude: roundCoord(ll.lat),
+          longitude: roundCoord(ll.lng),
+        };
+        lastCoordsRef.current = `${next.latitude},${next.longitude}`;
+        onChangeRef.current?.(next);
+      });
+    };
+
     import("leaflet").then((leaflet) => {
       if (!mounted || !containerRef.current || mapRef.current) return;
       const start: [number, number] = point ? [point.latitude, point.longitude] : DEFAULT_CENTER;
       map = leaflet.map(containerRef.current, {
         center: start,
-        zoom: point ? 17 : 13,
+        zoom: point ? 16 : 13,
         zoomControl: interactive,
         dragging: interactive,
         scrollWheelZoom: interactive,
@@ -62,8 +97,8 @@ export function MapPicker({
       if (interactive) {
         map.on("click", (e: L.LeafletMouseEvent) => {
           onChangeRef.current?.({
-            latitude: Number(e.latlng.lat.toFixed(7)),
-            longitude: Number(e.latlng.lng.toFixed(7)),
+            latitude: roundCoord(e.latlng.lat),
+            longitude: roundCoord(e.latlng.lng),
           });
         });
       }
@@ -71,6 +106,7 @@ export function MapPicker({
       mapRef.current = map;
 
       if (point) {
+        lastCoordsRef.current = `${point.latitude},${point.longitude}`;
         circleRef.current = leaflet
           .circle([point.latitude, point.longitude], {
             radius,
@@ -81,14 +117,12 @@ export function MapPicker({
           })
           .addTo(map);
         markerRef.current = leaflet
-          .circleMarker([point.latitude, point.longitude], {
-            radius: 7,
-            color: "#ffffff",
-            fillColor: BRAND_PRIMARY_HEX,
-            fillOpacity: 1,
-            weight: 2.5,
+          .marker([point.latitude, point.longitude], {
+            draggable: interactive,
+            icon: createPinIcon(leaflet, interactive),
           })
           .addTo(map);
+        attachMarkerEvents(markerRef.current);
       }
 
       // Ensure tiles and panes measure accurately when mounted inside Radix Dialog animations.
@@ -116,6 +150,7 @@ export function MapPicker({
       mapRef.current = null;
       markerRef.current = null;
       circleRef.current = null;
+      lastCoordsRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [interactive]);
@@ -131,10 +166,15 @@ export function MapPicker({
         circleRef.current?.remove();
         markerRef.current = null;
         circleRef.current = null;
+        lastCoordsRef.current = null;
         return;
       }
 
       const latlng: [number, number] = [point.latitude, point.longitude];
+      const coordsKey = `${point.latitude},${point.longitude}`;
+      const coordsChanged = lastCoordsRef.current !== coordsKey;
+      lastCoordsRef.current = coordsKey;
+
       if (!circleRef.current) {
         circleRef.current = leaflet
           .circle(latlng, {
@@ -151,22 +191,38 @@ export function MapPicker({
       }
 
       if (!markerRef.current) {
-        markerRef.current = leaflet
-          .circleMarker(latlng, {
-            radius: 7,
-            color: "#ffffff",
-            fillColor: BRAND_PRIMARY_HEX,
-            fillOpacity: 1,
-            weight: 2.5,
+        const marker = leaflet
+          .marker(latlng, {
+            draggable: interactive,
+            icon: createPinIcon(leaflet, interactive),
           })
           .addTo(map);
+        if (interactive) {
+          marker.on("drag", () => {
+            const ll = marker.getLatLng();
+            circleRef.current?.setLatLng(ll);
+          });
+          marker.on("dragend", () => {
+            const ll = marker.getLatLng();
+            circleRef.current?.setLatLng(ll);
+            const next = {
+              latitude: roundCoord(ll.lat),
+              longitude: roundCoord(ll.lng),
+            };
+            lastCoordsRef.current = `${next.latitude},${next.longitude}`;
+            onChangeRef.current?.(next);
+          });
+        }
+        markerRef.current = marker;
       } else {
         markerRef.current.setLatLng(latlng);
       }
 
-      map.setView(latlng, Math.max(map.getZoom(), 16), { animate: true });
+      if (coordsChanged) {
+        map.setView(latlng, Math.max(map.getZoom(), 15), { animate: true });
+      }
     });
-  }, [point, radius]);
+  }, [point, radius, interactive]);
 
   return (
     <div
@@ -178,3 +234,5 @@ export function MapPicker({
     />
   );
 }
+
+export default MapPicker;
