@@ -7,9 +7,10 @@ import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
 } from "@/components/ui/dialog";
 import { StudentsPageState } from "../_lib/useStudentsPage";
 
@@ -24,11 +25,15 @@ export function ProgramFormDialog({ state }: { state: StudentsPageState }) {
     setProgramForm,
     savingProgram,
   } = state;
+
   return (
-    <Dialog open={programFormOpen} onOpenChange={setProgramFormOpen}>
+    <Dialog open={programFormOpen} onOpenChange={(next) => !savingProgram && setProgramFormOpen(next)}>
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>{editingProgram ? t("edit_program") : t("add_program")}</DialogTitle>
+          <DialogDescription>
+            {editingProgram ? t("students_program_form_edit_desc") : t("students_program_form_add_desc")}
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={saveProgram} className="space-y-4 pt-2">
           <div className="space-y-1.5">
@@ -38,10 +43,10 @@ export function ProgramFormDialog({ state }: { state: StudentsPageState }) {
             <Input
               required
               dir="rtl"
-              placeholder="مثال: هندسة البرمجيات"
+              placeholder={t("students_program_ar_placeholder")}
               value={programForm.nameAr}
               onChange={(e) => setProgramForm({ ...programForm, nameAr: e.target.value })}
-              className="text-xs text-start"
+              className="text-start"
             />
           </div>
           <div className="space-y-1.5">
@@ -51,24 +56,30 @@ export function ProgramFormDialog({ state }: { state: StudentsPageState }) {
             <Input
               required
               dir="ltr"
-              placeholder="e.g. Software Engineering"
+              placeholder={t("students_program_en_placeholder")}
               value={programForm.nameEn}
               onChange={(e) => setProgramForm({ ...programForm, nameEn: e.target.value })}
-              className="text-xs text-start"
+              className="text-start"
             />
           </div>
-          <DialogFooter className="gap-2 pt-2">
+          <DialogFooter className="pt-2">
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              variant="pillSecondary"
               onClick={() => setProgramFormOpen(false)}
               disabled={savingProgram}
+              className="w-full sm:w-auto"
             >
               {t("cancel")}
             </Button>
-            <Button type="submit" size="sm" disabled={savingProgram}>
-              {savingProgram ? <Loader2 className="h-4 w-4 animate-spin" /> : t("save")}
+            <Button
+              type="submit"
+              variant="pillPrimary"
+              disabled={savingProgram}
+              className="w-full sm:w-auto gap-1.5"
+            >
+              {savingProgram && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>{t("save")}</span>
             </Button>
           </DialogFooter>
         </form>

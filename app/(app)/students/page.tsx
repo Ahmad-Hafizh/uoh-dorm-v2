@@ -1,7 +1,12 @@
 "use client";
 
+import { Plus, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Table, TableBody } from "@/components/ui/table";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { ErrorState } from "@/components/shared/ErrorState";
 import { PrintSettingsDialog } from "@/components/shared/PrintSettingsDialog";
 import { normalizeUniversityId } from "@/lib/university-id";
 import { useStudentsPage } from "./_lib/useStudentsPage";
@@ -20,9 +25,17 @@ import { StudentTablePrintBuilder } from "./_components/print/StudentTablePrintB
 export default function StudentsPage() {
   const state = useStudentsPage();
   if (!state.loaded) return <StudentsPageSkeleton />;
+
   const {
     rows,
     sorted,
+    loadError,
+    retrying,
+    retryLoad,
+    search,
+    setSearch,
+    tab,
+    setTab,
     t,
     lang,
     isAdmin,
@@ -39,6 +52,7 @@ export default function StudentsPage() {
     quickViewStudent,
     setQuickViewStudentId,
     getProgramDisplay,
+    openNew,
     openEdit,
     handleCopySinglePhone,
     confirmTarget,
@@ -54,8 +68,12 @@ export default function StudentsPage() {
 
   const resetTargetName = resetPasswordTarget
     ? (lang === "ar"
-        ? resetPasswordTarget.arabicName || resetPasswordTarget.englishName || resetPasswordTarget.full_name
-        : resetPasswordTarget.englishName || resetPasswordTarget.arabicName || resetPasswordTarget.full_name) || ""
+        ? resetPasswordTarget.arabicName ||
+          resetPasswordTarget.englishName ||
+          resetPasswordTarget.full_name
+        : resetPasswordTarget.englishName ||
+          resetPasswordTarget.arabicName ||
+          resetPasswordTarget.full_name) || ""
     : "";
   const resetTargetUid = resetPasswordTarget?.universityId
     ? normalizeUniversityId(String(resetPasswordTarget.universityId))
@@ -63,56 +81,95 @@ export default function StudentsPage() {
 
   const confirmTitle =
     confirmTarget?.kind === "program"
-      ? lang === "ar"
-        ? "حذف البرنامج الدراسي"
-        : "Delete study program"
-      : lang === "ar"
-        ? "حذف الطالب"
-        : "Delete student";
+      ? t("students_delete_program_title")
+      : t("students_delete_title");
 
   const confirmDescription =
     confirmTarget?.kind === "program"
-      ? lang === "ar"
-        ? `هل أنت متأكد من حذف البرنامج "${confirmTarget.program.nameAr || confirmTarget.program.nameEn}"؟`
-        : `Are you sure you want to delete "${confirmTarget.program.nameEn || confirmTarget.program.nameAr}"?`
+      ? t("students_delete_program_desc").replace(
+          "{name}",
+          (lang === "ar"
+            ? confirmTarget.program.nameAr || confirmTarget.program.nameEn
+            : confirmTarget.program.nameEn || confirmTarget.program.nameAr) || "",
+        )
       : confirmTarget?.kind === "student"
-        ? lang === "ar"
-          ? `سيتم حذف الطالب "${confirmTarget.student.arabicName || confirmTarget.student.englishName || confirmTarget.student.full_name}" (${confirmTarget.student.universityId || ""}) وحسابه نهائيًا. لا يمكن التراجع عن هذا الإجراء.`
-          : `This will permanently delete "${confirmTarget.student.englishName || confirmTarget.student.arabicName || confirmTarget.student.full_name}" (${confirmTarget.student.universityId || ""}) and their account. This action cannot be undone.`
+        ? t("students_delete_desc")
+            .replace(
+              "{name}",
+              (lang === "ar"
+                ? confirmTarget.student.arabicName ||
+                  confirmTarget.student.englishName ||
+                  confirmTarget.student.full_name
+                : confirmTarget.student.englishName ||
+                  confirmTarget.student.arabicName ||
+                  confirmTarget.student.full_name) || "",
+            )
+            .replace("{id}", String(confirmTarget.student.universityId || ""))
         : "";
+
+  const hasActiveFilters = search.trim().length > 0 || tab !== "all";
 
   return (
     <>
-      <div className="space-y-5 print:hidden" data-testid="students-page">
+      <div
+        className="mx-auto max-w-[1400px] space-y-5 print:hidden"
+        data-testid="students-page"
+      >
         <StudentsHeader state={state} />
 
-        {/* Unified Search, Filter Tabs, Sort & Actions Toolbar */}
-        <StudentsFilterTabs state={state} />
+        {loadError ? (
+          <ErrorState message={loadError} onRetry={retryLoad} retrying={retrying} />
+        ) : (
+          <>
+            {/* Pill Search, Filter Tabs & Sort Toolbar */}
+            <StudentsFilterTabs state={state} />
 
-        {/* Sticky Bulk Actions Bar */}
-        <StudentsBulkActionBar state={state} />
+            {/* Sticky Bulk Actions Bar */}
+            <StudentsBulkActionBar state={state} />
 
-        {/* Students Data Table */}
-        <Card className="rounded-xl border-slate-200/80 bg-white shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <StudentsTableHead state={state} />
-              <tbody>
-                {sorted.length === 0 && (
-                  <tr>
-                    <td
-                      colSpan={isAdminOrStaff ? 9 : 8}
-                      className="px-4 py-14 text-center text-muted-foreground text-sm"
+            {/* Students Data Table / Empty State */}
+            {sorted.length === 0 ? (
+              <EmptyState
+                icon={Users}
+                title={t("students_empty_title")}
+                description={t("students_empty_desc")}
+                action={
+                  hasActiveFilters ? (
+                    <Button
+                      type="button"
+                      variant="pillSecondary"
+                      onClick={() => {
+                        setSearch("");
+                        setTab("all");
+                      }}
                     >
-                      {t("no_data")}
-                    </td>
-                  </tr>
-                )}
-                <StudentsTableRows state={state} />
-              </tbody>
-            </table>
-          </div>
-        </Card>
+                      {t("clear_filters")}
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="pillPrimary"
+                      onClick={openNew}
+                      className="gap-1.5"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{t("add_student")}</span>
+                    </Button>
+                  )
+                }
+              />
+            ) : (
+              <Card className="overflow-hidden">
+                <Table className="min-w-[820px]">
+                  <StudentsTableHead state={state} />
+                  <TableBody>
+                    <StudentsTableRows state={state} />
+                  </TableBody>
+                </Table>
+              </Card>
+            )}
+          </>
+        )}
 
         {/* Quick Residence Status Change Modal */}
         <ResidenceStatusDialog state={state} />

@@ -1,58 +1,43 @@
 "use client";
 
 import {
-  Phone,
-  Mail,
-  Copy,
-  MessageCircle,
-  Pencil,
-  CheckCircle2,
-  AlertCircle,
   Building2,
-  MapPin,
+  Calendar,
+  Copy,
+  CreditCard,
+  FileText,
   Globe,
   GraduationCap,
-  Calendar,
-  FileText,
-  CreditCard,
+  KeyRound,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Pencil,
+  Phone,
   ShieldAlert,
   StickyNote,
-  ChevronDown,
-  FileWarning,
-  Clock,
-  KeyRound,
-  UserCheck,
 } from "lucide-react";
 import { useI18n } from "@/context/I18nContext";
 import { getCountryLabel } from "@/constants/countries";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
-  SheetHeader,
-  SheetTitle,
   SheetDescription,
   SheetFooter,
+  SheetHeader,
+  SheetTitle,
 } from "@/components/ui/sheet";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { FileThumb } from "@/components/shared/FilePreview";
 import { buildTelUrl, buildWhatsAppUrl, formatSaudiPhoneForWA } from "@/lib/phone";
 import {
-  buildStudentWAMessage,
-  getExpiryBadgeClasses,
   getExpiryInfo,
   getExpiryTooltipText,
   resolveStudentResidencyType,
 } from "../_lib/expiry";
 import type { Student } from "../_lib/types";
+import { StudentWhatsAppMenu } from "./StudentWhatsAppMenu";
 
 interface StudentQuickViewDrawerProps {
   student: Student | null;
@@ -83,7 +68,7 @@ export function StudentQuickViewDrawer({
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent
           side={isRtl ? "left" : "right"}
-          dir={isRtl ? "rtl" : "ltr"}
+          dir={dir}
           className="w-full sm:max-w-lg"
         >
           <SheetHeader className="text-start">
@@ -104,7 +89,6 @@ export function StudentQuickViewDrawer({
   const directWaUrl = buildWhatsAppUrl(student.phone);
   const telUrl = buildTelUrl(student.phone);
 
-  const missingAnyDoc = !student.passport_file_id || !student.residency_file_id;
   const residencyType = resolveStudentResidencyType(student);
   const residencyNumber =
     student.residency_number ||
@@ -112,51 +96,49 @@ export function StudentQuickViewDrawer({
     "—";
   const residencyExpiryInfo = getExpiryInfo(
     student.residency_expiry ||
-      (student as unknown as { iqomah_expiry?: string }).iqomah_expiry
+      (student as unknown as { iqomah_expiry?: string }).iqomah_expiry,
   );
   const passportExpiryInfo = getExpiryInfo(student.passport_expiry);
 
   const residencyTooltip = getExpiryTooltipText(residencyExpiryInfo, t);
   const passportTooltip = getExpiryTooltipText(passportExpiryInfo, t);
-  const arrivalDateStr = student.arrivalDate
-    ? String(student.arrivalDate).split("T")[0]
-    : "";
+  const arrivalDateStr = student.arrivalDate ? String(student.arrivalDate).split("T")[0] : "";
 
-  const waMissingDocsUrl = buildWhatsAppUrl(
-    student.phone,
-    buildStudentWAMessage(student, "missing_docs", lang)
-  );
-  const waResidencyExpiryUrl = buildWhatsAppUrl(
-    student.phone,
-    buildStudentWAMessage(student, "residency_expiry", lang)
-  );
-  const waOfficeVisitUrl = buildWhatsAppUrl(
-    student.phone,
-    buildStudentWAMessage(student, "office_visit", lang)
-  );
+  const passportTone =
+    passportExpiryInfo.level === "expired" || passportExpiryInfo.level === "critical"
+      ? "destructive"
+      : passportExpiryInfo.level === "warning"
+        ? "warning"
+        : "neutral";
+  const residencyTone =
+    residencyExpiryInfo.level === "expired" || residencyExpiryInfo.level === "critical"
+      ? "destructive"
+      : residencyExpiryInfo.level === "warning"
+        ? "warning"
+        : "neutral";
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side={isRtl ? "left" : "right"}
-        dir={isRtl ? "rtl" : "ltr"}
+        dir={dir}
         className="w-full sm:max-w-lg flex flex-col p-0 gap-0 overflow-hidden"
         data-testid="student-quick-view-drawer"
       >
         {/* Header */}
-        <div className="border-b border-slate-200 bg-slate-50/80 px-6 py-5 pe-12">
+        <div className="border-b border-border-subtle bg-slate-50/80 px-6 py-5 pe-12">
           <SheetHeader className="text-start space-y-1.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <SheetTitle className="text-lg font-bold text-slate-900 leading-snug text-start">
-                  {arabicName}
-                </SheetTitle>
-                {englishName && englishName !== arabicName && (
-                  <SheetDescription className="text-sm text-slate-600 mt-0.5 text-start">
-                    {englishName}
-                  </SheetDescription>
-                )}
-              </div>
+            <div className="min-w-0">
+              <SheetTitle className="text-lg font-bold text-slate-900 leading-snug text-start">
+                {arabicName}
+              </SheetTitle>
+              {englishName && englishName !== arabicName ? (
+                <SheetDescription className="text-sm text-slate-600 mt-0.5 text-start">
+                  {englishName}
+                </SheetDescription>
+              ) : (
+                <SheetDescription className="sr-only">{t("student_details")}</SheetDescription>
+              )}
             </div>
 
             {student.universityId && (
@@ -164,81 +146,62 @@ export function StudentQuickViewDrawer({
                 <span className="text-slate-500 font-sans font-normal">
                   {t("university_id")}:
                 </span>
-                <span dir="ltr" className="inline-block">
+                <span dir="ltr" className="inline-block tabular-nums">
                   {student.universityId}
                 </span>
               </div>
             )}
 
-            {/* Status & Room Badges */}
+            {/* Status & Residence Pill Badges */}
             <div className="flex flex-wrap items-center gap-1.5 pt-2">
-              {isOnLeave ? (
-                <Badge className="bg-amber-600 hover:bg-amber-600 text-white gap-1 text-[11px]">
-                  <AlertCircle className="h-3 w-3" />
-                  {t("status_on_leave")}
-                </Badge>
-              ) : (
-                <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white gap-1 text-[11px]">
-                  <CheckCircle2 className="h-3 w-3" />
-                  {t("status_active")}
-                </Badge>
-              )}
+              <StatusBadge
+                status={isOnLeave ? "on_leave" : "active"}
+                label={isOnLeave ? t("status_on_leave") : t("status_active")}
+                dot
+              />
 
-              {isInside ? (
-                <Badge
-                  variant="outline"
-                  className="border-primary/30 text-primary bg-primary/5 gap-1 text-[11px]"
-                >
-                  <Building2 className="h-3 w-3" />
-                  {t("inside_sakan")}
-                  {student.room_number ? (
-                    <span className="ms-1 font-semibold">
-                      · {t("room")}{" "}
-                      <span dir="ltr" className="inline-block font-mono">
-                        {student.room_number}
-                      </span>
-                    </span>
-                  ) : null}
-                </Badge>
-              ) : (
-                <Badge
-                  variant="outline"
-                  className="border-sky-300 text-sky-800 bg-sky-50 gap-1 text-[11px]"
-                >
-                  <MapPin className="h-3 w-3" />
-                  {t("outside_sakan")}
-                </Badge>
-              )}
+              <StatusBadge
+                status={isInside ? "inside_sakan" : "outside_sakan"}
+                tone={isInside ? "info" : "neutral"}
+                label={
+                  isInside && student.room_number
+                    ? `${t("inside_sakan")} · ${t("room")} ${student.room_number}`
+                    : isInside
+                      ? t("inside_sakan")
+                      : t("outside_sakan")
+                }
+                dot
+              />
             </div>
           </SheetHeader>
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 text-start">
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4 text-start bg-slate-50/40">
           {/* Quick Contact Bar */}
-          <section className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
+          <section className="rounded-2xl border border-border-subtle bg-white p-4 shadow-control space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
               <Phone className="h-3.5 w-3.5 text-emerald-600" />
-              {t("quick_contact")}
+              <span>{t("quick_contact")}</span>
             </h3>
 
             <div className="grid gap-2 text-xs">
               <div className="flex items-center justify-between gap-2 py-1 border-b border-slate-100">
-                <span className="text-muted-foreground flex items-center gap-1.5">
+                <span className="text-slate-500 flex items-center gap-1.5">
                   <Phone className="h-3.5 w-3.5 opacity-70" />
-                  {t("phone")}
+                  <span>{t("phone")}</span>
                 </span>
                 <span
                   dir="ltr"
-                  className="font-mono font-medium text-slate-900 inline-block"
+                  className="font-mono tabular-nums font-medium text-slate-900 inline-block"
                 >
                   {student.phone || "—"}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2 py-1">
-                <span className="text-muted-foreground flex items-center gap-1.5">
+                <span className="text-slate-500 flex items-center gap-1.5">
                   <Mail className="h-3.5 w-3.5 opacity-70" />
-                  {t("email")}
+                  <span>{t("email")}</span>
                 </span>
                 <span
                   dir="ltr"
@@ -255,109 +218,25 @@ export function StudentQuickViewDrawer({
                 <>
                   <Button
                     size="sm"
+                    variant="pillPrimary"
                     asChild
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 h-8 text-xs flex-1 min-w-[110px]"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-none gap-1.5 flex-1 min-w-[110px]"
                     data-testid="drawer-wa-direct"
                   >
-                    <a
-                      href={directWaUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
+                    <a href={directWaUrl} target="_blank" rel="noopener noreferrer">
                       <MessageCircle className="h-3.5 w-3.5" />
                       <span>{t("send_whatsapp")}</span>
                     </a>
                   </Button>
 
-                  <DropdownMenu dir={isRtl ? "rtl" : "ltr"}>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="border-emerald-200 text-emerald-700 hover:bg-emerald-50 gap-1 h-8 px-2.5 text-xs"
-                        title={t("quick_wa_templates")}
-                        data-testid="drawer-wa-templates-btn"
-                      >
-                        <span>{t("quick_wa_templates")}</span>
-                        <ChevronDown className="h-3.5 w-3.5" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      align={isRtl ? "start" : "end"}
-                      className="w-64"
-                    >
-                      <DropdownMenuLabel className="text-xs text-start">
-                        {t("quick_wa_templates")}
-                      </DropdownMenuLabel>
-                      <DropdownMenuSeparator />
-                      {waMissingDocsUrl && (
-                        <DropdownMenuItem asChild className="cursor-pointer">
-                          <a
-                            href={waMissingDocsUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center justify-between gap-2 w-full"
-                          >
-                            <span className="flex items-center gap-2 text-xs">
-                              <FileWarning className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                              <span>{t("tpl_missing_docs")}</span>
-                            </span>
-                            {missingAnyDoc && (
-                              <Badge className="bg-red-100 text-red-700 border border-red-200 hover:bg-red-100 text-[10px] px-1.5 py-0 h-4 shrink-0">
-                                {t("missing_badge")}
-                              </Badge>
-                            )}
-                          </a>
-                        </DropdownMenuItem>
-                      )}
-                      {waResidencyExpiryUrl && (
-                        <DropdownMenuItem asChild className="cursor-pointer">
-                          <a
-                            href={waResidencyExpiryUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center justify-between gap-2 w-full"
-                          >
-                            <span className="flex items-center gap-2 text-xs">
-                              <Clock className="h-3.5 w-3.5 text-red-600 shrink-0" />
-                              <span>{t("tpl_residency_expiry")}</span>
-                            </span>
-                            {(residencyExpiryInfo.level === "expired" ||
-                              residencyExpiryInfo.level === "critical" ||
-                              residencyExpiryInfo.level === "warning") && (
-                              <Badge
-                                className={`text-[10px] px-1.5 py-0 h-4 shrink-0 border ${getExpiryBadgeClasses(
-                                  residencyExpiryInfo.level
-                                )}`}
-                              >
-                                {t("expiring_badge")}
-                              </Badge>
-                            )}
-                          </a>
-                        </DropdownMenuItem>
-                      )}
-                      {waOfficeVisitUrl && (
-                        <DropdownMenuItem asChild className="cursor-pointer">
-                          <a
-                            href={waOfficeVisitUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center gap-2 text-xs w-full"
-                          >
-                            <UserCheck className="h-3.5 w-3.5 text-primary shrink-0" />
-                            <span>{t("tpl_office_visit")}</span>
-                          </a>
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <StudentWhatsAppMenu student={student} mode="drawer" />
 
                   {telUrl && (
                     <Button
                       size="sm"
-                      variant="outline"
+                      variant="pillSecondary"
                       asChild
-                      className="gap-1.5 h-8 text-xs"
+                      className="gap-1.5"
                       data-testid="drawer-call-btn"
                     >
                       <a href={telUrl}>
@@ -369,9 +248,9 @@ export function StudentQuickViewDrawer({
 
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant="pillSecondary"
                     onClick={() => onCopyPhone(student.phone)}
-                    className="gap-1.5 h-8 text-xs"
+                    className="gap-1.5"
                     data-testid="drawer-copy-phone-btn"
                   >
                     <Copy className="h-3.5 w-3.5" />
@@ -381,9 +260,9 @@ export function StudentQuickViewDrawer({
               ) : (
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="pillSecondary"
                   disabled
-                  className="gap-1.5 h-8 text-xs"
+                  className="gap-1.5"
                   title={t("no_phone_number")}
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
@@ -394,17 +273,19 @@ export function StudentQuickViewDrawer({
           </section>
 
           {/* Academic & Residence Details */}
-          <section className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
+          <section className="rounded-2xl border border-border-subtle bg-white p-4 shadow-control space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-              <GraduationCap className="h-3.5 w-3.5 text-indigo-600" />
-              {t("academic_info")} & {t("residence_info")}
+              <GraduationCap className="h-3.5 w-3.5 text-primary" />
+              <span>
+                {t("academic_info")} &amp; {t("residence_info")}
+              </span>
             </h3>
 
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
               <div>
-                <dt className="text-muted-foreground flex items-center gap-1">
+                <dt className="text-slate-500 flex items-center gap-1">
                   <Globe className="h-3 w-3 opacity-70" />
-                  {t("nationality")}
+                  <span>{t("nationality")}</span>
                 </dt>
                 <dd className="font-medium text-slate-900 mt-0.5">
                   {getCountryLabel(student.nationality, lang) || "—"}
@@ -412,21 +293,21 @@ export function StudentQuickViewDrawer({
               </div>
 
               <div>
-                <dt className="text-muted-foreground flex items-center gap-1">
+                <dt className="text-slate-500 flex items-center gap-1">
                   <Calendar className="h-3 w-3 opacity-70" />
-                  {t("academic_year")}
+                  <span>{t("academic_year")}</span>
                 </dt>
                 <dd className="font-medium text-slate-900 mt-0.5">
-                  <span dir="ltr" className="inline-block font-mono">
+                  <span dir="ltr" className="inline-block font-mono tabular-nums">
                     {student.academicYear || student.academic_year || "—"}
                   </span>
                 </dd>
               </div>
 
               <div className="col-span-2">
-                <dt className="text-muted-foreground flex items-center gap-1">
+                <dt className="text-slate-500 flex items-center gap-1">
                   <GraduationCap className="h-3 w-3 opacity-70" />
-                  {t("program_study")}
+                  <span>{t("program_study")}</span>
                 </dt>
                 <dd className="font-medium text-slate-900 mt-0.5">
                   {getProgramDisplay(student.programStudy || student.program)}
@@ -434,18 +315,18 @@ export function StudentQuickViewDrawer({
               </div>
 
               <div>
-                <dt className="text-muted-foreground flex items-center gap-1">
+                <dt className="text-slate-500 flex items-center gap-1">
                   {isInside ? (
                     <Building2 className="h-3 w-3 opacity-70" />
                   ) : (
                     <MapPin className="h-3 w-3 opacity-70" />
                   )}
-                  {isInside ? t("room_number") : t("residence_address")}
+                  <span>{isInside ? t("room_number") : t("residence_address")}</span>
                 </dt>
                 <dd className="font-medium text-slate-900 mt-0.5">
                   {isInside ? (
                     student.room_number ? (
-                      <span dir="ltr" className="inline-block font-mono">
+                      <span dir="ltr" className="inline-block font-mono tabular-nums">
                         {student.building
                           ? `${student.building}-${student.room_number}`
                           : student.room_number}
@@ -460,13 +341,13 @@ export function StudentQuickViewDrawer({
               </div>
 
               <div>
-                <dt className="text-muted-foreground flex items-center gap-1">
+                <dt className="text-slate-500 flex items-center gap-1">
                   <Calendar className="h-3 w-3 opacity-70" />
-                  {t("arrival_date")}
+                  <span>{t("arrival_date")}</span>
                 </dt>
                 <dd className="font-medium text-slate-900 mt-0.5">
                   {arrivalDateStr ? (
-                    <span dir="ltr" className="inline-block font-mono">
+                    <span dir="ltr" className="inline-block font-mono tabular-nums">
                       {arrivalDateStr}
                     </span>
                   ) : (
@@ -478,11 +359,11 @@ export function StudentQuickViewDrawer({
 
             {student.adminNotes && (
               <div className="pt-2 border-t border-slate-100 text-xs">
-                <div className="text-muted-foreground flex items-center gap-1 mb-1">
+                <div className="text-slate-500 flex items-center gap-1 mb-1">
                   <StickyNote className="h-3 w-3 opacity-70" />
-                  {t("admin_notes")}
+                  <span>{t("admin_notes")}</span>
                 </div>
-                <p className="text-slate-700 bg-slate-50 rounded-md p-2.5 border border-slate-100 whitespace-pre-wrap">
+                <p className="text-slate-700 bg-slate-50 rounded-xl p-2.5 border border-slate-100 whitespace-pre-wrap">
                   {student.adminNotes}
                 </p>
               </div>
@@ -490,40 +371,37 @@ export function StudentQuickViewDrawer({
           </section>
 
           {/* Identity & Documents */}
-          <section className="rounded-lg border border-slate-200 bg-white p-4 space-y-3.5">
+          <section className="rounded-2xl border border-border-subtle bg-white p-4 shadow-control space-y-3.5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-              <CreditCard className="h-3.5 w-3.5 text-blue-600" />
-              {t("identity_and_documents")}
+              <CreditCard className="h-3.5 w-3.5 text-primary" />
+              <span>{t("identity_and_documents")}</span>
             </h3>
 
             {/* Passport Box */}
-            <div className="rounded-md border border-slate-100 bg-slate-50/60 p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
+            <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
                   <FileText className="h-3.5 w-3.5 text-slate-500" />
-                  {t("passport_document")}
+                  <span>{t("passport_document")}</span>
                 </span>
                 {passportExpiryInfo.dateStr ? (
                   <div className="flex items-center gap-1.5">
-                    <Badge
-                      variant="outline"
-                      className={`text-[11px] font-mono tabular-nums ${getExpiryBadgeClasses(
-                        passportExpiryInfo.level
-                      )}`}
-                    >
-                      <span dir="ltr" className="inline-block">
-                        {passportExpiryInfo.dateStr}
-                      </span>
-                    </Badge>
+                    <span dir="ltr" className="inline-flex">
+                      <StatusBadge
+                        tone={passportTone}
+                        label={passportExpiryInfo.dateStr}
+                        className="font-mono tabular-nums text-[11px]"
+                      />
+                    </span>
                     {(passportExpiryInfo.level === "expired" ||
                       passportExpiryInfo.level === "critical" ||
                       passportExpiryInfo.level === "warning") &&
                       passportTooltip && (
                         <span
-                          className={`text-[10px] font-medium ${
+                          className={`text-[10px] font-medium tabular-nums ${
                             passportExpiryInfo.level === "warning"
                               ? "text-amber-700"
-                              : "text-red-600"
+                              : "text-rose-600"
                           }`}
                         >
                           ({passportTooltip})
@@ -531,60 +409,54 @@ export function StudentQuickViewDrawer({
                       )}
                   </div>
                 ) : (
-                  <span className="text-xs text-muted-foreground">—</span>
+                  <span className="text-xs text-slate-400">—</span>
                 )}
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">{t("col_passport_no")}</span>
-                <span dir="ltr" className="font-mono font-medium text-slate-900">
+                <span className="text-slate-500">{t("col_passport_no")}</span>
+                <span dir="ltr" className="font-mono tabular-nums font-medium text-slate-900">
                   {student.passport_number || "—"}
                 </span>
               </div>
             </div>
 
             {/* Residency / Iqomah / Visa Box */}
-            <div className="rounded-md border border-slate-100 bg-slate-50/60 p-3 space-y-2">
+            <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-1.5">
-                  <ShieldAlert className="h-3.5 w-3.5 text-blue-600" />
+                  <ShieldAlert className="h-3.5 w-3.5 text-primary" />
                   <span className="text-xs font-semibold text-slate-800">
                     {t("residency_document")}
                   </span>
-                  <Badge
-                    variant="outline"
-                    className={`text-[10px] px-1.5 py-0 h-4 ${
+                  <StatusBadge
+                    tone={residencyType === "STUDENT_VISA" ? "success" : "info"}
+                    label={
                       residencyType === "STUDENT_VISA"
-                        ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                        : "border-blue-300 bg-blue-50 text-blue-700"
-                    }`}
-                  >
-                    {residencyType === "STUDENT_VISA"
-                      ? t("residency_student_visa")
-                      : t("residency_iqomah")}
-                  </Badge>
+                        ? t("residency_student_visa")
+                        : t("residency_iqomah")
+                    }
+                    className="text-[10px] px-2 py-0"
+                  />
                 </div>
 
                 {residencyExpiryInfo.dateStr ? (
                   <div className="flex items-center gap-1.5">
-                    <Badge
-                      variant="outline"
-                      className={`text-[11px] font-mono tabular-nums ${getExpiryBadgeClasses(
-                        residencyExpiryInfo.level
-                      )}`}
-                    >
-                      <span dir="ltr" className="inline-block">
-                        {residencyExpiryInfo.dateStr}
-                      </span>
-                    </Badge>
+                    <span dir="ltr" className="inline-flex">
+                      <StatusBadge
+                        tone={residencyTone}
+                        label={residencyExpiryInfo.dateStr}
+                        className="font-mono tabular-nums text-[11px]"
+                      />
+                    </span>
                     {(residencyExpiryInfo.level === "expired" ||
                       residencyExpiryInfo.level === "critical" ||
                       residencyExpiryInfo.level === "warning") &&
                       residencyTooltip && (
                         <span
-                          className={`text-[10px] font-medium ${
+                          className={`text-[10px] font-medium tabular-nums ${
                             residencyExpiryInfo.level === "warning"
                               ? "text-amber-700"
-                              : "text-red-600"
+                              : "text-rose-600"
                           }`}
                         >
                           ({residencyTooltip})
@@ -592,15 +464,13 @@ export function StudentQuickViewDrawer({
                       )}
                   </div>
                 ) : (
-                  <span className="text-xs text-muted-foreground">—</span>
+                  <span className="text-xs text-slate-400">—</span>
                 )}
               </div>
 
               <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">
-                  {t("residency_number_label")}
-                </span>
-                <span dir="ltr" className="font-mono font-medium text-slate-900">
+                <span className="text-slate-500">{t("residency_number_label")}</span>
+                <span dir="ltr" className="font-mono tabular-nums font-medium text-slate-900">
                   {residencyNumber}
                 </span>
               </div>
@@ -612,10 +482,8 @@ export function StudentQuickViewDrawer({
                 {t("uploaded_documents")}
               </div>
               <div className="grid grid-cols-2 gap-2.5">
-                <div className="rounded-md border border-slate-200 p-2.5 flex flex-col gap-1.5 bg-white">
-                  <span className="text-[11px] text-muted-foreground">
-                    {t("passport_file")}
-                  </span>
+                <div className="rounded-2xl border border-border-subtle p-2.5 flex flex-col gap-1.5 bg-white">
+                  <span className="text-[11px] text-slate-500">{t("passport_file")}</span>
                   {student.passport_file_id ? (
                     <FileThumb
                       fileId={student.passport_file_id}
@@ -623,19 +491,16 @@ export function StudentQuickViewDrawer({
                       testid={`drawer-passport-${student.id}`}
                     />
                   ) : (
-                    <Badge
-                      variant="outline"
-                      className="w-fit text-[10px] border-red-200 bg-red-50 text-red-700"
-                    >
-                      {t("not_uploaded")}
-                    </Badge>
+                    <StatusBadge
+                      tone="destructive"
+                      label={t("not_uploaded")}
+                      className="w-fit text-[10px]"
+                    />
                   )}
                 </div>
 
-                <div className="rounded-md border border-slate-200 p-2.5 flex flex-col gap-1.5 bg-white">
-                  <span className="text-[11px] text-muted-foreground">
-                    {t("residency_scan")}
-                  </span>
+                <div className="rounded-2xl border border-border-subtle p-2.5 flex flex-col gap-1.5 bg-white">
+                  <span className="text-[11px] text-slate-500">{t("residency_scan")}</span>
                   {student.residency_file_id ? (
                     <FileThumb
                       fileId={student.residency_file_id}
@@ -647,12 +512,11 @@ export function StudentQuickViewDrawer({
                       testid={`drawer-residency-${student.id}`}
                     />
                   ) : (
-                    <Badge
-                      variant="outline"
-                      className="w-fit text-[10px] border-red-200 bg-red-50 text-red-700"
-                    >
-                      {t("not_uploaded")}
-                    </Badge>
+                    <StatusBadge
+                      tone="destructive"
+                      label={t("not_uploaded")}
+                      className="w-fit text-[10px]"
+                    />
                   )}
                 </div>
               </div>
@@ -661,11 +525,11 @@ export function StudentQuickViewDrawer({
         </div>
 
         {/* Footer */}
-        <SheetFooter className="border-t border-slate-200 bg-slate-50/80 px-6 py-3.5 flex flex-row flex-wrap items-center justify-end gap-2 sm:space-x-0">
+        <SheetFooter className="border-t border-border-subtle bg-slate-50/80 px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] flex-row flex-wrap items-center justify-end gap-2">
           {isAdmin && onResetPassword && (
             <Button
               type="button"
-              variant="outline"
+              variant="pillSecondary"
               size="sm"
               className="me-auto gap-1.5 border-amber-200 bg-white text-amber-700 hover:bg-amber-50 hover:text-amber-800"
               onClick={() => onResetPassword(student)}
@@ -677,7 +541,7 @@ export function StudentQuickViewDrawer({
           )}
           <Button
             type="button"
-            variant="outline"
+            variant="pillSecondary"
             size="sm"
             onClick={() => onOpenChange(false)}
           >
@@ -685,6 +549,7 @@ export function StudentQuickViewDrawer({
           </Button>
           <Button
             type="button"
+            variant="pillPrimary"
             size="sm"
             className="gap-1.5"
             onClick={() => {
