@@ -9,10 +9,11 @@
 
 1. **One Visual Language (`v2` Unified):** Seluruh modul `(app)`, `(auth)`, dan halaman publik `/f/[id]` wajib mengikuti bahasa visual `v2` (berpatokan pada Student & Admin Dashboard). Dialek Legacy v1 (`text-3xl`, `space-y-6`, tombol persegi) dan dialek UOH Form Figma (`#0864fc`, `#242427`, `#f7f7f7`, raw HTML controls) dinyatakan **deprecated** dan harus dimigrasikan.
 2. **Light-Only by Design:** Aplikasi ini beroperasi secara resmi pada **Light Mode**. Jangan menambahkan kelas `dark:` baru atau setengah implementasi dark theme.
-3. **Bilingual & RTL-First:** Arab (`ar`, `dir="rtl"`) adalah bahasa default SSR dan setara penuh dengan Inggris (`en`, `dir="ltr"`). Layout, jarak, ikon direksional, dan tipografi harus simetris secara otomatis melalui CSS Logical Properties.
-4. **Reuse Before Build:** Selalu gunakan primitive di `components/ui/` dan komposisi di `components/shared/`. Dilarang menulis ulang pola header halaman, badge status, empty/error state, modal konfirmasi, atau tabel mentah di dalam folder modul.
-5. **Explicit 4-State UI:** Setiap view yang memuat data wajib menangani 4 state secara konsisten: **Loading** (`PageSkeleton` / `Skeleton`), **Error** (`ErrorState` dengan aksi Retry), **Empty** (`EmptyState` dashed surface), dan **Populated**. Halaman tidak boleh macet di skeleton saat fetch gagal.
-6. **Print-Ready Separation:** Tampilan layar dan output cetak A4 (`@media print`) dipisahkan secara bersih menggunakan static print root (`#*-print-root`), tanpa modal `fixed inset-0` yang memotong paginasi cetak.
+3. **Mobile-First by Default (`375px` Base):** Semua kelas Tailwind ditulis untuk viewport mobile (`375px`) terlebih dahulu, lalu ditingkatkan secara progresif dengan `sm:` (`640px`), `md:` (`768px`), `lg:` (`1024px`), dan `xl:` (`1280px`). Karena mayoritas mahasiswa mengakses portal dari ponsel, ergonomi sentuhan, pencegahan iOS zoom, keterbacaan di atas lipatan (*above the fold*), dan tampilan kartu bertumpuk menjadi standar dasar.
+4. **Bilingual & RTL-First:** Arab (`ar`, `dir="rtl"`) adalah bahasa default SSR dan setara penuh dengan Inggris (`en`, `dir="ltr"`). Layout, jarak, ikon direksional, dan tipografi harus simetris secara otomatis melalui CSS Logical Properties.
+5. **Reuse Before Build:** Selalu gunakan primitive di `components/ui/` dan komposisi di `components/shared/`. Dilarang menulis ulang pola header halaman, badge status, empty/error state, modal konfirmasi, atau tabel mentah di dalam folder modul.
+6. **Explicit 4-State UI:** Setiap view yang memuat data wajib menangani 4 state secara konsisten: **Loading** (`PageSkeleton` / `Skeleton`), **Error** (`ErrorState` dengan aksi Retry), **Empty** (`EmptyState` dashed surface), dan **Populated**. Halaman tidak boleh macet di skeleton saat fetch gagal.
+7. **Print-Ready Separation:** Tampilan layar dan output cetak A4 (`@media print`) dipisahkan secara bersih menggunakan static print root (`#*-print-root`), tanpa modal `fixed inset-0` yang memotong paginasi cetak.
 
 ---
 
@@ -56,12 +57,13 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 
 | Level | Kelas Standar | Penggunaan |
 |---|---|---|
-| **Page Title (`h1`)** | `text-[26px] font-bold tracking-tight text-slate-900` | Judul utama setiap halaman `(app)` dan `/f/[id]` (wajib terlihat di mobile & desktop) |
+| **Page Title (`h1`)** | `text-[22px] sm:text-[26px] font-bold tracking-tight text-slate-900` | Judul utama setiap halaman `(app)` dan `/f/[id]` (wajib terlihat di mobile & desktop) |
 | **Page Subtitle** | `text-xs text-slate-500 mt-0.5` | Deskripsi ringkas atau ringkasan jumlah data di bawah `h1` |
 | **Section / Card Title (`h2`)** | `text-base font-bold tracking-tight text-slate-900` | Header `StudentHubCard`, kartu formulir, dialog title (`text-lg font-semibold`) |
-| **KPI Hero Number** | `text-[34px] font-bold leading-none tracking-tight tabular-nums` | Angka utama di KPI Card |
+| **KPI Hero Number** | `text-[28px] sm:text-[34px] font-bold leading-none tracking-tight tabular-nums` | Angka utama di KPI Card |
 | **KPI Label** | `text-[13px] font-medium text-slate-500` | Label di atas/samping KPI Card |
-| **Body & Table Cell** | `text-sm text-slate-700` | Konten utama, input, isi tabel |
+| **Form Controls (`Input`, `Textarea`, `Select`)** | `text-base sm:text-sm` | Wajib `16px` di mobile untuk mencegah iOS Safari auto-zoom saat fokus, turun ke `14px` di `sm:` ke atas |
+| **Body & Table Cell** | `text-sm text-slate-700` | Konten utama, isi tabel, paragraf |
 | **Compact Meta / Chip** | `text-xs font-medium text-slate-500` (`text-[11px]` untuk badge micro) | Tanggal, badge count, helper text |
 
 ### 2.3 Radius Scale (4 Skala Resmi)
@@ -89,10 +91,10 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 ## 3. Layout Architecture & Responsive Breakpoints
 
 ### 3.1 App Shell (`app/(app)/_components/AppLayout.tsx`)
-- **Canvas:** `min-h-screen bg-slate-50/80`
+- **Canvas & Viewport:** `min-h-dvh bg-slate-50/80` (gunakan `min-h-dvh`, bukan `min-h-screen` / `100vh`, untuk shell dan auth layout agar tidak terpotong address bar mobile).
 - **Desktop Sidebar (`lg:`):** Floating fixed `w-[264px] inset-y-3 start-3 rounded-3xl bg-white border border-slate-200/70 shadow-shell z-30 print:hidden` *(migrasikan `neutral-*` ke `slate-*`)*.
 - **Content Offset:** `lg:ps-[288px]` (`264px` sidebar + `12px` inset + `12px` gap).
-- **Mobile Nav (`< lg`):** Trigger bar `lg:hidden px-4 pt-4` membuka Radix `Sheet` (`w-[272px] rounded-e-3xl`, `side={dir === "rtl" ? "right" : "left"}`).
+- **Mobile Topbar (`< lg`):** Sticky topbar `sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-white/90 px-4 backdrop-blur-md lg:hidden print:hidden` berisi menu trigger (`h-10 w-10`), brand/judul halaman, dan quick language switcher; membuka Radix `Sheet` (`w-[272px] rounded-e-3xl pb-[max(1rem,env(safe-area-inset-bottom))]`, `side={dir === "rtl" ? "right" : "left"}`).
 - **Main Area Padding:** `p-4 sm:p-6 lg:p-8 print:p-0`.
 
 ### 3.2 Page Container Width & Vertical Rhythm
@@ -102,17 +104,29 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 | **Standard Module Page** | `mx-auto max-w-[1200px] space-y-5` | `/`, `/documents`, `/permissions`, `/complaints`, `/announcements`, `/staff`, `/forms`, `/forms/new`, `/forms/[id]` |
 | **Wide Data Table Exception** | `mx-auto max-w-[1400px] space-y-5` | `/students`, `/forms/[id]/responses` (hanya jika tabel butuh ≥7 kolom penuh) |
 | **Focused Detail / Settings** | `mx-auto max-w-3xl space-y-5` | `/profile` (wajib `mx-auto`, bukan rata kiri/kanan) |
-| **Public Form / Auth** | `mx-auto max-w-[560px]` (`/f/[id]`) · `mx-auto max-w-md` (`/change-password`) · `lg:grid-cols-2` (`/login`) | `/f/[id]`, `/login`, `/change-password` |
+| **Public Form / Auth** | `min-h-dvh` · `mx-auto max-w-[560px]` (`/f/[id]`) · `mx-auto max-w-md` (`/change-password`) · `lg:grid-cols-2` (`/login`) | `/f/[id]`, `/login`, `/change-password` |
 
-### 3.3 Responsive Rules (Minimum Target: `375px` Mobile)
-1. **Zero Horizontal Overflow:** Dilarang menggunakan lebar tetap `w-96` atau `w-[>300px]` tanpa breakpoint (mis. pakai `w-full sm:w-80`).
-2. **Header Actions Always Wrap:** Wrapper tombol aksi pada `PageHeader` wajib memakai `flex flex-wrap items-center gap-2`.
-3. **Scrollable Pill Tabs:** `TabsList` dengan ≥3 tab wajib memakai `max-w-full overflow-x-auto` (hindari `grid-cols-4` kaku pada mobile `375px`).
-4. **Filter Bars:** Gunakan `flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center`. Input search `w-full sm:w-64`, `Select` filter `w-full sm:w-[160px]`.
-5. **Tables & Kanban:**
-   - Setiap tabel wajib dibungkus `<div className="w-full overflow-x-auto">` (dibakukan melalui `components/ui/table.tsx`).
-   - Tabel dengan ≤5 kolom direkomendasikan memakai mobile stacked view atau `min-w-[560px]` dengan scroll halus; tabel ≥6 kolom wajib menetapkan `min-w-[680px]` + sticky/jelas pada kolom nama & aksi.
+### 3.3 Mobile-First & Responsive Rules (Base Target: `375px` Mobile)
+1. **Breakpoint Discipline (Tailwind Mobile-First):** Dilarang menulis aturan desktop dulu lalu menimpa untuk mobile; selalu tulis default mobile (`flex-col w-full gap-3`) lalu tingkatkan secara progresif dengan `sm:flex-row sm:w-auto sm:gap-4`, `md:`, `lg:`, dan `xl:`.
+2. **Viewport Units:** Gunakan `min-h-dvh` (bukan `min-h-screen` / `100vh`) pada shell, auth pages, dan public form agar tinggi layar menyesuaikan address bar dinamis di browser mobile.
+3. **Touch Target Minimum (Mobile):**
+   - Primary/Secondary CTA & Form buttons: `min-h-10 sm:h-9` (`40px` di mobile, `36px` di desktop); primary CTA pada form/dialog di mobile memakai `w-full sm:w-auto`.
+   - Icon-only interactive buttons (navigasi, close, refresh, row actions): minimal `h-10 w-10 sm:h-9 sm:w-9` (target sentuh aman, tidak di bawah `40px` di mobile).
+   - Pill Tabs (`SegmentedTabs`): `h-9 sm:h-7` di mobile agar mudah diketuk jempol, tetap `max-w-full overflow-x-auto` dengan `snap-x` opsional (hindari `grid-cols-4` kaku pada `375px`).
+4. **KPI Grid Mobile-First:**
+   - Dashboard dengan 1 Hero KPI (`IqomahStatusCard`) + 3 KPI standar: gunakan `grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4` dengan Hero KPI `col-span-2 lg:col-span-1` sehingga seluruh KPI ringkas di layar `375px` tanpa mendorong `StudentHubCard` terlalu jauh ke bawah (*above the fold*).
+   - Halaman dengan 4 KPI setara tanpa Hero: `grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4`.
+5. **Zero Horizontal Overflow & Wrapping:**
+   - Dilarang menggunakan lebar tetap `w-96` atau `w-[>300px]` tanpa breakpoint (gunakan `w-full sm:w-80`).
+   - Wrapper tombol aksi pada `PageHeader` wajib memakai `flex flex-wrap items-center gap-2`.
+   - Filter bars wajib `flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center` dengan input search `w-full sm:w-64` dan `Select` filter `w-full sm:w-[160px]`.
+6. **Table vs Mobile Stacked Card Contract:**
+   - **Wajib Stacked Card (`md:hidden`) + Table (`hidden md:block`):** Seluruh daftar yang diakses mahasiswa (`/documents`, `/permissions`, `/complaints`, `/announcements`) serta tabel admin ringkas ≤5 kolom (`/staff`, `CategoryManagerModal`, `ProgramsDialog`).
+   - **Horizontal Scroll Table (`overflow-x-auto` + `min-w-[680px]`):** Diizinkan hanya untuk data grid padat khusus Admin dengan ≥6 kolom (`/students`, `/forms/[id]/responses`, `NeedsActionInboxCard`), dibungkus `components/ui/table.tsx` dengan kolom identitas/nama jelas di sisi start.
    - Kanban board (`/complaints`) wajib menggunakan `overflow-x-auto` atau breakpoint `grid-cols-1 md:grid-cols-2 xl:grid-cols-4` (hindari `md:grid-cols-4` dengan `min-w-[260px]` yang menembus `768px`).
+7. **Mobile Dialog & Drawer Ergonomics:**
+   - Semua `DialogContent` wajib `w-[calc(100vw-2rem)] max-h-[90dvh] overflow-y-auto rounded-2xl` (dengan header & footer yang tetap mudah dijangkau saat keyboard virtual terbuka).
+   - Drawer (`Sheet`) dan sticky action bar bawah wajib menambahkan padding aman `pb-[max(1rem,env(safe-area-inset-bottom))]`.
 
 ---
 
@@ -122,14 +136,15 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 
 | Komponen | Aturan & Standar `v2` |
 |---|---|
-| `Button` | Gunakan untuk **semua** aksi klik (dilarang raw `<button>` untuk CTA/toolbar). Tambahkan prop `shape?: "default" \| "pill"` (atau varian `pillPrimary` / `pillSecondary`): CTA halaman utama wajib `h-9 rounded-full px-4 text-xs font-semibold`; tombol form/dialog boleh `h-9 rounded-lg text-sm`; tombol ikon-only wajib `aria-label` terlokalisasi. Saat submit/async, tampilkan `<Loader2 className="h-3.5 w-3.5 animate-spin"/>` + `disabled`. |
-| `Card` | Permukaan utama `v2`: `rounded-[20px] border border-border bg-white shadow-card` dengan padding `p-5 sm:p-6`. |
-| `Tabs` | Tambahkan `variant="pill"` (default untuk Hub & filter halaman): track `inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-slate-100 p-[3px]`, trigger aktif `bg-white font-semibold text-slate-900 shadow-xs rounded-full h-7 px-3 text-xs`. Wajib meneruskan `dir={dir ?? i18n?.dir}`. |
+| `Button` | Gunakan untuk **semua** aksi klik (dilarang raw `<button>` untuk CTA/toolbar). Tambahkan prop `shape?: "default" \| "pill"` (atau varian `pillPrimary` / `pillSecondary`): CTA halaman utama wajib `min-h-10 sm:h-9 rounded-full px-4 text-xs font-semibold`; tombol form/dialog `min-h-10 sm:h-9 rounded-lg text-sm` (primary CTA form/dialog memakai `w-full sm:w-auto` di mobile); tombol ikon-only minimal `h-10 w-10 sm:h-9 sm:w-9` dengan `aria-label` terlokalisasi. Saat submit/async, tampilkan `<Loader2 className="h-3.5 w-3.5 animate-spin"/>` + `disabled`. |
+| `Input` / `Textarea` / `Select` | Wajib `text-base sm:text-sm min-h-10 sm:h-9` (`16px` di mobile untuk mencegah iOS Safari auto-zoom saat fokus dan memenuhi target sentuh minimal `40px`, turun ke `14px` / `36px` pada `sm:` ke atas). |
+| `Card` | Permukaan utama `v2`: `rounded-[20px] border border-border bg-white shadow-card` dengan padding `p-4 sm:p-6`. |
+| `Tabs` | Tambahkan `variant="pill"` (default untuk Hub & filter halaman): track `inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-slate-100 p-[3px]` (opsional `snap-x`), trigger aktif `bg-white font-semibold text-slate-900 shadow-xs rounded-full h-9 sm:h-7 px-3 text-xs`. Wajib meneruskan `dir={dir ?? i18n?.dir}`. |
 | `Alert` | Tambahkan varian slim `v2` (`rounded-2xl px-4 py-3 text-xs`) untuk banner kontekstual (rose untuk missing docs/blocking, amber untuk expiring/warning). |
-| `Dialog` & `Sheet` | Wajib untuk semua modal, form pop-up, dan drawer (dilarang membuat overlay `fixed inset-0` custom). Wajib selalu menyertakan `<DialogDescription>` (untuk konten JSX non-string gunakan `<DialogDescription asChild><div className="...">{node}</div></DialogDescription>` agar patuh Radix `Slot`). Footer wajib memakai `flex flex-col-reverse gap-2 sm:flex-row sm:justify-end` (dilarang `sm:space-x-2`). |
+| `Dialog` & `Sheet` | Wajib untuk semua modal, form pop-up, dan drawer (dilarang membuat overlay `fixed inset-0` custom). `DialogContent` wajib `w-[calc(100vw-2rem)] max-h-[90dvh] overflow-y-auto rounded-2xl`; `Sheet` dan sticky bottom bar wajib `pb-[max(1rem,env(safe-area-inset-bottom))]`. Wajib selalu menyertakan `<DialogDescription>` (untuk konten JSX non-string gunakan `<DialogDescription asChild><div className="...">{node}</div></DialogDescription>` agar patuh Radix `Slot`). Footer wajib memakai `flex flex-col-reverse gap-2 sm:flex-row sm:justify-end` (dilarang `sm:space-x-2`). |
 | `DropdownMenu` & `Select` | Wajib meneruskan `dir={i18n?.dir}` dan hanya memakai logical spacing (`ps-*`, `pe-*`, `start-*`, `end-*`, `ms-auto`). Indikator centang di `SelectItem` berada di `end-2`, bukan `right-2`. |
-| `PasswordInput` | Wajib dipakai untuk semua field password (termasuk pembuatan/reset akun di `/students` dan `/staff`). `aria-label` tombol toggle wajib menggunakan `t(...)`. |
-| `Table` (`components/ui/table.tsx` — **Wajib dibuat di P0**) | Wrapper tunggal untuk semua data table di layar: otomatis `overflow-x-auto`, header `bg-slate-50/70 text-xs font-semibold uppercase tracking-wide text-slate-500`, cell `px-4 py-3 text-sm text-slate-700`, row hover `hover:bg-slate-50/60`, border `border-b border-slate-100`. |
+| `PasswordInput` | Wajib dipakai untuk semua field password (termasuk pembuatan/reset akun di `/students` dan `/staff`), mewarisi `text-base sm:text-sm min-h-10 sm:h-9`. `aria-label` tombol toggle wajib menggunakan `t(...)`. |
+| `Table` (`components/ui/table.tsx` — **Wajib dibuat di P0**) | Wrapper tunggal untuk data table di layar: otomatis `overflow-x-auto`, header `bg-slate-50/70 text-xs font-semibold uppercase tracking-wide text-slate-500`, cell `px-4 py-3 text-sm text-slate-700`, row hover `hover:bg-slate-50/60`, border `border-b border-slate-100`. Wajib dipasangkan dengan Mobile Stacked Card (`md:hidden`) untuk semua daftar mahasiswa & tabel admin ≤5 kolom. |
 
 ### 4.2 Shared Composition Components (`components/shared/`)
 
@@ -139,10 +154,10 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 | `FileUpload.tsx` & `FilePreview.tsx` | **Ada** | Standar tunggal upload & pratinjau lampiran. Perbaiki teks error hardcoded di `FilePreview.tsx:149` dan `text-left` di `:220`. |
 | `PrintSettingsDialog.tsx` | **Ada** | Standar tunggal pengaturan kop surat & tanda tangan cetak untuk `/students`, `/documents`, dan `/forms`. Seluruh duplikasi print settings di `/documents` wajib dihapus dan diganti dengan komponen ini. |
 | `RichTextContent.tsx` | **Ada** | Standar tunggal rendering teks berformat (announcements & dashboard). |
-| `PageSkeleton.tsx` | **Ada (perlu selaras v2)** | Selaraskan container ke `mx-auto max-w-[1200px] space-y-5` dan heading skeleton ke skala `text-[26px]` + card `rounded-[20px]`. |
-| `PageHeader.tsx` | **Baru (P0)** | Props: `title`, `subtitle?`, `backHref?`, `actions?`, `meta?`. Merender layout header `v2` (`flex flex-wrap items-center justify-between gap-3`, `h1 text-[26px] font-bold tracking-tight text-slate-900`). |
+| `PageSkeleton.tsx` | **Ada (perlu selaras v2)** | Selaraskan container ke `mx-auto max-w-[1200px] space-y-5` dan heading skeleton ke skala `text-[22px] sm:text-[26px]` + card `rounded-[20px]`. |
+| `PageHeader.tsx` | **Baru (P0)** | Props: `title`, `subtitle?`, `backHref?`, `actions?`, `meta?`. Merender layout header `v2` (`flex flex-wrap items-center justify-between gap-3`, `h1 text-[22px] sm:text-[26px] font-bold tracking-tight text-slate-900`). |
 | `StatusBadge.tsx` | **Baru (P0)** | Peta warna terpusat untuk seluruh status (`pending`, `approved`, `rejected`, `in_progress`, `resolved`, `active`, `closed`, `expired`, `urgent`, `low`/`medium`/`high`, peran staff, tipe residensi). Gaya pill `rounded-full px-2.5 py-0.5 text-[11px] font-semibold border`. |
-| `KpiCard.tsx` | **Baru (P0)** | Ekstraksi pola KPI Card `v2` (`rounded-[20px] border border-border bg-white p-5 shadow-card hover:-translate-y-0.5`, icon chip `h-10 w-10 rounded-full`, angka `text-[34px] tabular-nums`, plus opsional varian `gradient`). |
+| `KpiCard.tsx` | **Baru (P0)** | Ekstraksi pola KPI Card `v2` (`rounded-[20px] border border-border bg-white p-4 sm:p-5 shadow-card hover:-translate-y-0.5`, icon chip `h-10 w-10 rounded-full`, angka `text-[28px] sm:text-[34px] tabular-nums`, plus opsional varian `gradient`). |
 | `EmptyState.tsx` | **Baru (P0)** | Standar `v2`: `rounded-2xl border border-dashed border-slate-200/80 bg-slate-50/50 py-10 px-4 text-center` dengan ikon `h-10 w-10 rounded-full bg-white shadow-xs`, judul `text-sm font-semibold text-slate-900`, deskripsi `text-xs text-slate-500`, dan opsional CTA pill. |
 | `ErrorState.tsx` | **Baru (P0)** | Standar `v2`: `rounded-2xl border border-rose-200 bg-rose-50/80 p-5 text-center` dengan pesan error terlokalisasi + tombol `Retry` (`Button` pill sekunder). Wajib dipakai di setiap halaman pada kegagalan initial fetch. |
 
@@ -230,5 +245,7 @@ npm run build       # exit 0
 Sebelum merge setiap PR UI, uji halaman terdampak pada keempat kondisi berikut:
 - [ ] **Desktop (≥1280px) — Arab (RTL):** Navigasi, jarak ikon, dropdown/select checkmark, tabel, modal, dan `dir="ltr"` pada angka/ID.
 - [ ] **Desktop (≥1280px) — Inggris (LTR):** Simetri header, badge, form, dan tidak ada teks Arab tertinggal.
-- [ ] **Mobile (`375px`) — Arab (RTL) & Inggris (LTR):** Nol horizontal overflow pada halaman, `PageHeader` wrap rapi, `TabsList` scrollable, tabel punya `overflow-x-auto`.
+- [ ] **Mobile (`375px`) — Arab (RTL) & Inggris (LTR):** Nol horizontal overflow pada halaman, `PageHeader` wrap rapi, `TabsList` scrollable, tabel padat punya `overflow-x-auto`.
+- [ ] **No iOS Zoom & Touch Ergonomics:** Input/Select/Textarea menggunakan `16px` (`text-base`) di mobile; seluruh tombol & tab minimal `40px` (`min-h-10`); `Dialog` tidak terpotong oleh keyboard virtual (`max-h-[90dvh]`).
+- [ ] **Above-the-Fold & Card Fallback:** KPI grid ringkas (`grid-cols-2` / Hero `col-span-2`), dan list non-dense beralih ke Stacked Card di `< md`.
 - [ ] **States & Print (jika relevan):** Loading skeleton, Error + Retry, Empty state, dan Print Preview A4 multi-halaman.
