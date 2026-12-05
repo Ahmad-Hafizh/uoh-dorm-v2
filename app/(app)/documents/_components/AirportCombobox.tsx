@@ -50,6 +50,7 @@ export function AirportCombobox({
           id={id}
           type="button"
           variant="outline"
+          shape="rounded"
           role="combobox"
           aria-expanded={open}
           disabled={disabled}

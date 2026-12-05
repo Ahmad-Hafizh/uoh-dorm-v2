@@ -1,14 +1,19 @@
 "use client";
 
-import { Suspense, use, useEffect, useRef, useState } from "react";
+import { Suspense, use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import axios from "axios";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/context/NotificationsContext";
-import { api } from "@/lib/api";
+import { api, formatApiError } from "@/lib/api";
 import { locate } from "@/lib/forms/location";
-import { cleanSubmission, type AnswerValue, type FieldProblem, type FormField } from "@/lib/forms/fields";
+import {
+  cleanSubmission,
+  type AnswerValue,
+  type FieldProblem,
+  type FormField,
+} from "@/lib/forms/fields";
 import type { ScheduleState } from "@/lib/forms/schedule";
 import { formatUniversityId } from "@/lib/university-id";
 import {
@@ -18,17 +23,15 @@ import {
   SuccessArt,
   TooFarArt,
 } from "@/app/(app)/forms/_components/Illustrations";
-import { Checkbox } from "@/components/ui/checkbox";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { FormFieldRenderer } from "@/app/(app)/forms/_components/FormFieldRenderer";
+import { ErrorState } from "@/components/shared/ErrorState";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { AlertTriangle, ArrowLeft, Loader2, Pencil } from "lucide-react";
-import FileUpload from "@/components/shared/FileUpload";
 
 type PublicForm = {
   id: string;
@@ -56,8 +59,8 @@ export default function PublicFormPage({ params }: { params: Promise<{ id: strin
   return (
     <Suspense
       fallback={
-        <div className="min-h-dvh bg-[#f7f7f7] grid place-items-center">
-          <Loader2 className="h-8 w-8 animate-spin text-[#0864fc]" />
+        <div className="grid min-h-dvh place-items-center bg-slate-50/80">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
       }
     >
@@ -80,21 +83,19 @@ function Stage({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-between text-center pt-4 pb-6 gap-6">
-      <div className="w-full flex flex-col items-center gap-4 my-auto">
+    <Card className="my-auto flex flex-col items-center gap-5 p-6 sm:p-8 text-center">
+      <div className="flex w-full flex-col items-center gap-3.5">
         {art}
         {heading && (
-          <h2 className="text-[22px] font-bold tracking-[-0.02em] text-[#242427] mt-2 leading-snug">
+          <h2 className="mt-1 text-xl font-bold tracking-tight text-slate-900 leading-snug">
             {heading}
           </h2>
         )}
-        {body && (
-          <p className="text-sm text-[#77777f] max-w-[34ch] leading-relaxed m-0">{body}</p>
-        )}
+        {body && <p className="m-0 max-w-[34ch] text-sm leading-relaxed text-slate-500">{body}</p>}
         {extra}
       </div>
-      {action && <div className="w-full pt-2">{action}</div>}
-    </div>
+      {action && <div className="w-full pt-1">{action}</div>}
+    </Card>
   );
 }
 
@@ -107,13 +108,16 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
   const [form, setForm] = useState<PublicForm | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFoundErr, setNotFoundErr] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [verified, setVerified] = useState(false);
   const [locating, setLocating] = useState(false);
-  const [locationError, setLocationError] = useState<"" | "outside" | "weakSignal" | "denied" | "gps">("");
+  const [locationError, setLocationError] = useState<
+    "" | "outside" | "weakSignal" | "denied" | "gps"
+  >("");
   const [geoFacts, setGeoFacts] = useState<{ distance: number; accuracy: number } | null>(null);
 
-  const [universityId, setUniversityId] = useState("");
+  const [universityIdInput, setUniversityIdInput] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Record<string, AnswerValue>>({});
   const [fieldProblem, setFieldProblem] = useState<FieldProblem | null>(null);
   const [submitError, setSubmitError] = useState("");
@@ -121,24 +125,32 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
   const [success, setSuccess] = useState(false);
   const [wasUpdated, setWasUpdated] = useState(false);
   const [isEditingExisting, setIsEditingExisting] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
 
   const submissionIdRef = useRef("");
 
-  useEffect(() => {
-    if (user && user.role === "student" && user.universityId && !universityId) {
-      setUniversityId(formatUniversityId(user.universityId) ?? user.universityId);
-    }
-  }, [user, universityId]);
+  const prefilledUniversityId =
+    user && user.role === "student" && user.universityId
+      ? (formatUniversityId(user.universityId) ?? user.universityId)
+      : "";
+  const universityId = universityIdInput ?? prefilledUniversityId;
+
+  const retryLoadForm = useCallback(() => {
+    setLoading(true);
+    setNotFoundErr(false);
+    setLoadError(null);
+    setReloadTick((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setNotFoundErr(false);
     api
       .get<PublicForm>(`/forms/${encodeURIComponent(id)}/public`)
       .then((res) => {
         if (!active) return;
         setForm(res.data);
+        setNotFoundErr(false);
+        setLoadError(null);
         if (!res.data.useLocation) setVerified(true);
         if (
           res.data.mySubmission &&
@@ -152,7 +164,13 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
       })
       .catch((err) => {
         if (!active) return;
-        if (axios.isAxiosError(err) && err.response?.status === 404) setNotFoundErr(true);
+        if (axios.isAxiosError(err) && err.response?.status === 404) {
+          setNotFoundErr(true);
+        } else {
+          setLoadError(
+            formatApiError(axios.isAxiosError(err) ? err.response?.data?.detail : undefined),
+          );
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -160,7 +178,7 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, reloadTick]);
 
   const setAnswer = (fid: string, val: AnswerValue) => {
     setAnswers((prev) => ({ ...prev, [fid]: val }));
@@ -178,7 +196,9 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
       setVerified(true);
     } catch (err) {
       if (axios.isAxiosError(err)) {
-        const data = err.response?.data as { code?: string; distance?: number; accuracy?: number } | undefined;
+        const data = err.response?.data as
+          | { code?: string; distance?: number; accuracy?: number }
+          | undefined;
         if (data?.code === "outside" || data?.code === "weakSignal" || data?.code === "gps") {
           setLocationError(data.code);
           if (typeof data.distance === "number" && typeof data.accuracy === "number") {
@@ -258,7 +278,13 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
     } catch (err) {
       if (axios.isAxiosError(err)) {
         const data = err.response?.data as
-          | { code?: string; field?: string; problem?: "required" | "format"; distance?: number; accuracy?: number }
+          | {
+              code?: string;
+              field?: string;
+              problem?: "required" | "format";
+              distance?: number;
+              accuracy?: number;
+            }
           | undefined;
         const code = data?.code;
         if (code === "outside" || code === "weakSignal" || code === "gps") {
@@ -285,10 +311,10 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
         } else if (code === "invalid" && data?.field && data?.problem) {
           setFieldProblem({ field: data.field, problem: data.problem });
         } else {
-          setSubmitError(err.response?.data?.detail || "Submission failed");
+          setSubmitError(err.response?.data?.detail || t("form_submit_failed"));
         }
       } else {
-        setSubmitError("Submission failed");
+        setSubmitError(t("form_submit_failed"));
       }
     } finally {
       setSubmitting(false);
@@ -301,59 +327,72 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
       timeStyle: "short",
     });
 
-  const inputCls =
-    "w-full min-h-12 rounded-xl border-[1.5px] border-transparent bg-white px-4 py-2.5 text-[15px] font-medium text-[#242427] shadow-[0_1px_2px_rgba(0,0,0,.04)] placeholder:font-normal placeholder:text-[#77777f]/70 focus:border-[#0864fc] focus:outline-none";
-
   return (
-    <div className="min-h-dvh bg-[#f7f7f7] flex flex-col">
-      {/* UOH Form top chrome */}
-      <header className="w-full max-w-[560px] mx-auto px-5 pt-5 pb-2 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
+    <div className="flex min-h-dvh flex-col bg-slate-50/80">
+      {/* Top bar */}
+      <header className="mx-auto flex w-full max-w-[560px] items-center justify-between gap-2 px-4 sm:px-5 pt-4 pb-2">
+        <div className="flex items-center gap-2.5 min-w-0">
           {user && (
-            <Link
-              href="/forms"
-              className="h-9 w-9 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,.06)] grid place-items-center text-[#242427] hover:bg-slate-50"
+            <Button
+              asChild
+              variant="pillSecondary"
+              size="icon"
+              className="shrink-0"
               aria-label={t("form_back_to_forms")}
             >
-              <ArrowLeft className="h-4 w-4 rtl-flip" />
-            </Link>
+              <Link href="/forms" aria-label={t("form_back_to_forms")}>
+                <ArrowLeft className="h-4 w-4 rtl-flip" />
+              </Link>
+            </Button>
           )}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/uoh-crest.png" alt="UoH" className="h-7 w-7 object-contain" />
-            <span className="text-sm font-bold text-[#003b9e] tracking-tight leading-tight">
+            <img src="/uoh-crest.png" alt="UoH" className="h-7 w-7 shrink-0 object-contain" />
+            <span className="truncate text-sm font-bold tracking-tight text-primary leading-tight">
               {t("app_name")}
             </span>
           </div>
         </div>
 
-        <button
+        <Button
           type="button"
+          variant="pillSecondary"
+          size="sm"
           onClick={() => setLang(lang === "ar" ? "en" : "ar")}
-          className="h-9 rounded-full bg-[#efeff0] px-3.5 text-xs font-semibold text-[#242427] hover:bg-[#e5e5e7] transition-colors"
         >
           {lang === "ar" ? "EN" : "عربي"}
-        </button>
+        </Button>
       </header>
 
-      <main className="flex-1 w-full max-w-[520px] mx-auto px-5 pb-10 flex flex-col">
-        {form && !loading && !notFoundErr && (
-          <div className="text-center pt-4 pb-2">
-            <h1 className="text-[26px] font-bold tracking-[-0.02em] text-[#242427] leading-tight [text-wrap:balance]">
+      <main className="mx-auto flex w-full max-w-[520px] flex-1 flex-col gap-4 px-4 sm:px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        {form && !loading && !notFoundErr && !loadError && (
+          <div className="text-center pt-1">
+            <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-slate-900 leading-tight [text-wrap:balance]">
               {form.title}
             </h1>
             {form.description && verified && !success && !locationError && (
-              <p className="text-sm text-[#77777f] mt-2 leading-relaxed">{form.description}</p>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-500 whitespace-pre-wrap">
+                {form.description}
+              </p>
             )}
           </div>
         )}
 
         {loading ? (
-          <Stage
-            art={<div className="h-56 w-56 rounded-full bg-[#efeff0] animate-pulse mx-auto" />}
-            heading=""
-            body=""
-          />
+          <Card
+            className="my-auto flex flex-col items-center gap-4 p-6 sm:p-8"
+            role="status"
+            aria-busy="true"
+            aria-label={t("loading")}
+          >
+            <Skeleton className="h-44 w-44 rounded-full" />
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-4 w-64" />
+          </Card>
+        ) : loadError ? (
+          <div className="my-auto">
+            <ErrorState message={loadError} onRetry={retryLoadForm} retrying={loading} />
+          </div>
         ) : notFoundErr || !form ? (
           <Stage
             art={<CalendarArt />}
@@ -367,20 +406,18 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
             body={wasUpdated ? t("form_response_updated_desc") : t("form_submitted_desc")}
             action={
               user ? (
-                <Link
-                  href="/forms"
-                  className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-[#0864fc] px-4 text-[15px] font-semibold text-white hover:bg-[#0864fc]/90"
-                >
-                  {t("form_back_to_forms")}
-                </Link>
+                <Button asChild variant="pillPrimary" className="min-h-11 w-full rounded-full text-sm">
+                  <Link href="/forms">{t("form_back_to_forms")}</Link>
+                </Button>
               ) : (
-                <button
+                <Button
                   type="button"
+                  variant="pillPrimary"
                   onClick={() => window.close()}
-                  className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-[#0864fc] px-4 text-[15px] font-semibold text-white hover:bg-[#0864fc]/90"
+                  className="min-h-11 w-full rounded-full text-sm"
                 >
                   {t("close")}
-                </button>
+                </Button>
               )
             }
           />
@@ -429,29 +466,36 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
             }
             extra={
               geoFacts && (
-                <div className="inline-flex items-center gap-4 rounded-xl bg-white px-4 py-2.5 text-xs shadow-[0_1px_2px_rgba(0,0,0,.05)] tabular-nums text-[#242427]">
+                <div className="inline-flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 rounded-2xl border border-border-subtle bg-slate-50 px-4 py-2.5 text-xs text-slate-900 tabular-nums">
                   <span>
-                    <span className="text-[#77777f]">{t("current_distance")}</span>{" "}
-                    <strong>{geoFacts.distance} m</strong>
+                    <span className="text-slate-500">{t("current_distance")}</span>{" "}
+                    <strong dir="ltr" className="inline-block tabular-nums">
+                      {geoFacts.distance} {t("form_meter_unit")}
+                    </strong>
                   </span>
-                  <span className="text-[#d9d9db]">|</span>
+                  <span className="text-slate-300" aria-hidden="true">
+                    |
+                  </span>
                   <span>
-                    <span className="text-[#77777f]">{t("form_accuracy")}:</span>{" "}
-                    <strong>±{geoFacts.accuracy} m</strong>
+                    <span className="text-slate-500">{t("form_accuracy")}:</span>{" "}
+                    <strong dir="ltr" className="inline-block tabular-nums">
+                      ±{geoFacts.accuracy} {t("form_meter_unit")}
+                    </strong>
                   </span>
                 </div>
               )
             }
             action={
-              <button
+              <Button
                 type="button"
+                variant="pillPrimary"
                 disabled={locating}
                 onClick={verifyLocation}
-                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0864fc] px-4 text-[15px] font-semibold text-white hover:bg-[#0864fc]/90 disabled:opacity-50"
+                className="min-h-11 w-full rounded-full text-sm"
               >
                 {locating && <Loader2 className="h-4 w-4 animate-spin" />}
-                {t("retry_location")}
-              </button>
+                <span>{t("retry_location")}</span>
+              </Button>
             }
           />
         ) : locationError ? (
@@ -464,15 +508,16 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
               locationError === "denied" ? t("form_denied_desc") : t("form_gps_error_desc")
             }
             action={
-              <button
+              <Button
                 type="button"
+                variant="pillPrimary"
                 disabled={locating}
                 onClick={verifyLocation}
-                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0864fc] px-4 text-[15px] font-semibold text-white hover:bg-[#0864fc]/90 disabled:opacity-50"
+                className="min-h-11 w-full rounded-full text-sm"
               >
                 {locating && <Loader2 className="h-4 w-4 animate-spin" />}
-                {t("retry_location")}
-              </button>
+                <span>{t("retry_location")}</span>
+              </Button>
             }
           />
         ) : !verified ? (
@@ -481,58 +526,66 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
             heading={t("form_allow_location_title")}
             body={t("form_allow_location_desc").replace("{radius}", String(form.radius))}
             action={
-              <button
+              <Button
                 type="button"
+                variant="pillPrimary"
                 disabled={locating}
                 onClick={verifyLocation}
-                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0864fc] px-4 text-[15px] font-semibold text-white hover:bg-[#0864fc]/90 disabled:opacity-50"
+                className="min-h-11 w-full rounded-full text-sm"
               >
                 {locating && <Loader2 className="h-4 w-4 animate-spin" />}
-                {locating ? t("verifying_location") : t("form_verify_location_btn")}
-              </button>
+                <span>{locating ? t("verifying_location") : t("form_verify_location_btn")}</span>
+              </Button>
             }
           />
         ) : (
-          <form onSubmit={handleSubmit} className="flex-1 flex flex-col justify-between gap-6 pt-4">
-            <div className="space-y-5">
+          <Card className="p-5 sm:p-6">
+            <form onSubmit={handleSubmit} className="space-y-5">
               {isEditingExisting && (
-                <div className="flex items-start gap-2.5 rounded-xl bg-[#eaf2ff] border border-[#bfdbfe] px-4 py-3 text-xs text-[#003b9e]">
-                  <Pencil className="h-4 w-4 shrink-0 mt-0.5" />
-                  <span>{t("form_editing_response_banner")}</span>
-                </div>
+                <Alert
+                  size="slim"
+                  className="border-blue-200 bg-blue-50/80 text-blue-900 [&>svg]:text-blue-600"
+                >
+                  <Pencil className="h-4 w-4" />
+                  <AlertDescription className="text-xs leading-relaxed">
+                    {t("form_editing_response_banner")}
+                  </AlertDescription>
+                </Alert>
               )}
 
               {submitError && (
-                <div className="flex items-start gap-2.5 rounded-xl bg-[#fff0f0] border border-[#f3b4b8] px-4 py-3 text-xs text-[#a83340]">
-                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                  <span>{submitError}</span>
-                </div>
+                <Alert variant="destructive" size="slim">
+                  <AlertTriangle className="h-4 w-4" />
+                  <AlertDescription className="text-xs leading-relaxed">
+                    {submitError}
+                  </AlertDescription>
+                </Alert>
               )}
 
               {/* University ID (built-in) */}
               <div className="grid gap-1.5">
-                <label htmlFor="universityId" className="text-[13px] font-semibold text-[#737373]">
-                  {t("university_id")} <span className="text-[#d25561]">*</span>
-                </label>
-                <input
+                <Label htmlFor="universityId" className="text-xs font-semibold text-slate-700">
+                  {t("university_id")} <span className="text-rose-600">*</span>
+                </Label>
+                <Input
                   id="universityId"
                   dir="ltr"
                   required
                   disabled={isEditingExisting}
                   value={universityId}
                   onChange={(e) => {
-                    setUniversityId(e.target.value);
+                    setUniversityIdInput(e.target.value);
                     if (fieldProblem?.field === "universityId") setFieldProblem(null);
                     if (submitError) setSubmitError("");
                   }}
                   placeholder={t("form_university_id_placeholder")}
-                  className={`${inputCls} font-mono disabled:opacity-70`}
+                  className="bg-white text-start font-mono tabular-nums"
                 />
                 {user && user.role === "student" && (
-                  <p className="text-[11px] text-[#77777f] m-0">{t("form_prefilled_notice")}</p>
+                  <p className="m-0 text-[11px] text-slate-500">{t("form_prefilled_notice")}</p>
                 )}
                 {fieldProblem?.field === "universityId" && (
-                  <p className="text-xs text-[#d25561] m-0">
+                  <p className="m-0 text-xs font-medium text-rose-600">
                     {fieldProblem.problem === "required"
                       ? t("form_field_required_err")
                       : t("form_field_format_err")}
@@ -541,139 +594,29 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
               </div>
 
               {/* Custom fields */}
-              {form.fields.map((f) => {
-                const val = answers[f.id];
-                const strVal = typeof val === "string" ? val : "";
-                const err = fieldProblem?.field === f.id ? fieldProblem.problem : null;
+              {form.fields.map((f) => (
+                <FormFieldRenderer
+                  key={f.id}
+                  field={f}
+                  value={answers[f.id]}
+                  onChange={(val) => setAnswer(f.id, val)}
+                  idPrefix="field"
+                  error={fieldProblem?.field === f.id ? fieldProblem.problem : null}
+                  fileMode={user ? "upload" : "signin_required"}
+                />
+              ))}
 
-                return (
-                  <div key={f.id} className="grid gap-1.5">
-                    <label htmlFor={`field-${f.id}`} className="text-[13px] font-semibold text-[#737373]">
-                      {f.label} {f.required && <span className="text-[#d25561]">*</span>}
-                    </label>
-
-                    {f.type === "textarea" ? (
-                      <textarea
-                        id={`field-${f.id}`}
-                        required={f.required}
-                        rows={3}
-                        value={strVal}
-                        onChange={(e) => setAnswer(f.id, e.target.value)}
-                        className={`${inputCls} min-h-[96px] py-3`}
-                      />
-                    ) : f.type === "select" ? (
-                      <Select value={strVal} onValueChange={(v) => setAnswer(f.id, v)}>
-                        <SelectTrigger className="min-h-12 rounded-xl border-0 bg-white px-4 shadow-[0_1px_2px_rgba(0,0,0,.04)]">
-                          <SelectValue placeholder={t("dropdown_placeholder")} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {(f.options ?? []).map((opt) => (
-                            <SelectItem key={opt} value={opt}>
-                              {opt}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    ) : f.type === "single_choice" ? (
-                      <RadioGroup
-                        value={strVal}
-                        onValueChange={(v) => setAnswer(f.id, v)}
-                        className="rounded-xl bg-white p-3.5 shadow-[0_1px_2px_rgba(0,0,0,.04)] space-y-2.5"
-                      >
-                        {(f.options ?? []).map((opt) => (
-                          <div key={opt} className="flex items-center gap-2.5">
-                            <RadioGroupItem value={opt} id={`${f.id}-${opt}`} />
-                            <label htmlFor={`${f.id}-${opt}`} className="text-sm font-medium text-[#242427] cursor-pointer">
-                              {opt}
-                            </label>
-                          </div>
-                        ))}
-                      </RadioGroup>
-                    ) : f.type === "multi_choice" ? (
-                      <div className="rounded-xl bg-white p-3.5 shadow-[0_1px_2px_rgba(0,0,0,.04)] space-y-2.5">
-                        {(f.options ?? []).map((opt) => {
-                          const arr = Array.isArray(val) ? val : [];
-                          const checked = arr.includes(opt);
-                          return (
-                            <div key={opt} className="flex items-center gap-2.5">
-                              <Checkbox
-                                id={`${f.id}-${opt}`}
-                                checked={checked}
-                                onCheckedChange={(c) =>
-                                  setAnswer(f.id, c ? [...arr, opt] : arr.filter((x) => x !== opt))
-                                }
-                              />
-                              <label htmlFor={`${f.id}-${opt}`} className="text-sm font-medium text-[#242427] cursor-pointer">
-                                {opt}
-                              </label>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : f.type === "file" ? (
-                      user ? (
-                        <div className="rounded-xl bg-white p-3 shadow-[0_1px_2px_rgba(0,0,0,.04)]">
-                          <FileUpload
-                            kind="form"
-                            value={strVal || null}
-                            onChange={(fid) => setAnswer(f.id, fid ?? "")}
-                          />
-                        </div>
-                      ) : (
-                        <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-900 space-y-2">
-                          <p className="m-0">{t("form_file_signin_required")}</p>
-                          <Link
-                            href="/login"
-                            className="inline-flex items-center rounded-full bg-amber-900 px-3 py-1 text-[11px] font-semibold text-white hover:bg-amber-800"
-                          >
-                            {t("sign_in")}
-                          </Link>
-                        </div>
-                      )
-                    ) : (
-                      <input
-                        id={`field-${f.id}`}
-                        type={
-                          f.type === "number" ||
-                          f.type === "email" ||
-                          f.type === "tel" ||
-                          f.type === "date" ||
-                          f.type === "time"
-                            ? f.type
-                            : "text"
-                        }
-                        dir={f.type === "email" || f.type === "tel" || f.type === "time" ? "ltr" : "auto"}
-                        required={f.required}
-                        value={strVal}
-                        onChange={(e) => setAnswer(f.id, e.target.value)}
-                        className={inputCls}
-                      />
-                    )}
-
-                    {err && (
-                      <p className="text-xs text-[#d25561] m-0">
-                        {err === "required" ? t("form_field_required_err") : t("form_field_format_err")}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0864fc] px-4 text-[15px] font-semibold text-white hover:bg-[#0864fc]/90 disabled:opacity-50"
-            >
-              {submitting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : isEditingExisting ? (
-                t("form_update_response")
-              ) : (
-                t("submit")
-              )}
-            </button>
-          </form>
+              <Button
+                type="submit"
+                variant="pillPrimary"
+                disabled={submitting}
+                className="min-h-11 w-full rounded-full text-sm"
+              >
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>{isEditingExisting ? t("form_update_response") : t("submit")}</span>
+              </Button>
+            </form>
+          </Card>
         )}
       </main>
     </div>

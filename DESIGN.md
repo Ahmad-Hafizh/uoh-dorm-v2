@@ -70,10 +70,10 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 
 | Token / Kelas | Nilai | Penggunaan |
 |---|---|---|
-| `rounded-lg` | `8px` | Input, Select, Textarea, Checkbox/Radio container, toolbar filter, sel highlight |
+| `rounded-lg` | `8px` | Kontrol input & trigger field form (`Input`, `Textarea`, `SelectTrigger`, `DatePicker`, `Combobox` dengan `shape="rounded"`), Checkbox/Radio container, sel highlight |
 | `rounded-2xl` | `16px` | Slim contextual alert, EmptyState, ErrorState, Dialog, Sheet sub-card, nested list item |
 | `rounded-[20px]` (`--radius-card`) | `20px` | Surface Card utama, KPI Card, Hub Card, Table Card wrapper |
-| `rounded-full` | `9999px` | Primary & Secondary Page CTAs, Segmented Pill Tabs, StatusBadge, Icon Chip, Circular Refresh/Action Button |
+| `rounded-full` | `9999px` | **Seluruh tombol aksi (`Button`) secara default** (termasuk di `Dialog`, `ConfirmDialog`, `Sheet`, `Alert`, `ErrorState`, `EmptyState`, & footer form), Segmented Pill Tabs, Toolbar Search Bar, Toolbar Filter/Sort `SelectTrigger`, StatusBadge, Icon Chip, Circular Refresh/Action Button |
 
 > *Pengecualian tunggal:* `rounded-3xl` hanya dipakai untuk container sidebar melayang (`AppLayout.tsx`). Nilai arbitrary lain (`rounded-[14px]`, `rounded-[18px]`, `rounded-[22px]`) dilarang.
 
@@ -119,7 +119,9 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 5. **Zero Horizontal Overflow & Wrapping:**
    - Dilarang menggunakan lebar tetap `w-96` atau `w-[>300px]` tanpa breakpoint (gunakan `w-full sm:w-80`).
    - Wrapper tombol aksi pada `PageHeader` wajib memakai `flex flex-wrap items-center gap-2`.
-   - Filter bars wajib `flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center` dengan input search `w-full sm:w-64` dan `Select` filter `w-full sm:w-[160px]`.
+   - Filter bars wajib `flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center` dengan input search `w-full sm:w-64` dan `Select` filter `w-full sm:w-[160px]`:
+     - **Toolbar Search Bar:** wajib `rounded-full` dengan ikon pencarian di sisi `start-3.5` (`ps-9`); gunakan `bg-white border-slate-200 shadow-control` saat berada di atas kanvas halaman, atau `bg-slate-100/80 border-transparent focus-visible:bg-white focus-visible:border-slate-200` saat berada di dalam permukaan kartu putih (seperti `NeedsActionInboxCard` di Dashboard). Input di dalam form isian & dialog tetap `rounded-lg`.
+     - **Toolbar Filter/Sort `SelectTrigger`:** dropdown filter & sort di toolbar halaman wajib memakai `rounded-full bg-white border-slate-200 shadow-control`, sedangkan `SelectTrigger` di dalam form isian & dialog tetap `rounded-lg`.
 6. **Table vs Mobile Stacked Card Contract:**
    - **Wajib Stacked Card (`md:hidden`) + Table (`hidden md:block`):** Seluruh daftar yang diakses mahasiswa (`/documents`, `/permissions`, `/complaints`, `/announcements`) serta tabel admin ringkas ≤5 kolom (`/staff`, `CategoryManagerModal`, `ProgramsDialog`).
    - **Horizontal Scroll Table (`overflow-x-auto` + `min-w-[680px]`):** Diizinkan hanya untuk data grid padat khusus Admin dengan ≥6 kolom (`/students`, `/forms/[id]/responses`, `NeedsActionInboxCard`), dibungkus `components/ui/table.tsx` dengan kolom identitas/nama jelas di sisi start.
@@ -136,7 +138,7 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 
 | Komponen | Aturan & Standar `v2` |
 |---|---|
-| `Button` | Gunakan untuk **semua** aksi klik (dilarang raw `<button>` untuk CTA/toolbar). Tambahkan prop `shape?: "default" \| "pill"` (atau varian `pillPrimary` / `pillSecondary`): CTA halaman utama wajib `min-h-10 sm:h-9 rounded-full px-4 text-xs font-semibold`; tombol form/dialog `min-h-10 sm:h-9 rounded-lg text-sm` (primary CTA form/dialog memakai `w-full sm:w-auto` di mobile); tombol ikon-only minimal `h-10 w-10 sm:h-9 sm:w-9` dengan `aria-label` terlokalisasi. Saat submit/async, tampilkan `<Loader2 className="h-3.5 w-3.5 animate-spin"/>` + `disabled`. |
+| `Button` | Gunakan untuk **semua** aksi klik (dilarang raw `<button>` untuk CTA/toolbar). **Default global wajib `rounded-full` (`shape="pill"`)** untuk seluruh tombol aksi di aplikasi — termasuk di dalam `Dialog`, `ConfirmDialog`, `Sheet`, `Alert`, `ErrorState`, `EmptyState`, dan footer form (`min-h-10 sm:h-9 px-4`, primary/modal CTAs memakai `w-full sm:w-auto` di mobile; varian `pillPrimary` / `pillSecondary` untuk CTA halaman `text-xs font-semibold`; `destructive` memakai palet `rose-600`). Gunakan opt-out eksplisit `shape="rounded"` (`rounded-lg`) **hanya** untuk kontrol yang bertindak sebagai trigger field input form (`DatePicker`, `Combobox`). Tombol ikon-only minimal `h-10 w-10 sm:h-9 sm:w-9` dengan `aria-label` terlokalisasi. Saat submit/async, tampilkan `<Loader2 className="h-3.5 w-3.5 animate-spin"/>` + `disabled`. |
 | `Input` / `Textarea` / `Select` | Wajib `text-base sm:text-sm min-h-10 sm:h-9` (`16px` di mobile untuk mencegah iOS Safari auto-zoom saat fokus dan memenuhi target sentuh minimal `40px`, turun ke `14px` / `36px` pada `sm:` ke atas). |
 | `Card` | Permukaan utama `v2`: `rounded-[20px] border border-border bg-white shadow-card` dengan padding `p-4 sm:p-6`. |
 | `Tabs` | Tambahkan `variant="pill"` (default untuk Hub & filter halaman): track `inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-slate-100 p-[3px]` (opsional `snap-x`), trigger aktif `bg-white font-semibold text-slate-900 shadow-xs rounded-full h-9 sm:h-7 px-3 text-xs`. Wajib meneruskan `dir={dir ?? i18n?.dir}`. |

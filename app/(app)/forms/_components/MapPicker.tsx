@@ -2,11 +2,13 @@
 
 import { useEffect, useRef } from "react";
 import type L from "leaflet";
+import { cn } from "@/lib/utils";
 
 export type LatLng = { latitude: number; longitude: number };
 
 // University of Hail default center when no point is set yet.
 const DEFAULT_CENTER: [number, number] = [27.5236, 41.6966];
+const BRAND_PRIMARY_HEX = "#2563EB";
 
 export function MapPicker({
   point,
@@ -33,6 +35,8 @@ export function MapPicker({
   useEffect(() => {
     let mounted = true;
     let map: L.Map | null = null;
+    let resizeObserver: ResizeObserver | null = null;
+    const timers: number[] = [];
 
     import("leaflet").then((leaflet) => {
       if (!mounted || !containerRef.current || mapRef.current) return;
@@ -70,8 +74,8 @@ export function MapPicker({
         circleRef.current = leaflet
           .circle([point.latitude, point.longitude], {
             radius,
-            color: "#0864fc",
-            fillColor: "#0864fc",
+            color: BRAND_PRIMARY_HEX,
+            fillColor: BRAND_PRIMARY_HEX,
             fillOpacity: 0.16,
             weight: 2,
           })
@@ -80,16 +84,34 @@ export function MapPicker({
           .circleMarker([point.latitude, point.longitude], {
             radius: 7,
             color: "#ffffff",
-            fillColor: "#0864fc",
+            fillColor: BRAND_PRIMARY_HEX,
             fillOpacity: 1,
             weight: 2.5,
           })
           .addTo(map);
       }
+
+      // Ensure tiles and panes measure accurately when mounted inside Radix Dialog animations.
+      const invalidate = () => {
+        if (mounted && mapRef.current) {
+          mapRef.current.invalidateSize({ animate: false });
+        }
+      };
+      timers.push(window.setTimeout(invalidate, 80));
+      timers.push(window.setTimeout(invalidate, 260));
+
+      if (typeof ResizeObserver !== "undefined" && containerRef.current) {
+        resizeObserver = new ResizeObserver(() => {
+          invalidate();
+        });
+        resizeObserver.observe(containerRef.current);
+      }
     });
 
     return () => {
       mounted = false;
+      timers.forEach((id) => window.clearTimeout(id));
+      resizeObserver?.disconnect();
       map?.remove();
       mapRef.current = null;
       markerRef.current = null;
@@ -117,8 +139,8 @@ export function MapPicker({
         circleRef.current = leaflet
           .circle(latlng, {
             radius,
-            color: "#0864fc",
-            fillColor: "#0864fc",
+            color: BRAND_PRIMARY_HEX,
+            fillColor: BRAND_PRIMARY_HEX,
             fillOpacity: 0.16,
             weight: 2,
           })
@@ -133,7 +155,7 @@ export function MapPicker({
           .circleMarker(latlng, {
             radius: 7,
             color: "#ffffff",
-            fillColor: "#0864fc",
+            fillColor: BRAND_PRIMARY_HEX,
             fillOpacity: 1,
             weight: 2.5,
           })
@@ -149,7 +171,10 @@ export function MapPicker({
   return (
     <div
       ref={containerRef}
-      className={`w-full rounded-xl overflow-hidden z-0 relative bg-[#eef1f6] ${className}`}
+      className={cn(
+        "relative z-0 isolate w-full overflow-hidden rounded-xl bg-slate-100",
+        className,
+      )}
     />
   );
 }

@@ -10,9 +10,10 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground shadow hover:bg-primary-hover",
-        destructive: "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
-        outline: "border border-input shadow-control hover:bg-accent hover:text-accent-foreground",
+        default: "bg-primary text-primary-foreground shadow-primary-cta hover:bg-primary-hover",
+        destructive: "bg-rose-600 text-white shadow-sm hover:bg-rose-700",
+        outline:
+          "border border-input bg-white text-slate-700 shadow-control hover:bg-slate-50 hover:text-slate-900",
         secondary: "bg-secondary text-secondary-foreground shadow-control hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
@@ -23,13 +24,14 @@ const buttonVariants = cva(
       },
       size: {
         default: "min-h-10 sm:h-9 px-4 py-2",
-        sm: "min-h-9 sm:h-8 px-3 text-xs",
+        sm: "min-h-9 sm:h-8 px-3.5 text-xs",
         lg: "min-h-11 sm:h-10 px-6",
         icon: "h-10 w-10 sm:h-9 sm:w-9",
       },
       shape: {
-        default: "rounded-lg",
         pill: "rounded-full",
+        rounded: "rounded-lg",
+        default: "rounded-full",
       },
     },
     compoundVariants: [
@@ -41,7 +43,7 @@ const buttonVariants = cva(
     defaultVariants: {
       variant: "default",
       size: "default",
-      shape: "default",
+      shape: "pill",
     },
   },
 );

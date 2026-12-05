@@ -26,6 +26,11 @@ import {
   type FieldType,
   type FormField,
 } from "@/lib/forms/fields";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
   Select,
@@ -36,6 +41,7 @@ import {
 } from "@/components/ui/select";
 import { GripVertical, Plus, X } from "lucide-react";
 import { useI18n } from "@/context/I18nContext";
+import { cn } from "@/lib/utils";
 
 function newFieldId() {
   return "q_" + Math.random().toString(36).slice(2, 10);
@@ -78,36 +84,37 @@ export function FieldBuilder({
 
   return (
     <div className="space-y-3.5">
-      <div className="text-[13px] font-semibold text-[#737373]">{t("form_questions")}</div>
+      <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        {t("form_questions")}
+      </div>
 
       {/* Locked built-in University ID row (auto-resolves full student profile) */}
-      <div className="rounded-[14px] bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,.04)] space-y-2">
-        <div className="flex items-center gap-2.5">
-          <span className="h-9 w-6 grid place-items-center text-[#242427]/35 shrink-0">
+      <Card className="space-y-2 p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="grid h-9 w-7 shrink-0 place-items-center text-slate-300">
             <GripVertical className="h-4 w-4" />
           </span>
-          <span className="flex-1 min-w-0 truncate text-[15px] font-semibold text-[#242427]">
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">
             {t("university_id")}
           </span>
-          <label className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-[#242427]">
-            {t("question_required")}
-            <input
-              type="checkbox"
-              checked
-              disabled
-              className="h-4 w-4 rounded accent-[#0864fc] cursor-not-allowed"
-            />
-          </label>
-          <span className="text-sm text-[#242427]/20">|</span>
-          <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-[#242427]">
-            {t("form_active")}
-            <Switch checked disabled />
-          </span>
+          <div className="flex items-center gap-3">
+            <div className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-700">
+              <span>{t("question_required")}</span>
+              <Checkbox checked disabled aria-label={t("question_required")} />
+            </div>
+            <span className="text-slate-200" aria-hidden="true">
+              |
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-700">
+              <span>{t("form_active")}</span>
+              <Switch checked disabled aria-label={t("form_active")} />
+            </div>
+          </div>
         </div>
-        <p className="ps-8 text-xs text-[#77777f] leading-relaxed m-0">
+        <p className="m-0 ps-9 text-xs leading-relaxed text-slate-500">
           {t("form_student_identity_desc")}
         </p>
-      </div>
+      </Card>
 
       {/* Draggable custom fields */}
       {fields.length > 0 && (
@@ -129,15 +136,16 @@ export function FieldBuilder({
       )}
 
       {!locked && (
-        <button
+        <Button
           type="button"
+          variant="outline"
           onClick={addField}
           disabled={fields.length >= MAX_CUSTOM_FIELDS}
-          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-[#003b9e] bg-transparent px-4 text-[15px] font-semibold text-[#003b9e] hover:bg-[#003b9e]/5 disabled:opacity-50"
+          className="min-h-11 w-full rounded-2xl border-dashed border-primary/40 bg-white text-sm font-semibold text-primary hover:bg-primary/5 hover:text-primary"
         >
           <Plus className="h-4 w-4" />
-          {t("form_add_field")}
-        </button>
+          <span>{t("form_add_field")}</span>
+        </Button>
       )}
     </div>
   );
@@ -155,8 +163,15 @@ function SortableFieldRow({
   onRemove: () => void;
 }) {
   const { t } = useI18n();
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
-    useSortable({ id: field.id, disabled: locked });
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: field.id, disabled: locked });
 
   const options = field.options ?? [];
 
@@ -176,66 +191,82 @@ function SortableFieldRow({
     onUpdate({ options: [...options, ""] });
   };
 
+  const reqCheckboxId = `field-req-${field.id}`;
+
   return (
-    <div
+    <Card
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`rounded-[14px] bg-white px-4 py-4 space-y-3.5 ${
-        isDragging ? "z-10 shadow-[0_12px_30px_rgba(0,0,0,.16)]" : "shadow-[0_1px_2px_rgba(0,0,0,.04)]"
-      }`}
+      className={cn(
+        "space-y-3.5 p-4",
+        isDragging && "z-10 shadow-shell ring-2 ring-primary/20",
+      )}
     >
-      <div className="flex items-center gap-2">
-        <button
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
           type="button"
+          variant="ghost"
+          size="icon"
           ref={setActivatorNodeRef}
           {...attributes}
           {...listeners}
           disabled={locked}
-          className="h-9 w-7 grid place-items-center rounded-lg text-[#242427]/60 hover:bg-black/5 cursor-grab active:cursor-grabbing disabled:cursor-default disabled:opacity-35 shrink-0"
-          aria-label="Drag to reorder"
+          aria-label={t("form_drag_reorder")}
+          className="h-10 w-8 sm:h-9 sm:w-7 shrink-0 cursor-grab text-slate-400 hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing disabled:cursor-default"
         >
           <GripVertical className="h-4 w-4" />
-        </button>
+        </Button>
 
-        <input
+        <Input
           required
           disabled={locked}
           maxLength={120}
           value={field.label}
           placeholder={t("form_field_label_placeholder")}
           onChange={(e) => onUpdate({ label: e.target.value })}
-          className="min-h-10 flex-1 min-w-0 rounded-lg bg-[#f7f7f7] px-3.5 text-[15px] font-semibold text-[#242427] placeholder:font-normal placeholder:text-[#77777f]/70 border border-transparent focus:border-[#0864fc] focus:outline-none disabled:opacity-75"
+          className="min-w-[160px] flex-1 bg-slate-50/70 font-medium text-slate-900"
         />
 
-        <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-medium text-[#242427]">
-          {t("question_required")}
-          <input
-            type="checkbox"
-            checked={field.required}
-            disabled={locked}
-            onChange={(e) => onUpdate({ required: e.target.checked })}
-            className="h-4 w-4 cursor-pointer rounded accent-[#0864fc] disabled:cursor-not-allowed"
-          />
-        </label>
-
-        {!locked && (
-          <>
-            <span className="text-sm text-[#242427]/20">|</span>
-            <button
-              type="button"
-              onClick={onRemove}
-              aria-label="Remove field"
-              className="h-9 w-9 grid place-items-center rounded-full text-[#d25561] hover:bg-[#d25561]/10 shrink-0"
+        <div className="flex items-center gap-2 ms-auto sm:ms-0">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Label
+              htmlFor={reqCheckboxId}
+              className="cursor-pointer text-xs font-medium text-slate-700"
             >
-              <X className="h-4 w-4" />
-            </button>
-          </>
-        )}
+              {t("question_required")}
+            </Label>
+            <Checkbox
+              id={reqCheckboxId}
+              checked={field.required}
+              disabled={locked}
+              onCheckedChange={(checked) => onUpdate({ required: checked === true })}
+            />
+          </div>
+
+          {!locked && (
+            <>
+              <span className="text-slate-200" aria-hidden="true">
+                |
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                shape="pill"
+                onClick={onRemove}
+                aria-label={t("form_remove_field")}
+                className="shrink-0 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
-      <div className="grid gap-3 ps-9 sm:grid-cols-2">
-        <div className="grid gap-1">
-          <span className="text-xs font-semibold text-[#737373]">{t("question_type")}</span>
+      <div className="grid gap-3 sm:grid-cols-2 sm:ps-9">
+        <div className="grid gap-1.5">
+          <span className="text-xs font-semibold text-slate-600">{t("question_type")}</span>
           <Select
             disabled={locked}
             value={field.type}
@@ -243,11 +274,15 @@ function SortableFieldRow({
               const nextType = v as FieldType;
               onUpdate({
                 type: nextType,
-                options: hasChoices(nextType) ? (field.options?.length ? field.options : [""]) : undefined,
+                options: hasChoices(nextType)
+                  ? field.options?.length
+                    ? field.options
+                    : [""]
+                  : undefined,
               });
             }}
           >
-            <SelectTrigger className="min-h-10 rounded-xl border-0 bg-[#f7f7f7] text-sm">
+            <SelectTrigger className="bg-slate-50/70">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -262,43 +297,49 @@ function SortableFieldRow({
 
         {hasChoices(field.type) && (
           <div className="grid gap-1.5">
-            <span className="text-xs font-semibold text-[#737373]">{t("question_options")}</span>
+            <span className="text-xs font-semibold text-slate-600">{t("question_options")}</span>
             <div className="space-y-1.5">
               {(options.length ? options : [""]).map((opt, idx) => (
                 <div key={idx} className="flex items-center gap-1.5">
-                  <input
+                  <Input
                     disabled={locked}
                     maxLength={100}
                     value={opt}
-                    placeholder={`Option ${idx + 1}`}
+                    placeholder={t("form_option_placeholder").replace("{index}", String(idx + 1))}
                     onChange={(e) => updateOption(idx, e.target.value)}
-                    className="min-h-9 flex-1 rounded-lg bg-[#f7f7f7] px-3 text-xs text-[#242427] border border-transparent focus:border-[#0864fc] focus:outline-none"
+                    className="flex-1 bg-slate-50/70"
                   />
                   {!locked && (
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon"
+                      shape="pill"
                       onClick={() => removeOption(idx)}
-                      className="h-8 w-8 rounded-full grid place-items-center text-[#77777f] hover:text-[#d25561]"
+                      aria-label={t("form_remove_option")}
+                      className="shrink-0 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                     >
                       <X className="h-3.5 w-3.5" />
-                    </button>
+                    </Button>
                   )}
                 </div>
               ))}
             </div>
             {!locked && options.length < MAX_CHOICES && (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={addOption}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0864fc] hover:underline w-fit pt-0.5"
+                className="w-fit gap-1 px-2 text-xs font-semibold text-primary hover:bg-primary/5 hover:text-primary"
               >
                 <Plus className="h-3.5 w-3.5" />
-                {t("form_add_option")}
-              </button>
+                <span>{t("form_add_option")}</span>
+              </Button>
             )}
           </div>
         )}
       </div>
-    </div>
+    </Card>
   );
 }
