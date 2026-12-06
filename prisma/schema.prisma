@@ -101,6 +101,7 @@ model Student {
   formSubmissions  FormSubmission[]
   complaints       Complaint[]
   permissions      Permission[]
+  schedules        StudentSchedule[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -528,6 +529,101 @@ model Permission {
   @@map("permission")
 }
 
+// ─── Academic Terms & Student Class Schedules ───────────────────
+
+enum DayOfWeek {
+  SUNDAY
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+}
+
+enum ScheduleSource {
+  MANUAL
+  PDF_SSB_DETAIL
+  PDF_CLASSIC_GRID
+}
+
+enum ScheduleSessionType {
+  LECTURE
+  LABORATORY
+  TUTORIAL
+  OTHER
+}
+
+model AcademicTerm {
+  id        String    @id @default(uuid())
+  code      String    @unique
+  nameEn    String
+  nameAr    String
+  isActive  Boolean   @default(false)
+  startDate DateTime?
+  endDate   DateTime?
+
+  schedules StudentSchedule[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("academic_term")
+}
+
+model StudentSchedule {
+  id             String         @id @default(uuid())
+  studentId      String
+  student        Student        @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  termId         String
+  term           AcademicTerm   @relation(fields: [termId], references: [id], onDelete: Cascade)
+  needsTransport Boolean        @default(true)
+  source         ScheduleSource @default(MANUAL)
+  sourceFileId   String?
+  sourceFile     FileRecord?    @relation("StudentScheduleSourceFile", fields: [sourceFileId], references: [id], onDelete: SetNull)
+  totalCredits   Float?
+  notes          String?
+
+  entries ScheduleEntry[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([studentId, termId])
+  @@index([termId, needsTransport])
+  @@index([sourceFileId])
+  @@map("student_schedule")
+}
+
+model ScheduleEntry {
+  id          String              @id @default(uuid())
+  scheduleId  String
+  schedule    StudentSchedule     @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  crn         String?
+  courseCode  String?
+  section     String?
+  courseName  String
+  creditHours Float?
+  sessionType ScheduleSessionType @default(LECTURE)
+  dayOfWeek   DayOfWeek
+  startMinute Int
+  endMinute   Int
+  campus      String?
+  building    String?
+  room        String?
+  instructor  String?
+  color       String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([scheduleId, dayOfWeek])
+  @@index([dayOfWeek, startMinute])
+  @@index([dayOfWeek, endMinute])
+  @@index([building])
+  @@map("schedule_entry")
+}
+
 // ─── Pluggable file storage metadata & system print settings ─────
 
 model FileRecord {
@@ -537,12 +633,13 @@ model FileRecord {
   originalFilename String
   contentType      String
   size             Int
-  kind             String   // "passport" | "iqomah" | "document" | "request_attachment" | "request_result"
+  kind             String   // "passport" | "iqomah" | "document" | "request_attachment" | "request_result" | "schedule"
   uploadedById     String?
   uploadedBy       User?    @relation("UploadedFiles", fields: [uploadedById], references: [id], onDelete: SetNull)
 
   studentDocuments       StudentDocument[] @relation("StudentDocumentFile")
   documentRequestResults DocumentRequest[] @relation("DocumentRequestResultFile")
+  studentSchedules       StudentSchedule[] @relation("StudentScheduleSourceFile")
 
   createdAt DateTime @default(now())
 
