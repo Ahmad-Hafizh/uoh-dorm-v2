@@ -120,6 +120,11 @@ export const createPermissionSchema = z
     overnight_address: optionalTrimmed(300),
     emergency_contact: optionalTrimmed(100),
     ticket_attachment_id: optionalFileId,
+    // Staff/Admin-only fields (ignored for STUDENT callers on the server)
+    student_id: optionalTrimmed(128),
+    status: z.enum(["PENDING", "APPROVED", "ACTIVE"]).optional(),
+    admin_note: optionalTrimmed(1000),
+    require_geofence: z.boolean().optional(),
   })
   .refine((d) => d.end_date >= d.start_date, {
     message: "End date must be on or after start date",
@@ -140,10 +145,17 @@ export const staffUpdatePermissionSchema = z
       .enum(["PENDING", "APPROVED", "ACTIVE", "COMPLETED", "REJECTED", "CANCELLED"])
       .optional(),
     admin_note: z.string().trim().max(1000).optional(),
+    require_geofence: z.boolean().optional(),
   })
-  .refine((d) => d.status !== undefined || d.admin_note !== undefined, {
-    message: "No fields provided to update",
-  });
+  .refine(
+    (d) =>
+      d.status !== undefined ||
+      d.admin_note !== undefined ||
+      d.require_geofence !== undefined,
+    {
+      message: "No fields provided to update",
+    },
+  );
 
 export const studentStatusUpdateSchema = z.object({
   status: z.enum(["ACTIVE", "COMPLETED", "CANCELLED"]),
@@ -210,7 +222,11 @@ export async function getPermissionSettings(): Promise<PermissionSettingsDto> {
 }
 
 export type PermissionWithStudent = Permission & {
-  student: { user: { name: string } };
+  student: {
+    roomNumber?: string | null;
+    phone?: string | null;
+    user: { name: string };
+  };
 };
 
 export function toPermissionDto(p: PermissionWithStudent) {
@@ -218,6 +234,8 @@ export function toPermissionDto(p: PermissionWithStudent) {
     id: p.id,
     user_id: p.studentId,
     user_name: p.student.user.name,
+    room_number: p.student.roomNumber ?? null,
+    phone: p.student.phone ?? null,
     permission_type: p.permissionType,
     destination: p.destination,
     transportation_mode: p.transportationMode,
@@ -229,6 +247,7 @@ export function toPermissionDto(p: PermissionWithStudent) {
     reason: p.reason,
     status: p.status,
     admin_note: p.adminNote,
+    require_geofence: p.requireGeofence,
     created_at: p.createdAt.toISOString(),
     updated_at: p.updatedAt.toISOString(),
   };

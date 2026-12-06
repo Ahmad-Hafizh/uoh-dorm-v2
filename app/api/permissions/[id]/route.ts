@@ -19,7 +19,7 @@ import {
 type Ctx = { params: Promise<{ id: string }> };
 
 const permissionInclude = {
-  student: { select: { user: { select: { name: true } } } },
+  student: { select: { roomNumber: true, phone: true, user: { select: { name: true } } } },
 } as const;
 
 /** GET /api/permissions/[id] — Single leave permission (IDOR-protected). */
@@ -72,6 +72,9 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
       data: {
         ...(parsed.status !== undefined && { status: parsed.status }),
         ...(parsed.admin_note !== undefined && { adminNote: parsed.admin_note }),
+        ...(parsed.require_geofence !== undefined && {
+          requireGeofence: parsed.require_geofence,
+        }),
         handledById: session.user.id,
         ...(parsed.status === "ACTIVE" && !existing.startedAt ? { startedAt: now } : {}),
         ...(parsed.status === "COMPLETED" && !existing.returnedAt ? { returnedAt: now } : {}),
@@ -150,7 +153,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
       let returnLongitude: number | null = parsed.longitude ?? null;
       let returnDistanceMeters: number | null = null;
 
-      if (geo.enabled) {
+      if (geo.enabled && existing.requireGeofence) {
         if (parsed.latitude === undefined || parsed.longitude === undefined) {
           throw badRequest("GPS coordinates are required to confirm return inside the dormitory geofence");
         }
@@ -199,8 +202,8 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   if (existing.status !== "PENDING") {
     throw forbidden("Only pending permissions can be edited");
   }
-  if ("admin_note" in rawBody) {
-    throw forbidden("Students cannot edit admin notes");
+  if ("admin_note" in rawBody || "require_geofence" in rawBody || "student_id" in rawBody) {
+    throw forbidden("Students cannot modify admin-managed fields");
   }
 
   const parsed = createPermissionSchema.parse(rawBody);
