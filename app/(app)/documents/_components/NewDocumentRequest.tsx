@@ -3,6 +3,7 @@
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -33,9 +34,12 @@ export function NewDocumentRequest({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>{t("new_document_request")}</DialogTitle>
+          <DialogDescription className="sr-only">
+            {t("doc_new_request_dialog_desc")}
+          </DialogDescription>
         </DialogHeader>
 
         <NewDocumentRequestForm state={state} />

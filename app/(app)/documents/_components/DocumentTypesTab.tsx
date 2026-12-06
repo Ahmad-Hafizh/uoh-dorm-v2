@@ -9,8 +9,17 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -149,6 +158,56 @@ const BUILTIN_PREVIEW: DocumentTypeItem[] = [
   },
 ];
 
+function CapabilityBadges({
+  dt,
+  t,
+}: {
+  dt: DocumentTypeItem;
+  t: (key: string) => string;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {dt.canSelfUpload && (
+        <Badge
+          variant="outline"
+          className="rounded-full text-[10px] border-blue-200 bg-blue-50/70 text-blue-700"
+        >
+          {t("doc_types_badge_self_upload")}
+        </Badge>
+      )}
+      {dt.canRequest && (
+        <Badge
+          variant="outline"
+          className="rounded-full text-[10px] border-emerald-200 bg-emerald-50/70 text-emerald-700"
+        >
+          {t("doc_types_badge_requestable")}
+        </Badge>
+      )}
+      {dt.canRequest && dt.savesToVault && (
+        <Badge variant="secondary" className="rounded-full text-[10px]">
+          {t("doc_types_badge_auto_vault")}
+        </Badge>
+      )}
+      {dt.hideWhenExpired && (
+        <Badge
+          variant="outline"
+          className="rounded-full text-[10px] border-purple-200 bg-purple-50/70 text-purple-700"
+        >
+          {t("doc_types_badge_auto_hide")}
+        </Badge>
+      )}
+      {dt.iqomahOnly && (
+        <Badge
+          variant="outline"
+          className="rounded-full text-[10px] border-amber-200 bg-amber-50 text-amber-800"
+        >
+          {t("doc_types_badge_iqomah_only")}
+        </Badge>
+      )}
+    </div>
+  );
+}
+
 /**
  * Admin / Staff Tab 3: Unified Document & Request Types Catalog.
  * Manages all catalog items in one place (upload-only, request-only, or both).
@@ -182,7 +241,7 @@ export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
     e.preventDefault();
     if (!editing) return;
     if (!editing.nameEn.trim()) {
-      toast.error(ar ? "يرجى إدخال الاسم بالإنجليزية" : "Please enter an English name");
+      toast.error(t("doc_types_enter_en_name"));
       return;
     }
     setSavingEdit(true);
@@ -212,15 +271,11 @@ export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nameEn.trim()) {
-      toast.error(ar ? "يرجى إدخال الاسم بالإنجليزية" : "Please enter an English name");
+      toast.error(t("doc_types_enter_en_name"));
       return;
     }
     if (!canSelfUpload && !canRequest) {
-      toast.error(
-        ar
-          ? "يجب تفعيل خيار واحد على الأقل (رفع ذاتي أو قابل للطلب)"
-          : "Enable at least Self-upload or Requestable",
-      );
+      toast.error(t("doc_types_enable_one"));
       return;
     }
     setSaving(true);
@@ -253,85 +308,81 @@ export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
   return (
     <div className="space-y-5 print:hidden" data-testid="document-types-tab">
       {/* Add New Unified Type Form */}
-      <Card className="rounded-xl border-slate-200/80 bg-white p-5 shadow-xs">
+      <Card className="p-4 sm:p-6">
         <form onSubmit={handleAdd} className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">
-                {ar ? "إضافة نوع مستند أو طلب جديد" : "Add Document / Request Type"}
+              <h2 className="text-base font-bold tracking-tight text-slate-900">
+                {t("doc_types_add_heading")}
               </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {ar
-                  ? "يمكن أن يكون النوع متاحًا للرفع من الطالب، أو للطلب من الإدارة، أو كليهما."
-                  : "Configure whether students can self-upload it, request it from staff, or both."}
-              </p>
+              <p className="text-xs text-muted-foreground mt-0.5">{t("doc_types_add_desc")}</p>
             </div>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label className="text-xs">
-                {ar ? "الاسم بالإنجليزية" : "English Name"}{" "}
-                <span className="text-destructive">*</span>
+                {t("doc_types_en_name")} <span className="text-rose-500">*</span>
               </Label>
               <Input
+                dir="ltr"
                 required
                 value={nameEn}
                 onChange={(e) => setNameEn(e.target.value)}
-                placeholder="e.g. Medical Insurance, Housing Certificate"
-                className="h-9 text-xs"
+                placeholder={t("doc_types_en_placeholder")}
+                className="text-start"
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">{ar ? "الاسم بالعربية" : "Arabic Name"}</Label>
+              <Label className="text-xs">{t("doc_types_ar_name")}</Label>
               <Input
+                dir="rtl"
                 value={nameAr}
                 onChange={(e) => setNameAr(e.target.value)}
-                placeholder="مثال: التأمين الطبي، شهادة السكن"
-                className="h-9 text-xs"
+                placeholder={t("doc_types_ar_placeholder")}
               />
             </div>
           </div>
 
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 pt-1">
-            <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{ar ? "رفع مباشر من الطالب" : "Student self-upload"}</span>
+            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+              <span>{t("doc_types_self_upload")}</span>
               <Switch checked={canSelfUpload} onCheckedChange={setCanSelfUpload} />
             </label>
-            <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{ar ? "متاح كطلب من الإدارة" : "Requestable (Order)"}</span>
+            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+              <span>{t("doc_types_requestable")}</span>
               <Switch checked={canRequest} onCheckedChange={setCanRequest} />
             </label>
-            <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{ar ? "حفظ النتيجة في مستندات الطالب" : "Auto-save result to vault"}</span>
+            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+              <span>{t("doc_types_saves_to_vault")}</span>
               <Switch checked={savesToVault} onCheckedChange={setSavesToVault} />
             </label>
-            <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{ar ? "إخفاء تلقائي عند الانتهاء" : "Disappear when expired"}</span>
+            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+              <span>{t("doc_types_hide_expired")}</span>
               <Switch checked={hideWhenExpired} onCheckedChange={setHideWhenExpired} />
             </label>
-            <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{ar ? "السماح بعدة نسخ" : "Allow multiple copies"}</span>
+            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+              <span>{t("doc_types_allow_multiple")}</span>
               <Switch checked={allowMultiple} onCheckedChange={setAllowMultiple} />
             </label>
-            <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{ar ? "لحاملي الإقامة فقط" : "Iqomah holders only"}</span>
+            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+              <span>{t("doc_types_iqomah_only")}</span>
               <Switch checked={iqomahOnly} onCheckedChange={setIqomahOnly} />
             </label>
-            <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{ar ? "يتضمن رقمًا / تاريخ انتهاء" : "Has expiry date"}</span>
+            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+              <span>{t("doc_types_has_expiry")}</span>
               <Switch checked={hasExpiryDate} onCheckedChange={setHasExpiryDate} />
             </label>
-            <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{ar ? "يتضمن رقم مستند" : "Has document number"}</span>
+            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+              <span>{t("doc_types_has_number")}</span>
               <Switch checked={hasNumber} onCheckedChange={setHasNumber} />
             </label>
-            <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{ar ? "يتطلب مرفقًا عند الطلب" : "Requires attachment"}</span>
+            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+              <span>{t("doc_types_requires_attachment")}</span>
               <Switch checked={requiresAttachment} onCheckedChange={setRequiresAttachment} />
             </label>
-            <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{ar ? "يتطلب ملف نتيجة PDF" : "Requires result PDF"}</span>
+            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+              <span>{t("doc_types_requires_result")}</span>
               <Switch checked={requiresResultFile} onCheckedChange={setRequiresResultFile} />
             </label>
           </div>
@@ -339,273 +390,322 @@ export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
           <div className="flex justify-end">
             <Button
               type="submit"
-              size="sm"
+              variant="pillPrimary"
               disabled={saving || !nameEn.trim() || (!canSelfUpload && !canRequest)}
-              className="gap-1.5 h-9 rounded-lg text-xs"
+              className="w-full sm:w-auto gap-1.5"
             >
               {saving ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Plus className="h-3.5 w-3.5" />
               )}
-              <span>{ar ? "إضافة للكتالوج" : t("add")}</span>
+              <span>{t("doc_types_add_to_catalog")}</span>
             </Button>
           </div>
         </form>
       </Card>
 
-      {/* Catalog Table */}
-      <Card className="rounded-xl border-slate-200/80 bg-white shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50/80 text-slate-600 text-xs">
-              <tr>
-                <th className="text-start px-4 py-3 font-medium">
-                  {ar ? "النوع" : "Document / Service Type"}
-                </th>
-                <th className="text-start px-4 py-3 font-medium">
-                  {ar ? "الصلاحيات والخصائص" : "Capabilities"}
-                </th>
-                <th className="text-start px-4 py-3 font-medium">
-                  {ar ? "نافذة الطلب" : "Request Window"}
-                </th>
-                <th className="text-start px-4 py-3 font-medium">
-                  {ar ? "مفعّل" : "Active"}
-                </th>
-                <th className="text-end px-4 py-3 font-medium">{t("actions")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((dt) => (
-                <tr key={dt.id} className="border-t border-slate-100 hover:bg-slate-50/50">
-                  <td className="px-4 py-3.5">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-slate-900 text-[13px]">
-                        {ar ? dt.nameAr || dt.nameEn : dt.nameEn}
-                      </span>
-                      {dt.isSystem && (
-                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                          {ar ? "أساسي" : "System"}
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground mt-0.5">
-                      {ar ? dt.nameEn : dt.nameAr || dt.code}
-                    </div>
-                  </td>
+      {/* Mobile Stacked Cards (< md) */}
+      <div className="space-y-3 md:hidden">
+        {list.map((dt) => (
+          <Card key={dt.id} className="p-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold text-slate-900 text-sm">
+                    {ar ? dt.nameAr || dt.nameEn : dt.nameEn}
+                  </span>
+                  {dt.isSystem && (
+                    <Badge variant="secondary" className="rounded-full text-[10px] px-2 py-0">
+                      {t("doc_types_system_badge")}
+                    </Badge>
+                  )}
+                </div>
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  {ar ? dt.nameEn : dt.nameAr || dt.code}
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  disabled={isPreview}
+                  className="text-slate-600 hover:text-slate-900"
+                  onClick={() => setEditing({ ...dt })}
+                  title={t("edit")}
+                  aria-label={t("edit")}
+                >
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                {!dt.isSystem && (
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    disabled={isPreview}
+                    className="text-rose-500 hover:text-rose-600 hover:bg-rose-50"
+                    onClick={() => deleteDocumentType(dt.id)}
+                    title={t("delete")}
+                    aria-label={t("delete")}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+            </div>
 
-                  <td className="px-4 py-3.5">
-                    <div className="flex flex-wrap gap-1.5">
-                      {dt.canSelfUpload && (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] border-blue-200 bg-blue-50/70 text-blue-700"
-                        >
-                          {ar ? "رفع ذاتي" : "Self-upload"}
-                        </Badge>
-                      )}
-                      {dt.canRequest && (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] border-emerald-200 bg-emerald-50/70 text-emerald-700"
-                        >
-                          {ar ? "قابل للطلب" : "Requestable"}
-                        </Badge>
-                      )}
-                      {dt.canRequest && dt.savesToVault && (
-                        <Badge variant="secondary" className="text-[10px]">
-                          {ar ? "حفظ تلقائي بالملف" : "Auto-to-Vault"}
-                        </Badge>
-                      )}
-                      {dt.hideWhenExpired && (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] border-purple-200 bg-purple-50/70 text-purple-700"
-                        >
-                          {ar ? "يختفي عند الانتهاء" : "Auto-hide on expiry"}
-                        </Badge>
-                      )}
-                      {dt.iqomahOnly && (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] border-amber-200 bg-amber-50 text-amber-800"
-                        >
-                          {ar ? "إقامة فقط" : "Iqomah only"}
-                        </Badge>
-                      )}
-                    </div>
-                  </td>
+            <CapabilityBadges dt={dt} t={t} />
 
-                  <td className="px-4 py-3.5 whitespace-nowrap">
-                    <div className="flex items-center gap-2">
-                      <Switch
-                        checked={dt.canRequest && dt.isOpen}
-                        disabled={isPreview}
-                        onCheckedChange={(checked) =>
-                          updateDocumentType(dt.id, {
-                            isOpen: checked,
-                            ...(checked && !dt.canRequest ? { canRequest: true } : {}),
-                          })
-                        }
-                      />
-                      <span className="inline-flex items-center gap-1 text-xs text-slate-600">
-                        {dt.canRequest && dt.isOpen ? (
-                          <>
-                            <Unlock className="h-3 w-3 text-emerald-600" />
-                            {ar ? "مفتوح" : "Open"}
-                          </>
-                        ) : (
-                          <>
-                            <Lock className="h-3 w-3 text-amber-600" />
-                            {ar ? "مغلق" : "Closed"}
-                          </>
-                        )}
-                      </span>
-                    </div>
-                  </td>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-2.5 text-xs">
+              <div className="flex items-center gap-2">
+                <Switch
+                  checked={dt.canRequest && dt.isOpen}
+                  disabled={isPreview}
+                  onCheckedChange={(checked) =>
+                    updateDocumentType(dt.id, {
+                      isOpen: checked,
+                      ...(checked && !dt.canRequest ? { canRequest: true } : {}),
+                    })
+                  }
+                  aria-label={t("doc_types_col_window")}
+                />
+                <span className="inline-flex items-center gap-1 text-slate-600">
+                  {dt.canRequest && dt.isOpen ? (
+                    <>
+                      <Unlock className="h-3 w-3 text-emerald-600" />
+                      {t("doc_types_open")}
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="h-3 w-3 text-amber-600" />
+                      {t("doc_types_closed")}
+                    </>
+                  )}
+                </span>
+              </div>
 
-                  <td className="px-4 py-3.5">
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500">{t("doc_types_col_active")}</span>
+                <Switch
+                  checked={dt.active}
+                  disabled={isPreview}
+                  onCheckedChange={(active) => updateDocumentType(dt.id, { active })}
+                  aria-label={t("doc_types_col_active")}
+                />
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      {/* Desktop Catalog Table (>= md) */}
+      <Card className="hidden md:block overflow-hidden">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("doc_types_col_type")}</TableHead>
+              <TableHead>{t("doc_types_col_capabilities")}</TableHead>
+              <TableHead>{t("doc_types_col_window")}</TableHead>
+              <TableHead>{t("doc_types_col_active")}</TableHead>
+              <TableHead className="text-end">{t("actions")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {list.map((dt) => (
+              <TableRow key={dt.id}>
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-slate-900 text-[13px]">
+                      {ar ? dt.nameAr || dt.nameEn : dt.nameEn}
+                    </span>
+                    {dt.isSystem && (
+                      <Badge variant="secondary" className="rounded-full text-[10px] px-2 py-0">
+                        {t("doc_types_system_badge")}
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">
+                    {ar ? dt.nameEn : dt.nameAr || dt.code}
+                  </div>
+                </TableCell>
+
+                <TableCell>
+                  <CapabilityBadges dt={dt} t={t} />
+                </TableCell>
+
+                <TableCell className="whitespace-nowrap">
+                  <div className="flex items-center gap-2">
                     <Switch
-                      checked={dt.active}
+                      checked={dt.canRequest && dt.isOpen}
                       disabled={isPreview}
-                      onCheckedChange={(active) => updateDocumentType(dt.id, { active })}
+                      onCheckedChange={(checked) =>
+                        updateDocumentType(dt.id, {
+                          isOpen: checked,
+                          ...(checked && !dt.canRequest ? { canRequest: true } : {}),
+                        })
+                      }
+                      aria-label={t("doc_types_col_window")}
                     />
-                  </td>
+                    <span className="inline-flex items-center gap-1 text-xs text-slate-600">
+                      {dt.canRequest && dt.isOpen ? (
+                        <>
+                          <Unlock className="h-3 w-3 text-emerald-600" />
+                          {t("doc_types_open")}
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="h-3 w-3 text-amber-600" />
+                          {t("doc_types_closed")}
+                        </>
+                      )}
+                    </span>
+                  </div>
+                </TableCell>
 
-                  <td className="px-4 py-3.5 text-end">
-                    <div className="flex items-center justify-end gap-1">
+                <TableCell>
+                  <Switch
+                    checked={dt.active}
+                    disabled={isPreview}
+                    onCheckedChange={(active) => updateDocumentType(dt.id, { active })}
+                    aria-label={t("doc_types_col_active")}
+                  />
+                </TableCell>
+
+                <TableCell className="text-end">
+                  <div className="flex items-center justify-end gap-1">
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      disabled={isPreview}
+                      className="text-slate-600 hover:text-slate-900"
+                      onClick={() => setEditing({ ...dt })}
+                      title={t("edit")}
+                      aria-label={t("edit")}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                    {!dt.isSystem && (
                       <Button
                         type="button"
                         size="icon"
                         variant="ghost"
                         disabled={isPreview}
-                        className="h-8 w-8 text-slate-600 hover:text-slate-900"
-                        onClick={() => setEditing({ ...dt })}
-                        title={t("edit")}
+                        className="text-rose-500 hover:text-rose-600 hover:bg-rose-50"
+                        onClick={() => deleteDocumentType(dt.id)}
+                        title={t("delete")}
+                        aria-label={t("delete")}
                       >
-                        <Pencil className="h-4 w-4" />
+                        <Trash2 className="h-4 w-4" />
                       </Button>
-                      {!dt.isSystem && (
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          disabled={isPreview}
-                          className="h-8 w-8 text-red-500 hover:text-red-600 hover:bg-red-50"
-                          onClick={() => deleteDocumentType(dt.id)}
-                          title={t("delete")}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       </Card>
 
       {/* Edit Document Type Dialog */}
       <Dialog open={!!editing} onOpenChange={(open) => !savingEdit && !open && setEditing(null)}>
-        <DialogContent className="max-w-xl rounded-2xl">
+        <DialogContent className="max-w-xl">
           <DialogHeader>
-            <DialogTitle className="text-base">
-              {ar ? "تعديل نوع المستند / الطلب" : "Edit Document / Request Type"}
-            </DialogTitle>
+            <DialogTitle className="text-base">{t("doc_types_edit_title")}</DialogTitle>
+            <DialogDescription className="sr-only">{t("doc_types_edit_desc")}</DialogDescription>
           </DialogHeader>
           {editing && (
             <form onSubmit={handleSaveEdit} className="space-y-4 pt-1">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label className="text-xs">
-                    {ar ? "الاسم بالإنجليزية" : "English Name"}{" "}
-                    <span className="text-destructive">*</span>
+                    {t("doc_types_en_name")} <span className="text-rose-500">*</span>
                   </Label>
                   <Input
+                    dir="ltr"
                     required
                     value={editing.nameEn}
                     onChange={(e) => setEditing({ ...editing, nameEn: e.target.value })}
-                    className="h-9 text-xs"
+                    className="text-start"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs">{ar ? "الاسم بالعربية" : "Arabic Name"}</Label>
+                  <Label className="text-xs">{t("doc_types_ar_name")}</Label>
                   <Input
+                    dir="rtl"
                     value={editing.nameAr ?? ""}
                     onChange={(e) => setEditing({ ...editing, nameAr: e.target.value })}
-                    className="h-9 text-xs"
                   />
                 </div>
               </div>
 
               <div className="grid gap-2.5 sm:grid-cols-2">
-                <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{ar ? "رفع مباشر من الطالب" : "Student self-upload"}</span>
+                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+                  <span>{t("doc_types_self_upload")}</span>
                   <Switch
                     checked={editing.canSelfUpload}
                     onCheckedChange={(v) => setEditing({ ...editing, canSelfUpload: v })}
                   />
                 </label>
-                <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{ar ? "متاح كطلب من الإدارة" : "Requestable (Order)"}</span>
+                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+                  <span>{t("doc_types_requestable")}</span>
                   <Switch
                     checked={editing.canRequest}
                     onCheckedChange={(v) => setEditing({ ...editing, canRequest: v })}
                   />
                 </label>
-                <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{ar ? "حفظ النتيجة في مستندات الطالب" : "Auto-save result to vault"}</span>
+                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+                  <span>{t("doc_types_saves_to_vault")}</span>
                   <Switch
                     checked={editing.savesToVault}
                     onCheckedChange={(v) => setEditing({ ...editing, savesToVault: v })}
                   />
                 </label>
-                <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{ar ? "إخفاء تلقائي عند الانتهاء" : "Disappear when expired"}</span>
+                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+                  <span>{t("doc_types_hide_expired")}</span>
                   <Switch
                     checked={editing.hideWhenExpired}
                     onCheckedChange={(v) => setEditing({ ...editing, hideWhenExpired: v })}
                   />
                 </label>
-                <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{ar ? "السماح بعدة نسخ" : "Allow multiple copies"}</span>
+                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+                  <span>{t("doc_types_allow_multiple")}</span>
                   <Switch
                     checked={editing.allowMultiple}
                     onCheckedChange={(v) => setEditing({ ...editing, allowMultiple: v })}
                   />
                 </label>
-                <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{ar ? "لحاملي الإقامة فقط" : "Iqomah holders only"}</span>
+                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+                  <span>{t("doc_types_iqomah_only")}</span>
                   <Switch
                     checked={editing.iqomahOnly}
                     onCheckedChange={(v) => setEditing({ ...editing, iqomahOnly: v })}
                   />
                 </label>
-                <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{ar ? "يتضمن رقم مستند" : "Has document number"}</span>
+                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+                  <span>{t("doc_types_has_number")}</span>
                   <Switch
                     checked={editing.hasNumber}
                     onCheckedChange={(v) => setEditing({ ...editing, hasNumber: v })}
                   />
                 </label>
-                <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{ar ? "يتضمن تاريخ انتهاء" : "Has expiry date"}</span>
+                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+                  <span>{t("doc_types_has_expiry")}</span>
                   <Switch
                     checked={editing.hasExpiryDate}
                     onCheckedChange={(v) => setEditing({ ...editing, hasExpiryDate: v })}
                   />
                 </label>
-                <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{ar ? "يتطلب مرفقًا عند الطلب" : "Requires attachment"}</span>
+                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+                  <span>{t("doc_types_requires_attachment")}</span>
                   <Switch
                     checked={editing.requiresAttachment}
                     onCheckedChange={(v) => setEditing({ ...editing, requiresAttachment: v })}
                   />
                 </label>
-                <label className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{ar ? "يتطلب ملف نتيجة PDF" : "Requires result PDF"}</span>
+                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
+                  <span>{t("doc_types_requires_result")}</span>
                   <Switch
                     checked={editing.requiresResultFile}
                     onCheckedChange={(v) => setEditing({ ...editing, requiresResultFile: v })}
@@ -619,11 +719,17 @@ export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
                   variant="outline"
                   onClick={() => setEditing(null)}
                   disabled={savingEdit}
+                  className="w-full sm:w-auto"
                 >
                   {t("cancel")}
                 </Button>
-                <Button type="submit" disabled={savingEdit || !editing.nameEn.trim()}>
-                  {savingEdit ? <Loader2 className="h-4 w-4 animate-spin" /> : t("save")}
+                <Button
+                  type="submit"
+                  className="w-full sm:w-auto"
+                  disabled={savingEdit || !editing.nameEn.trim()}
+                >
+                  {savingEdit && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>{t("save")}</span>
                 </Button>
               </DialogFooter>
             </form>

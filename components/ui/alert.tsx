@@ -3,18 +3,22 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const alertVariants = cva(
-  "relative w-full rounded-lg border p-4 [&>svg~*]:ps-7 [&>svg]:absolute [&>svg]:start-4 [&>svg]:top-4 [&>svg]:text-foreground",
+  "relative w-full border [&>svg]:absolute [&>svg]:text-foreground",
   {
     variants: {
       variant: {
-        default: "bg-background text-foreground border-border",
-        destructive:
-          "border-destructive/50 text-destructive dark:border-destructive [&>svg]:text-destructive bg-destructive/5",
-        warning: "border-amber-300 bg-amber-50 text-amber-900 [&>svg]:text-amber-600",
+        default: "bg-card text-foreground border-border",
+        destructive: "border-rose-200 bg-rose-50/80 text-rose-900 [&>svg]:text-rose-600",
+        warning: "border-amber-200 bg-amber-50/80 text-amber-900 [&>svg]:text-amber-600",
+      },
+      size: {
+        default: "rounded-lg p-4 [&>svg~*]:ps-7 [&>svg]:start-4 [&>svg]:top-4",
+        slim: "rounded-2xl px-4 py-3 text-xs [&>svg~*]:ps-6 [&>svg]:start-4 [&>svg]:top-3.5",
       },
     },
     defaultVariants: {
       variant: "default",
+      size: "default",
     },
   },
 );
@@ -22,8 +26,13 @@ const alertVariants = cva(
 const Alert = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement> & VariantProps<typeof alertVariants>
->(({ className, variant, ...props }, ref) => (
-  <div ref={ref} role="alert" className={cn(alertVariants({ variant }), className)} {...props} />
+>(({ className, variant, size, ...props }, ref) => (
+  <div
+    ref={ref}
+    role="alert"
+    className={cn(alertVariants({ variant, size }), className)}
+    {...props}
+  />
 ));
 Alert.displayName = "Alert";
 

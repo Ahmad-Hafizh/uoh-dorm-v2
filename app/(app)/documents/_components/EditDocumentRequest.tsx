@@ -4,7 +4,13 @@ import React from "react";
 import axios from "axios";
 import { toast } from "sonner";
 import { api, formatApiError } from "@/lib/api";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { parseISODate } from "@/components/ui/date-picker";
 import { EditDocumentRequestProps, EditFormDataValues } from "../_lib/editDocumentRequest";
@@ -124,11 +130,7 @@ export function EditDocumentRequest({
           !values.date_of_expiry ||
           !values.issuing_office
         ) {
-          toast.error(
-            state.lang === "ar"
-              ? "يرجى تعبئة جميع حقول الجواز"
-              : "Please fill in all passport fields",
-          );
+          toast.error(t("doc_fill_passport_fields"));
           setSaving(false);
           return;
         }
@@ -217,14 +219,20 @@ export function EditDocumentRequest({
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-xl">
         <DialogHeader>
-          <div className="flex items-center justify-between pe-6">
+          <div className="flex items-center justify-between gap-2 pe-8">
             <DialogTitle>{t("edit_request")}</DialogTitle>
-            <Badge variant="outline" className="bg-primary/5 text-primary border-primary/20">
+            <Badge
+              variant="outline"
+              className="rounded-full bg-primary/5 text-primary border-primary/20"
+            >
               {t(doc.request_type)}
             </Badge>
           </div>
+          <DialogDescription className="sr-only">
+            {t("doc_edit_request_dialog_desc")}
+          </DialogDescription>
         </DialogHeader>
 
         <EditDocumentRequestForm

@@ -1,5 +1,5 @@
 import axios from "axios";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { api, formatApiError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -15,6 +15,19 @@ import {
 } from "./types";
 import { defaultProfileEditSettings } from "./constants";
 
+function subscribePopstate(onStoreChange: () => void) {
+  window.addEventListener("popstate", onStoreChange);
+  return () => window.removeEventListener("popstate", onStoreChange);
+}
+
+function getQueryIdSnapshot() {
+  return new URLSearchParams(window.location.search).get("id") ?? "";
+}
+
+function getServerQueryIdSnapshot() {
+  return "__ssr__";
+}
+
 export function useProfilePage({ initialProfile }: ProfileProps = {}) {
   const { user, reload } = useAuth();
   const { t, lang } = useI18n();
@@ -25,17 +38,34 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
   const isStudent = userRole === "STUDENT" || currentUser?.role === "student";
   const isStaffOrAdmin = userRole === "ADMIN" || userRole === "STAFF";
   const isAdmin = userRole === "ADMIN" || currentUser?.role === "admin";
-  const [queryId, setQueryId] = useState<string | null>(null);
+  const [clearedQueryId, setClearedQueryId] = useState(false);
+  const rawQuerySnapshot = useSyncExternalStore(
+    subscribePopstate,
+    getQueryIdSnapshot,
+    getServerQueryIdSnapshot,
+  );
+  const queryReady = Boolean(initialProfile) || rawQuerySnapshot !== "__ssr__";
+  const queryId =
+    !clearedQueryId && rawQuerySnapshot && rawQuerySnapshot !== "__ssr__"
+      ? rawQuerySnapshot
+      : null;
+  const [loadingProfile, setLoadingProfile] = useState(!initialProfile);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const loadSeqRef = useRef(0);
+
   // Permissions settings state
   const [permissions, setPermissions] = useState<ProfileEditSettings>(defaultProfileEditSettings);
   const [permissionsForm, setPermissionsForm] = useState<ProfileEditSettings>(
     defaultProfileEditSettings,
   );
   const [savingPermissions, setSavingPermissions] = useState(false);
+
   // Admin/Staff Account Edit Modal
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [accountForm, setAccountForm] = useState({ name: "", currentPassword: "", password: "" });
   const [savingAccount, setSavingAccount] = useState(false);
+
   // Student Edit Profile Modal state
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editForm, setEditForm] = useState<{
@@ -75,56 +105,107 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
   const [programs, setPrograms] = useState<
     { id: string; nameEn: string; nameAr: string | null; active?: boolean }[]
   >([]);
-  // Read URL query parameter safely on client
-  useEffect(() => {
-    const qId =
-      typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("id") : null;
-    setQueryId(qId);
-  }, []);
-  // Load permissions and profile
-  useEffect(() => {
-    // Load edit permissions
-    api
-      .get("/settings/profile-permissions")
-      .then((r) => {
-        if (r.data) {
-          setPermissions(r.data);
-          setPermissionsForm(r.data);
-        }
-      })
-      .catch(() => {});
 
-    // Load study programs
-    api
+  const loadData = useCallback(async () => {
+    if (!initialProfile && (!queryReady || user === null)) return;
+
+    const seq = ++loadSeqRef.current;
+
+    // Load auxiliary data (study programs) without blocking core view
+    const programsPromise = api
       .get("/programs")
       .then((r) => {
-        if (Array.isArray(r.data)) setPrograms(r.data);
+        if (seq === loadSeqRef.current && Array.isArray(r.data)) {
+          setPrograms(r.data);
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        // Non-critical lookup: fallback to raw program string if unavailable
+      });
 
-    if (initialProfile) {
-      setProfile(initialProfile);
-      return;
-    }
+    const loadPermissions = async () => {
+      const r = await api.get("/settings/profile-permissions");
+      if (seq === loadSeqRef.current && r.data) {
+        setPermissions(r.data);
+        setPermissionsForm(r.data);
+      }
+    };
 
-    if (isStudent) {
-      // Student loads their own student profile
-      api
-        .get("/students/me")
-        .then((r) => setProfile(r.data))
-        .catch(() => {});
-    } else if (queryId) {
-      // Staff or Admin inspecting a specific student
-      api
-        .get(`/students/${encodeURIComponent(queryId)}`)
-        .then((r) => setProfile(r.data))
-        .catch(() => {});
-    } else {
-      // Staff or Admin viewing their own account profile:
-      // DO NOT load any student profile! Keep profile null.
-      setProfile(null);
+    try {
+      if (initialProfile) {
+        await Promise.allSettled([loadPermissions(), programsPromise]);
+        if (seq === loadSeqRef.current) {
+          setProfile(initialProfile);
+          setLoadError(null);
+        }
+        return;
+      }
+
+      if (isStudent) {
+        const [studentRes] = await Promise.all([
+          api.get("/students/me"),
+          loadPermissions().catch(() => {}),
+          programsPromise,
+        ]);
+        if (seq === loadSeqRef.current) {
+          setProfile(studentRes.data);
+          setLoadError(null);
+        }
+      } else if (queryId) {
+        const [studentRes] = await Promise.all([
+          api.get(`/students/${encodeURIComponent(queryId)}`),
+          loadPermissions().catch(() => {}),
+          programsPromise,
+        ]);
+        if (seq === loadSeqRef.current) {
+          setProfile(studentRes.data);
+          setLoadError(null);
+        }
+      } else {
+        if (isAdmin) {
+          await loadPermissions();
+        } else {
+          await Promise.resolve();
+        }
+        if (seq === loadSeqRef.current) {
+          setProfile(null);
+          setLoadError(null);
+        }
+      }
+    } catch (e) {
+      if (seq === loadSeqRef.current) {
+        const detail = axios.isAxiosError(e) ? e.response?.data?.detail : undefined;
+        setLoadError(detail ? formatApiError(detail) : t("profile_load_error"));
+        if (queryId || isStudent) {
+          setProfile(null);
+        }
+      }
+    } finally {
+      if (seq === loadSeqRef.current) {
+        setLoadingProfile(false);
+        setRetrying(false);
+      }
     }
-  }, [user, isStudent, queryId, initialProfile]);
+  }, [initialProfile, isAdmin, isStudent, queryId, queryReady, t, user]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const retryLoad = useCallback(() => {
+    setRetrying(true);
+    setLoadError(null);
+    void loadData();
+  }, [loadData]);
+
+  const backToMyProfile = useCallback(() => {
+    setClearedQueryId(true);
+    setProfile(null);
+    setLoadError(null);
+    setLoadingProfile(isAdmin);
+    router.push("/profile");
+  }, [isAdmin, router]);
+
   const patchFile = async (
     field: "passport_file_id" | "iqomah_file_id" | "residency_file_id",
     fileId: string | null,
@@ -137,11 +218,12 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
           : "/students/me";
       const { data } = await api.patch(endpoint, { [field]: fileId });
       setProfile(data);
-      toast.success(t("save") + " ✓");
+      toast.success(t("profile_updated"));
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     }
   };
+
   const formatDate = (val?: string | Date | null) => {
     if (!val) return "—";
     try {
@@ -152,7 +234,11 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
       return String(val);
     }
   };
-  const isViewingStudent = isStudent || Boolean(queryId && profile);
+
+  const isViewingStudent = isStudent || Boolean(queryId);
+  const isInitialLoading =
+    !initialProfile && (!queryReady || user === null || (loadingProfile && !loadError));
+
   // Field values with resilient fallbacks
   const arabicName = profile?.arabicName || profile?.arabic_name || "—";
   const englishName = profile?.englishName || profile?.english_name || profile?.full_name || "—";
@@ -200,8 +286,9 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
       ? "ON_LEAVE"
       : "ACTIVE";
   const adminNotes = profile?.adminNotes ?? profile?.admin_notes ?? "";
+
   // The display name reflects the true owner of the profile:
-  // - For Admin/Staff on their own profile: ALWAYS currentUser.name (e.g. "Demo Admin")
+  // - For Admin/Staff on their own profile: ALWAYS currentUser.name
   // - For student or viewing specific student: the student's name
   const displayName = isStudent
     ? lang === "ar"
@@ -212,11 +299,16 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
         ? profile.arabicName || profile.full_name || "—"
         : profile.englishName || profile.full_name || "—"
       : currentUser?.name || "—";
+
+  const displayEmail = queryId ? (profile?.email ?? null) : (currentUser?.email ?? null);
+  const displayRole = queryId ? "student" : (currentUser?.role ?? "");
+
   // Determine if a field is editable for the current user
   const canEditField = (key: keyof ProfileEditSettings) => {
     if (isAdmin || isStaffOrAdmin) return true;
     return Boolean(permissions[key]);
   };
+
   // Open Edit Profile Modal for student
   const openEditModal = () => {
     const rawProg = profile?.programStudy || profile?.program_study || profile?.program || "";
@@ -254,6 +346,7 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
     });
     setEditModalOpen(true);
   };
+
   // Submit profile edit
   const submitProfileEdit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -305,7 +398,7 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
       }
 
       setProfile((prev) => ({ ...prev, ...updatedData }));
-      toast.success(lang === "ar" ? "تم تحديث بيانات الملف الشخصي بنجاح" : t("profile_updated"));
+      toast.success(t("profile_updated"));
       setEditModalOpen(false);
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
@@ -313,6 +406,7 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
       setSavingProfile(false);
     }
   };
+
   // Open Edit Account Modal for Admin/Staff
   const openAccountModal = () => {
     setAccountForm({
@@ -322,6 +416,7 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
     });
     setAccountModalOpen(true);
   };
+
   const submitAccountEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) return;
@@ -336,9 +431,7 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
       }
       await api.patch(`/staff/${currentUser.id}`, payload);
       await reload();
-      toast.success(
-        lang === "ar" ? "تم تحديث بيانات الحساب بنجاح" : "Account updated successfully",
-      );
+      toast.success(t("profile_account_updated"));
       setAccountModalOpen(false);
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
@@ -346,6 +439,7 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
       setSavingAccount(false);
     }
   };
+
   // Submit Admin Permissions
   const submitPermissions = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -354,13 +448,14 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
       const { data } = await api.patch("/settings/profile-permissions", permissionsForm);
       setPermissions(data);
       setPermissionsForm(data);
-      toast.success(lang === "ar" ? "تم حفظ إعدادات الصلاحيات بنجاح" : t("settings_saved"));
+      toast.success(t("settings_saved"));
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {
       setSavingPermissions(false);
     }
   };
+
   const toggleAllPermissions = (value: boolean) => {
     setPermissionsForm({
       allowArabicName: value,
@@ -395,7 +490,11 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
     isStaffOrAdmin,
     isAdmin,
     queryId,
-    setQueryId,
+    isInitialLoading,
+    loadError,
+    retrying,
+    retryLoad,
+    backToMyProfile,
     permissions,
     setPermissions,
     permissionsForm,
@@ -438,6 +537,8 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
     academicStatus,
     adminNotes,
     displayName,
+    displayEmail,
+    displayRole,
     canEditField,
     openEditModal,
     submitProfileEdit,

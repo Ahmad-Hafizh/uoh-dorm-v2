@@ -24,34 +24,37 @@ export function PersonalInfoFields({ state }: { state: ProfilePageState }) {
 
   return (
     <div className="space-y-3">
-      <h4 className="text-xs font-semibold uppercase tracking-wider text-primary border-b border-slate-100 pb-1">
-        {lang === "ar" ? "المعلومات الشخصية" : t("personal_info")}
+      <h4 className="border-b border-slate-100 pb-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
+        {t("personal_info")}
       </h4>
       <div className="grid gap-3 sm:grid-cols-2">
         {showArabic && (
           <EditField
-            label={lang === "ar" ? "الاسم بالعربي" : t("arabic_name")}
+            label={t("arabic_name")}
             value={editForm.arabicName}
             onChange={(v) => setEditForm({ ...editForm, arabicName: v })}
           />
         )}
         {showEnglish && (
           <EditField
-            label={lang === "ar" ? "الاسم بالإنجليزية" : t("english_name")}
+            label={t("english_name")}
+            dir="ltr"
             value={editForm.englishName}
             onChange={(v) => setEditForm({ ...editForm, englishName: v })}
           />
         )}
         {showPhone && (
           <EditField
-            label={lang === "ar" ? "رقم الهاتف" : t("phone")}
+            label={t("phone")}
+            type="tel"
+            dir="ltr"
             value={editForm.phone}
             onChange={(v) => setEditForm({ ...editForm, phone: v })}
           />
         )}
         {showNationality && (
           <div className="space-y-1.5">
-            <Label className="text-xs">{t("nationality")}</Label>
+            <Label className="text-xs font-medium text-slate-700">{t("nationality")}</Label>
             <Select
               value={editForm.nationality || ""}
               onValueChange={(v) => setEditForm({ ...editForm, nationality: v })}

@@ -13,7 +13,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { AIRPORTS, formatAirportLabel, type Airport } from "../_lib/airports";
+import { AIRPORTS } from "../_lib/airports";
 import { useI18n } from "@/context/I18nContext";
 
 interface AirportComboboxProps {
@@ -32,7 +32,7 @@ export function AirportCombobox({
   id,
 }: AirportComboboxProps) {
   const [open, setOpen] = React.useState(false);
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
 
   const selectedAirport = React.useMemo(() => {
     if (!value) return null;
@@ -50,11 +50,12 @@ export function AirportCombobox({
           id={id}
           type="button"
           variant="outline"
+          shape="rounded"
           role="combobox"
           aria-expanded={open}
           disabled={disabled}
           className={cn(
-            "w-full justify-between text-start font-normal h-10 px-3",
+            "w-full justify-between text-start font-normal min-h-10 sm:h-9 px-3 text-base sm:text-sm",
             !value && "text-muted-foreground",
             className,
           )}
@@ -62,23 +63,30 @@ export function AirportCombobox({
         >
           <div className="flex items-center gap-2 truncate">
             <Plane className="h-4 w-4 shrink-0 text-primary opacity-70" />
-            <span className="truncate">
-              {selectedAirport
-                ? `${selectedAirport.iata} · ${selectedAirport.city}, ${selectedAirport.country}`
-                : value || t("select_destination")}
-            </span>
+            {selectedAirport ? (
+              <span className="truncate flex items-center gap-1.5">
+                <span dir="ltr" className="font-mono font-semibold tabular-nums">
+                  {selectedAirport.iata}
+                </span>
+                <span>·</span>
+                <span className="truncate">
+                  {selectedAirport.city}, {selectedAirport.country}
+                </span>
+              </span>
+            ) : (
+              <span className="truncate">{value || t("select_destination")}</span>
+            )}
           </div>
           <ChevronsUpDown className="ms-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[340px] sm:w-[420px] p-0" align="start">
+      <PopoverContent className="w-[calc(100vw-3rem)] max-w-[420px] p-0" align="start">
         <Command>
           <CommandInput placeholder={t("search_destination")} data-testid="airport-search-input" />
           <CommandList>
             <CommandEmpty>{t("no_data")}</CommandEmpty>
             <CommandGroup heading={t("destination")}>
               {AIRPORTS.map((airport) => {
-                const label = formatAirportLabel(airport, lang as "ar" | "en");
                 const isSelected =
                   selectedAirport?.iata === airport.iata ||
                   value === `${airport.iata} - ${airport.city}, ${airport.country}`;
@@ -94,9 +102,12 @@ export function AirportCombobox({
                     data-testid={`airport-option-${airport.iata}`}
                     className="flex items-center justify-between cursor-pointer py-2 px-3"
                   >
-                    <div className="flex flex-col min-w-0 pr-2">
+                    <div className="flex flex-col min-w-0 pe-2">
                       <div className="flex items-center gap-1.5 font-medium text-sm">
-                        <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-xs font-mono font-bold">
+                        <span
+                          dir="ltr"
+                          className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-xs font-mono font-bold tabular-nums"
+                        >
                           {airport.iata}
                         </span>
                         <span className="truncate">

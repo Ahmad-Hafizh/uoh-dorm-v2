@@ -1,6 +1,7 @@
 import axios from "axios";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { api, formatApiError } from "@/lib/api";
+import { DEFAULT_SYSTEM_SETTINGS } from "@/lib/print-settings";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
@@ -19,8 +20,10 @@ export function useDocumentsPage() {
   const { markRead, refresh: refreshNotifications } = useNotifications();
   const isStaff = !!user && (user.role === "admin" || user.role === "staff");
   const [rows, setRows] = useState<DocumentRequest[]>([]);
-  // true once the first load succeeded; until then pages show skeletons
+  // true once the first load attempt finishes; until then pages show skeletons
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const [openNew, setOpenNew] = useState(false);
   const [edit, setEdit] = useState<DocumentRequest | null>(null);
   const [saving, setSaving] = useState(false);
@@ -35,37 +38,12 @@ export function useDocumentsPage() {
   const [studentsMap, setStudentsMap] = useState<Map<string, StudentProfile>>(new Map());
   // System settings state (ticket window + print customization)
   const [systemSettings, setSystemSettings] = useState<SystemSettingData>({
+    ...DEFAULT_SYSTEM_SETTINGS,
     is_ticket_window_open: false,
-    print_letterhead_url: null,
-    print_logo_url: null,
-    print_header_title_ar: "المملكة العربية السعودية",
-    print_header_subtitle_ar:
-      "وزارة التعليم\nجامعة حائل\nعمادة شؤون الطلاب · إدارة الإسكان الطلابي",
-    print_header_title_en: "Kingdom of Saudi Arabia",
-    print_header_subtitle_en:
-      "Ministry of Education\nUniversity of Hail\nDeanship of Student Affairs · Housing Admin",
-    print_layout_style: "standard",
-    print_signature_name: "مشرف الإسكان الطلابي",
-    print_footer_text: null,
   });
   const [togglingWindow, setTogglingWindow] = useState(false);
   // Print settings modal state (Admin)
   const [openPrintSettings, setOpenPrintSettings] = useState(false);
-  const [printSettingsTab, setPrintSettingsTab] = useState<"editor" | "preview">("editor");
-  const [printLayoutStyle, setPrintLayoutStyle] = useState<"standard" | "custom_image">("standard");
-  const [printLetterheadUrl, setPrintLetterheadUrl] = useState<string | null>(null);
-  const [printLogoUrl, setPrintLogoUrl] = useState<string | null>(null);
-  const [printHeaderTitleAr, setPrintHeaderTitleAr] = useState("المملكة العربية السعودية");
-  const [printHeaderSubtitleAr, setPrintHeaderSubtitleAr] = useState(
-    "وزارة التعليم\nجامعة حائل\nعمادة شؤون الطلاب · إدارة الإسكان الطلابي",
-  );
-  const [printHeaderTitleEn, setPrintHeaderTitleEn] = useState("Kingdom of Saudi Arabia");
-  const [printHeaderSubtitleEn, setPrintHeaderSubtitleEn] = useState(
-    "Ministry of Education\nUniversity of Hail\nDeanship of Student Affairs · Housing Admin",
-  );
-  const [printSignatureName, setPrintSignatureName] = useState("مشرف الإسكان الطلابي");
-  const [printFooterText, setPrintFooterText] = useState("");
-  const [savingPrintSettings, setSavingPrintSettings] = useState(false);
   // Dossier expansion & printing
   const [expandedDocId, setExpandedDocId] = useState<string | null>(null);
   const [printableDoc, setPrintableDoc] = useState<{
@@ -82,23 +60,7 @@ export function useDocumentsPage() {
   const [staffTab, setStaffTab] = useState<"requests" | "students" | "types">("requests");
   const [documentTypes, setDocumentTypes] = useState<DocumentTypeItem[]>([]);
   const [customDocuments, setCustomDocuments] = useState<StudentVaultDoc[]>([]);
-  const handleCancelDocument = async () => {
-    if (!docToCancel) return;
-    setCancelling(true);
-    try {
-      await api.patch(`/documents/${docToCancel.id}`, { status: "cancelled" });
-      toast.success(t("request_cancelled_success"));
-      setDocToCancel(null);
-      load();
-    } catch (e) {
-      const errMsg = axios.isAxiosError(e)
-        ? e.response?.data?.message || e.response?.data?.detail
-        : undefined;
-      toast.error(formatApiError(errMsg));
-    } finally {
-      setCancelling(false);
-    }
-  };
+
   // Check if current student has a completed Iqomah renewal to show notification
   const hasCompletedIqomahRenewal = useMemo(() => {
     return (
@@ -108,75 +70,55 @@ export function useDocumentsPage() {
       )
     );
   }, [isStaff, rows]);
-  // Load document requests and ticket window status
-  const load = async () => {
-    try {
-      const res = await api.get("/documents");
-      setRows(res.data);
-      void refreshNotifications();
-    } catch (e) {
-      if (loaded)
-        toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
-    } finally {
-      setLoaded(true);
-    }
-  };
-  const loadSystemSettings = async () => {
+
+  // Load document requests
+  const load = useCallback(
+    async (isRetry = false) => {
+      if (isRetry) setRetrying(true);
+      try {
+        const res = await api.get("/documents");
+        setRows(res.data);
+        setLoadError(null);
+        void refreshNotifications();
+      } catch (e) {
+        const msg = formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined);
+        if (!loaded || isRetry) {
+          setLoadError(msg);
+        } else {
+          toast.error(msg);
+        }
+      } finally {
+        setLoaded(true);
+        if (isRetry) setRetrying(false);
+      }
+    },
+    [loaded, refreshNotifications],
+  );
+
+  const loadSystemSettings = useCallback(async () => {
     try {
       const res = await api.get("/settings/system");
       if (res.data) {
-        setSystemSettings(res.data);
-        setPrintLayoutStyle(
-          (res.data.print_layout_style as "standard" | "custom_image") || "standard",
-        );
-        setPrintLetterheadUrl(res.data.print_letterhead_url || null);
-        setPrintLogoUrl(res.data.print_logo_url || null);
-        setPrintHeaderTitleAr(res.data.print_header_title_ar ?? "المملكة العربية السعودية");
-        setPrintHeaderSubtitleAr(
-          res.data.print_header_subtitle_ar ??
-            "وزارة التعليم\nجامعة حائل\nعمادة شؤون الطلاب · إدارة الإسكان الطلابي",
-        );
-        setPrintHeaderTitleEn(res.data.print_header_title_en ?? "Kingdom of Saudi Arabia");
-        setPrintHeaderSubtitleEn(
-          res.data.print_header_subtitle_en ??
-            "Ministry of Education\nUniversity of Hail\nDeanship of Student Affairs · Housing Admin",
-        );
-        setPrintSignatureName(res.data.print_signature_name ?? "مشرف الإسكان الطلابي");
-        setPrintFooterText(res.data.print_footer_text || "");
+        setSystemSettings((prev) => ({ ...prev, ...res.data }));
       }
     } catch {
       // Fallback: remains default
     }
-  };
+  }, []);
+
   const handleOpenPrintSettings = () => {
-    setPrintLayoutStyle(
-      (systemSettings.print_layout_style as "standard" | "custom_image") || "standard",
-    );
-    setPrintLetterheadUrl(systemSettings.print_letterhead_url || null);
-    setPrintLogoUrl(systemSettings.print_logo_url || null);
-    setPrintHeaderTitleAr(systemSettings.print_header_title_ar ?? "المملكة العربية السعودية");
-    setPrintHeaderSubtitleAr(
-      systemSettings.print_header_subtitle_ar ??
-        "وزارة التعليم\nجامعة حائل\nعمادة شؤون الطلاب · إدارة الإسكان الطلابي",
-    );
-    setPrintHeaderTitleEn(systemSettings.print_header_title_en ?? "Kingdom of Saudi Arabia");
-    setPrintHeaderSubtitleEn(
-      systemSettings.print_header_subtitle_en ??
-        "Ministry of Education\nUniversity of Hail\nDeanship of Student Affairs · Housing Admin",
-    );
-    setPrintSignatureName(systemSettings.print_signature_name ?? "مشرف الإسكان الطلابي");
-    setPrintFooterText(systemSettings.print_footer_text || "");
-    setPrintSettingsTab("editor");
     setOpenPrintSettings(true);
   };
-  const loadStudentProfile = async () => {
+
+  const loadStudentProfile = useCallback(async () => {
     try {
       const res = await api.get("/students/me");
       setStudentProfile(res.data);
     } catch {
       // Silent error for non-student
     }
-  };
+  }, []);
+
   const patchStudentDocument = async (
     field:
       | "passport_file_id"
@@ -189,35 +131,30 @@ export function useDocumentsPage() {
     try {
       const res = await api.patch("/students/me", { [field]: value });
       setStudentProfile(res.data);
-      toast.success(
-        value === null
-          ? lang === "ar"
-            ? "تم إزالة المستند"
-            : "Document removed"
-          : lang === "ar"
-            ? "تم تحديث المستند بنجاح"
-            : "Document updated",
-      );
+      toast.success(value === null ? t("doc_doc_removed") : t("doc_doc_updated"));
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     }
   };
-  const loadDocumentTypes = async () => {
+
+  const loadDocumentTypes = useCallback(async () => {
     try {
       const res = await api.get("/document-types");
       if (Array.isArray(res.data)) setDocumentTypes(res.data);
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     }
-  };
-  const loadCustomDocuments = async () => {
+  }, []);
+
+  const loadCustomDocuments = useCallback(async () => {
     try {
       const res = await api.get("/student-documents");
       if (Array.isArray(res.data)) setCustomDocuments(res.data);
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     }
-  };
+  }, []);
+
   const addCustomDocument = async (payload: {
     documentTypeId: string | null;
     customName: string | null;
@@ -229,39 +166,34 @@ export function useDocumentsPage() {
     try {
       const res = await api.post("/student-documents", payload);
       setCustomDocuments((prev) => [res.data, ...prev]);
-      toast.success(lang === "ar" ? "تمت إضافة المستند" : "Document added");
+      toast.success(t("doc_doc_added"));
       return true;
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
       return false;
     }
   };
+
   const updateCustomDocumentFile = async (id: string, fileId: string | null) => {
     try {
       const res = await api.patch(`/student-documents/${id}`, { fileId });
       setCustomDocuments((prev) => prev.map((d) => (d.id === id ? res.data : d)));
-      toast.success(
-        fileId === null
-          ? lang === "ar"
-            ? "تم إزالة الملف"
-            : "File removed"
-          : lang === "ar"
-            ? "تم تحديث الملف"
-            : "File updated",
-      );
+      toast.success(fileId === null ? t("doc_file_removed") : t("doc_file_updated"));
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     }
   };
+
   const deleteCustomDocument = async (id: string) => {
     try {
       await api.delete(`/student-documents/${id}`);
       setCustomDocuments((prev) => prev.filter((d) => d.id !== id));
-      toast.success(lang === "ar" ? "تم حذف المستند" : "Document deleted");
+      toast.success(t("doc_doc_deleted"));
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     }
   };
+
   const createDocumentType = async (payload: {
     nameEn: string;
     nameAr: string | null;
@@ -281,13 +213,14 @@ export function useDocumentsPage() {
     try {
       const res = await api.post("/document-types", payload);
       setDocumentTypes((prev) => [...prev, res.data]);
-      toast.success(lang === "ar" ? "تمت إضافة النوع بنجاح" : "Type added");
+      toast.success(t("doc_type_added"));
       return true;
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
       return false;
     }
   };
+
   const updateDocumentType = async (
     id: string,
     patch: Partial<
@@ -331,28 +264,20 @@ export function useDocumentsPage() {
 
       if (isWindowToggle) {
         toast.success(
-          patch.isOpen
-            ? lang === "ar"
-              ? `تم فتح نافذة الطلب — ${label}`
-              : `${label}: Request window opened`
-            : lang === "ar"
-              ? `تم إغلاق نافذة الطلب — ${label}`
-              : `${label}: Request window closed`,
+          (patch.isOpen ? t("doc_type_window_opened") : t("doc_type_window_closed")).replace(
+            "{label}",
+            label,
+          ),
         );
       } else if (isActiveToggle) {
         toast.success(
-          patch.active
-            ? lang === "ar"
-              ? `تم تفعيل ${label}`
-              : `${label} activated`
-            : lang === "ar"
-              ? `تم تعطيل ${label}`
-              : `${label} deactivated`,
+          (patch.active ? t("doc_type_activated") : t("doc_type_deactivated")).replace(
+            "{label}",
+            label,
+          ),
         );
       } else {
-        toast.success(
-          lang === "ar" ? `تم تحديث ${label} بنجاح` : `${label} updated`,
-        );
+        toast.success(t("doc_type_updated").replace("{label}", label));
       }
       return true;
     } catch (e) {
@@ -360,16 +285,18 @@ export function useDocumentsPage() {
       return false;
     }
   };
+
   const deleteDocumentType = async (id: string) => {
     try {
       await api.delete(`/document-types/${id}`);
       setDocumentTypes((prev) => prev.filter((dt) => dt.id !== id));
-      toast.success(lang === "ar" ? "تم حذف النوع" : "Type deleted");
+      toast.success(t("doc_type_deleted"));
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     }
   };
-  const loadAllStudentsForStaff = async () => {
+
+  const loadAllStudentsForStaff = useCallback(async () => {
     try {
       const res = await api.get("/students");
       if (Array.isArray(res.data)) {
@@ -384,21 +311,54 @@ export function useDocumentsPage() {
     } catch {
       // Silent catch
     }
+  }, []);
+
+  const handleCancelDocument = async () => {
+    if (!docToCancel) return;
+    setCancelling(true);
+    try {
+      await api.patch(`/documents/${docToCancel.id}`, { status: "cancelled" });
+      toast.success(t("request_cancelled_success"));
+      setDocToCancel(null);
+      load();
+    } catch (e) {
+      const errMsg = axios.isAxiosError(e)
+        ? e.response?.data?.message || e.response?.data?.detail
+        : undefined;
+      toast.error(formatApiError(errMsg));
+    } finally {
+      setCancelling(false);
+    }
   };
-  useEffect(() => {
-    load();
-    loadSystemSettings();
-    loadDocumentTypes();
+
+  const retryLoad = () => {
+    void load(true);
+    void loadSystemSettings();
+    void loadDocumentTypes();
     if (isStaff) {
-      loadAllStudentsForStaff();
+      void loadAllStudentsForStaff();
     } else {
-      loadStudentProfile();
-      loadCustomDocuments();
+      void loadStudentProfile();
+      void loadCustomDocuments();
+    }
+  };
+
+  useEffect(() => {
+    void load();
+    void loadSystemSettings();
+    void loadDocumentTypes();
+    if (isStaff) {
+      void loadAllStudentsForStaff();
+    } else {
+      void loadStudentProfile();
+      void loadCustomDocuments();
       if (user && user.role === "student") {
         markRead("documents");
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run initial data fetch when auth/role changes
   }, [isStaff, user, markRead]);
+
   // Toggle ticket window (Staff/Admin)
   const toggleTicketWindow = async (newVal: boolean) => {
     setTogglingWindow(true);
@@ -415,33 +375,7 @@ export function useDocumentsPage() {
       setTogglingWindow(false);
     }
   };
-  // Save print settings (Admin)
-  const savePrintSettings = async () => {
-    setSavingPrintSettings(true);
-    try {
-      const payload = {
-        print_layout_style: printLayoutStyle,
-        print_letterhead_url: printLetterheadUrl || null,
-        print_logo_url: printLogoUrl || null,
-        print_header_title_ar: printHeaderTitleAr.trim() || null,
-        print_header_subtitle_ar: printHeaderSubtitleAr.trim() || null,
-        print_header_title_en: printHeaderTitleEn.trim() || null,
-        print_header_subtitle_en: printHeaderSubtitleEn.trim() || null,
-        print_signature_name: printSignatureName.trim() || null,
-        print_footer_text: printFooterText.trim() || null,
-      };
-      const res = await api.patch("/settings/system", payload);
-      if (res.data) {
-        setSystemSettings(res.data);
-      }
-      toast.success(t("print_settings_saved"));
-      setOpenPrintSettings(false);
-    } catch (e) {
-      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
-    } finally {
-      setSavingPrintSettings(false);
-    }
-  };
+
   // Submit edit (status & admin_note)
   const submitEdit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -463,31 +397,37 @@ export function useDocumentsPage() {
         admin_note: edit.admin_note,
         result_file_id: edit.result_file_id || null,
       });
-      toast.success(lang === "ar" ? "تم تحديث الطلب بنجاح" : "Updated successfully");
+      toast.success(t("doc_request_updated_toast"));
       setEdit(null);
-      load();
-      if (isStaff) loadAllStudentsForStaff();
+      void load();
+      if (isStaff) void loadAllStudentsForStaff();
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {
       setSaving(false);
     }
   };
+
   // Helper to resolve student profile for a document
-  const getStudentForDoc = (doc: DocumentRequest): StudentProfile | null => {
-    if (!isStaff) return studentProfile;
-    return studentsMap.get(doc.user_id) || null;
-  };
+  const getStudentForDoc = useCallback(
+    (doc: DocumentRequest): StudentProfile | null => {
+      if (!isStaff) return studentProfile;
+      return studentsMap.get(doc.user_id) || null;
+    },
+    [isStaff, studentProfile, studentsMap],
+  );
+
   // Print trigger
   const handlePrintDossier = (doc: DocumentRequest) => {
     if (!isStaff) return;
     const student = getStudentForDoc(doc);
     setPrintableDoc({ doc, student });
-    toast.info(lang === "ar" ? "جاري تجهيز التقرير للطباعة..." : "Preparing dossier for print...");
+    toast.info(t("doc_preparing_dossier_print"));
     setTimeout(() => {
       window.print();
     }, 150);
   };
+
   // Filtered rows for Admin & Student
   const filteredRows = useMemo(() => {
     return rows.filter((r) => {
@@ -544,10 +484,13 @@ export function useDocumentsPage() {
 
       return true;
     });
-  }, [rows, filterStatus, filterType, searchQuery, studentsMap, studentProfile]);
+  }, [rows, filterStatus, filterType, searchQuery, isStaff, user, getStudentForDoc]);
 
   return {
     loaded,
+    loadError,
+    retrying,
+    retryLoad,
     t,
     lang,
     user,
@@ -577,28 +520,6 @@ export function useDocumentsPage() {
     setTogglingWindow,
     openPrintSettings,
     setOpenPrintSettings,
-    printSettingsTab,
-    setPrintSettingsTab,
-    printLayoutStyle,
-    setPrintLayoutStyle,
-    printLetterheadUrl,
-    setPrintLetterheadUrl,
-    printLogoUrl,
-    setPrintLogoUrl,
-    printHeaderTitleAr,
-    setPrintHeaderTitleAr,
-    printHeaderSubtitleAr,
-    setPrintHeaderSubtitleAr,
-    printHeaderTitleEn,
-    setPrintHeaderTitleEn,
-    printHeaderSubtitleEn,
-    setPrintHeaderSubtitleEn,
-    printSignatureName,
-    setPrintSignatureName,
-    printFooterText,
-    setPrintFooterText,
-    savingPrintSettings,
-    setSavingPrintSettings,
     expandedDocId,
     setExpandedDocId,
     printableDoc,
@@ -631,7 +552,6 @@ export function useDocumentsPage() {
     deleteDocumentType,
     loadAllStudentsForStaff,
     toggleTicketWindow,
-    savePrintSettings,
     submitEdit,
     getStudentForDoc,
     handlePrintDossier,

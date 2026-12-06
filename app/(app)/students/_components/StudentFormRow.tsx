@@ -6,16 +6,17 @@ import { ResidencyTypeBadge } from "./ResidencyTypeBadge";
 import { StudentsPageState } from "../_lib/useStudentsPage";
 
 export function StudentFormRow({ state }: { state: StudentsPageState }) {
-  const { lang, register, setValue, errors, watchedResidencyNumber } = state;
+  const { t, register, setValue, errors, watchedResidencyNumber } = state;
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
         <Label className="text-xs">
-          {lang === "ar" ? "رقم الهوية (إقامة / زائر)" : "Identity Number (Iqomah / Visitor)"}
+          {t("students_identity_number")}
           <span className="text-destructive ms-0.5">*</span>
         </Label>
       </div>
       <Input
+        dir="ltr"
         {...register("residency_number", {
           onChange: (e) => {
             const val = e.target.value;
@@ -26,11 +27,9 @@ export function StudentFormRow({ state }: { state: StudentsPageState }) {
             }
           },
         })}
-        placeholder={
-          lang === "ar" ? "مثال: 2553322559 أو 4344396017" : "e.g. 2553322559 or 4344396017"
-        }
+        placeholder={t("students_identity_number_placeholder")}
         inputMode="numeric"
-        className={errors.residency_number ? "border-destructive" : ""}
+        className={`text-start tabular-nums ${errors.residency_number ? "border-destructive" : ""}`}
         data-testid="residency-number-input"
       />
       <ResidencyTypeBadge number={watchedResidencyNumber} />

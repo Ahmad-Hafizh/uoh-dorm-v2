@@ -5,32 +5,34 @@ import { FileViewButton } from "@/components/shared/FilePreview";
 import { TicketDetailModalState } from "../_lib/useTicketDetailModal";
 
 export function TicketAttachments({ state }: { state: TicketDetailModalState }) {
-  const { lang, ticket, t } = state;
+  const { ticket, t } = state;
   return (
     <div className="space-y-3 pt-1">
-      <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-2">
+      <div className="space-y-2 rounded-2xl border border-border-subtle bg-white p-4">
         <div className="text-xs font-semibold text-slate-700">
-          {lang === "ar" ? "تفاصيل البلاغ:" : "Description:"}
+          {t("complaints_description_label")}
         </div>
-        <p className="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap">
+        <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-800">
           {ticket.description}
         </p>
 
         {/* Attachments */}
         {ticket.attachments && ticket.attachments.length > 0 && (
-          <div className="pt-2 border-t border-slate-100 flex items-center gap-2 flex-wrap">
-            <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2">
+            <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
               <Paperclip className="h-3 w-3" />
-              {t("attachments")}:
+              <span>{t("attachments")}:</span>
             </span>
             {ticket.attachments.map((fileId, i) => (
               <FileViewButton
                 key={i}
                 fileId={fileId}
-                className="text-xs text-primary hover:underline inline-flex items-center gap-1"
+                className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
               >
-                <ExternalLink className="h-3 w-3" />
-                {lang === "ar" ? `مرفق ${i + 1}` : `Attachment ${i + 1}`}
+                <ExternalLink className="h-3 w-3 rtl-flip" />
+                <span>
+                  {t("complaints_attachment_item").replace("{index}", String(i + 1))}
+                </span>
               </FileViewButton>
             ))}
           </div>

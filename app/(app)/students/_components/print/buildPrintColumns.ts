@@ -312,9 +312,10 @@ export async function downloadStudentTableXlsx(
   columns: PrintColumnDef[],
   title: string,
   lang: "ar" | "en",
+  defaultSheetName = "Students",
 ) {
   const bytes = await buildExcelBuffer<Student>({
-    sheetName: title || (lang === "ar" ? "الطلاب" : "Students"),
+    sheetName: title || defaultSheetName,
     rtl: lang === "ar",
     rows: students,
     columns: columns.map((c) => ({
@@ -325,13 +326,13 @@ export async function downloadStudentTableXlsx(
         c.align === "center"
           ? "center"
           : c.align === "start"
-            ? lang === "ar"
-              ? "right"
-              : "left"
+            ? lang === "en"
+              ? "left"
+              : "right"
             : c.align === "end"
-              ? lang === "ar"
-                ? "left"
-                : "right"
+              ? lang === "en"
+                ? "right"
+                : "left"
               : undefined,
     })),
   });

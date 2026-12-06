@@ -6,22 +6,19 @@ import { toast } from "sonner";
 import { api, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
 import type { AnswerValue, FormField } from "@/lib/forms/fields";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Loader2 } from "lucide-react";
-import FileUpload from "@/components/shared/FileUpload";
+import { FormFieldRenderer } from "./FormFieldRenderer";
 
 export function ManualEntryDialog({
   open,
@@ -65,16 +62,16 @@ export function ManualEntryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[88vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{t("form_manual_entry")}</DialogTitle>
-          <p className="text-xs text-muted-foreground pt-1">{t("form_manual_entry_desc")}</p>
+      <DialogContent className="max-w-lg rounded-2xl">
+        <DialogHeader className="pe-8">
+          <DialogTitle className="text-slate-900">{t("form_manual_entry")}</DialogTitle>
+          <DialogDescription>{t("form_manual_entry_desc")}</DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={onSubmit} className="space-y-4 pt-2">
+        <form onSubmit={onSubmit} className="space-y-4 pt-1">
           <div className="space-y-1.5">
-            <Label htmlFor="manual-uid">
-              {t("university_id")} <span className="text-destructive">*</span>
+            <Label htmlFor="manual-uid" className="text-xs font-semibold text-slate-700">
+              {t("university_id")} <span className="text-rose-600">*</span>
             </Label>
             <Input
               id="manual-uid"
@@ -83,96 +80,35 @@ export function ManualEntryDialog({
               value={universityId}
               onChange={(e) => setUniversityId(e.target.value)}
               placeholder={t("form_university_id_placeholder")}
-              className="font-mono"
+              className="bg-white text-start font-mono tabular-nums"
             />
           </div>
 
-          {fields.map((f) => {
-            const val = answers[f.id];
-            const strVal = typeof val === "string" ? val : "";
-            return (
-              <div key={f.id} className="space-y-1.5">
-                <Label className="text-xs">
-                  {f.label} <span className="text-muted-foreground">({t("optional")})</span>
-                </Label>
-                {f.type === "textarea" ? (
-                  <Textarea rows={2} value={strVal} onChange={(e) => setA(f.id, e.target.value)} />
-                ) : f.type === "select" ? (
-                  <Select value={strVal} onValueChange={(v) => setA(f.id, v)}>
-                    <SelectTrigger className="bg-white">
-                      <SelectValue placeholder={t("dropdown_placeholder")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(f.options ?? []).map((opt) => (
-                        <SelectItem key={opt} value={opt}>
-                          {opt}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : f.type === "single_choice" ? (
-                  <RadioGroup value={strVal} onValueChange={(v) => setA(f.id, v)}>
-                    {(f.options ?? []).map((opt) => (
-                      <div key={opt} className="flex items-center gap-2">
-                        <RadioGroupItem value={opt} id={`m-${f.id}-${opt}`} />
-                        <Label htmlFor={`m-${f.id}-${opt}`} className="text-xs font-normal cursor-pointer">
-                          {opt}
-                        </Label>
-                      </div>
-                    ))}
-                  </RadioGroup>
-                ) : f.type === "multi_choice" ? (
-                  <div className="space-y-1.5">
-                    {(f.options ?? []).map((opt) => {
-                      const arr = Array.isArray(val) ? val : [];
-                      const checked = arr.includes(opt);
-                      return (
-                        <div key={opt} className="flex items-center gap-2">
-                          <Checkbox
-                            id={`m-${f.id}-${opt}`}
-                            checked={checked}
-                            onCheckedChange={(c) =>
-                              setA(f.id, c ? [...arr, opt] : arr.filter((x) => x !== opt))
-                            }
-                          />
-                          <Label htmlFor={`m-${f.id}-${opt}`} className="text-xs font-normal cursor-pointer">
-                            {opt}
-                          </Label>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : f.type === "file" ? (
-                  <FileUpload
-                    kind="form"
-                    value={strVal || null}
-                    onChange={(fid) => setA(f.id, fid ?? "")}
-                  />
-                ) : (
-                  <Input
-                    type={
-                      f.type === "number" ||
-                      f.type === "email" ||
-                      f.type === "tel" ||
-                      f.type === "date" ||
-                      f.type === "time"
-                        ? f.type
-                        : "text"
-                    }
-                    value={strVal}
-                    onChange={(e) => setA(f.id, e.target.value)}
-                  />
-                )}
-              </div>
-            );
-          })}
+          {fields.map((f) => (
+            <FormFieldRenderer
+              key={f.id}
+              field={f}
+              value={answers[f.id]}
+              onChange={(val) => setA(f.id, val)}
+              idPrefix="manual"
+              required={false}
+              optionalTag
+              fileMode="upload"
+            />
+          ))}
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <DialogFooter className="pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              className="w-full sm:w-auto"
+            >
               {t("cancel")}
             </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : t("save")}
+            <Button type="submit" disabled={saving} className="w-full sm:w-auto">
+              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+              <span>{t("save")}</span>
             </Button>
           </DialogFooter>
         </form>

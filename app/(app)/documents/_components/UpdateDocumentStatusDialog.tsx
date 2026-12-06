@@ -13,22 +13,26 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { FileText } from "lucide-react";
+import { FileText, Loader2 } from "lucide-react";
 import FileUpload from "@/components/shared/FileUpload";
 import { STATUSES } from "../_lib/constants";
 import { DocumentsPageState } from "../_lib/useDocumentsPage";
 
 export function UpdateDocumentStatusDialog({ state }: { state: DocumentsPageState }) {
-  const { edit, setEdit, t, submitEdit, lang, saving } = state;
+  const { edit, setEdit, t, submitEdit, saving } = state;
   return (
-    <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
+    <Dialog open={!!edit} onOpenChange={(o) => !saving && !o && setEdit(null)}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t("update")}</DialogTitle>
+          <DialogTitle>{t("update_status")}</DialogTitle>
+          <DialogDescription className="sr-only">
+            {t("doc_update_status_dialog_desc")}
+          </DialogDescription>
         </DialogHeader>
         {edit && (
           <form onSubmit={submitEdit} className="space-y-4 pt-2">
@@ -56,13 +60,13 @@ export function UpdateDocumentStatusDialog({ state }: { state: DocumentsPageStat
               edit.dynamic_data?.delivery_method === "softcopy" &&
               (edit.status || "").toLowerCase() === "completed" && (
                 <div
-                  className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3"
+                  className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5"
                   data-testid="upload-result-file-section"
                 >
                   <Label className="flex items-center gap-1.5 text-xs font-semibold text-emerald-950">
                     <FileText className="h-4 w-4 text-emerald-700" />
                     <span>{t("upload_result_file")}</span>
-                    <span className="text-red-500">*</span>
+                    <span className="text-rose-500">*</span>
                   </Label>
                   <FileUpload
                     kind="result-letter"
@@ -75,9 +79,7 @@ export function UpdateDocumentStatusDialog({ state }: { state: DocumentsPageStat
                   />
                   {!edit.result_file_id && (
                     <p className="text-[11px] text-amber-700 font-medium">
-                      {lang === "ar"
-                        ? "يجب رفع ملف الخطاب المعتمد بصيغة PDF لإتمام طلب النسخة الإلكترونية."
-                        : "A finalized stamped/signed PDF letter must be uploaded before completing a softcopy request."}
+                      {t("doc_softcopy_pdf_required")}
                     </p>
                   )}
                 </div>
@@ -92,11 +94,18 @@ export function UpdateDocumentStatusDialog({ state }: { state: DocumentsPageStat
               />
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setEdit(null)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEdit(null)}
+                disabled={saving}
+                className="w-full sm:w-auto"
+              >
                 {t("cancel")}
               </Button>
               <Button
                 type="submit"
+                className="w-full sm:w-auto"
                 disabled={
                   saving ||
                   (edit.request_type === "letter_of_enrollment" &&
@@ -106,7 +115,8 @@ export function UpdateDocumentStatusDialog({ state }: { state: DocumentsPageStat
                 }
                 data-testid="doc-update-submit"
               >
-                {t("update")}
+                {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>{t("update")}</span>
               </Button>
             </DialogFooter>
           </form>

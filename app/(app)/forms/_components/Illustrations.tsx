@@ -128,10 +128,10 @@ export function TooFarArt({ className = "" }: P) {
 /** Blue check badge with confetti — "Congratulations!! Form Submitted!". */
 export function SuccessArt({ className = "" }: P) {
   const bits: [number, number, number, string, "r" | "c" | "s"][] = [
-    [52, 70, 20, "#0864fc", "r"], [96, 40, -30, "#7fb2ff", "c"], [236, 52, 40, "#003b9e", "r"],
-    [262, 118, 0, "#ffc83d", "c"], [40, 150, 60, "#ffc83d", "s"], [70, 226, -20, "#003b9e", "c"],
-    [248, 210, 25, "#0864fc", "s"], [196, 30, 0, "#ffc83d", "r"], [118, 262, 35, "#7fb2ff", "r"],
-    [222, 258, 0, "#003b9e", "c"], [28, 104, 0, "#7fb2ff", "c"], [276, 168, -45, "#7fb2ff", "r"],
+    [52, 70, 20, "#2563EB", "r"], [96, 40, -30, "#7fb2ff", "c"], [236, 52, 40, "#1D4ED8", "r"],
+    [262, 118, 0, "#ffc83d", "c"], [40, 150, 60, "#ffc83d", "s"], [70, 226, -20, "#1D4ED8", "c"],
+    [248, 210, 25, "#2563EB", "s"], [196, 30, 0, "#ffc83d", "r"], [118, 262, 35, "#7fb2ff", "r"],
+    [222, 258, 0, "#1D4ED8", "c"], [28, 104, 0, "#7fb2ff", "c"], [276, 168, -45, "#7fb2ff", "r"],
   ];
   return (
     <svg viewBox="0 0 300 300" className={`${base} ${className}`} aria-hidden="true">
@@ -151,7 +151,7 @@ export function SuccessArt({ className = "" }: P) {
           <path key={i} d={`M${x - 10} ${y} q5 -8 10 0 t10 0`} fill="none" stroke={c} strokeWidth="3.5" strokeLinecap="round" transform={`rotate(${r} ${x} ${y})`} />
         ),
       )}
-      <circle cx="150" cy="150" r="64" fill="#0864fc" opacity=".12" className="motion-safe:animate-pulse" />
+      <circle cx="150" cy="150" r="64" fill="#2563EB" opacity=".12" className="motion-safe:animate-pulse" />
       <circle cx="150" cy="150" r="50" fill="url(#ok-badge)" />
       <path d="M128 151 l15 15 l30 -32" fill="none" stroke="#fff" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
@@ -163,15 +163,15 @@ export function CalendarArt({ className = "" }: P) {
   return (
     <svg viewBox="0 0 300 260" className={`${base} ${className}`} aria-hidden="true">
       <rect x="54" y="40" width="172" height="176" rx="24" fill="#fff" />
-      <path d="M54 64 a24 24 0 0 1 24 -24 h124 a24 24 0 0 1 24 24 v26 H54 Z" fill="#0864fc" />
-      <rect x="92" y="26" width="12" height="30" rx="6" fill="#003b9e" />
-      <rect x="176" y="26" width="12" height="30" rx="6" fill="#003b9e" />
+      <path d="M54 64 a24 24 0 0 1 24 -24 h124 a24 24 0 0 1 24 24 v26 H54 Z" fill="#2563EB" />
+      <rect x="92" y="26" width="12" height="30" rx="6" fill="#1D4ED8" />
+      <rect x="176" y="26" width="12" height="30" rx="6" fill="#1D4ED8" />
       {[0, 1, 2, 3].map((r) =>
         [0, 1, 2, 3, 4].map((c) => (
-          <rect key={`${r}${c}`} x={74 + c * 28} y={106 + r * 26} width="16" height="12" rx="4" fill={r === 1 && c === 2 ? "#0864fc" : "#e6e9f0"} />
+          <rect key={`${r}${c}`} x={74 + c * 28} y={106 + r * 26} width="16" height="12" rx="4" fill={r === 1 && c === 2 ? "#2563EB" : "#e6e9f0"} />
         )),
       )}
-      <circle cx="222" cy="194" r="44" fill="#ffc83d" stroke="#f7f7f7" strokeWidth="8" />
+      <circle cx="222" cy="194" r="44" fill="#ffc83d" stroke="#F8FAFC" strokeWidth="8" />
       <path d="M222 170 v26 l16 10" fill="none" stroke="#7a5600" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );

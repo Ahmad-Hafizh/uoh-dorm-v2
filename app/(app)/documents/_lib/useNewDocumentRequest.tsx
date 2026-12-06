@@ -182,10 +182,10 @@ export function useNewDocumentRequest({
   // Localized document type name
   const selectedDocTypeName = useMemo(() => {
     if (watchedRequestType === "iqomah_renewal" && studentResidencyType === "STUDENT_VISA") {
-      return lang === "ar" ? "تجديد تأشيرة الطالب" : "Student Visa Renewal";
+      return t("doc_student_visa_renewal");
     }
     return t(watchedRequestType);
-  }, [watchedRequestType, studentResidencyType, lang, t]);
+  }, [watchedRequestType, studentResidencyType, t]);
   const onSubmit = async (values: FormDataValues) => {
     // 0. Client-side duplicate check guard
     if (hasActiveRequest) {
@@ -251,11 +251,7 @@ export function useNewDocumentRequest({
       // 3. Validation for exit_reentry_visa
       if (values.request_type === "exit_reentry_visa") {
         if (studentResidencyType !== "IQOMAH") {
-          toast.error(
-            lang === "ar"
-              ? "تأشيرة خروج وعودة متاحة فقط للطلاب حاملي الإقامة."
-              : "Exit/Re-entry Visa is only available for students holding an Iqomah.",
-          );
+          toast.error(t("doc_exit_reentry_iqomah_only"));
           setSaving(false);
           return;
         }
@@ -353,7 +349,7 @@ export function useNewDocumentRequest({
       };
 
       await api.post("/documents", payload);
-      toast.success(lang === "ar" ? "تم إرسال الطلب بنجاح" : "Request submitted successfully");
+      toast.success(t("doc_request_submitted_success"));
       onOpenChange(false);
       reset({
         request_type: "iqomah_renewal",

@@ -19,11 +19,9 @@ export function ProgramSelectField({ state }: { state: StudentsPageState }) {
       name="programStudy"
       render={({ field }) => (
         <div className="space-y-1.5">
-          <Label className="text-xs font-semibold">
-            {lang === "ar" ? "البرنامج الأكاديمي" : t("program")}
-          </Label>
+          <Label className="text-xs font-semibold">{t("program_study")}</Label>
           <Select value={field.value || ""} onValueChange={field.onChange}>
-            <SelectTrigger className="w-full text-xs bg-white" data-testid="program-select">
+            <SelectTrigger className="w-full bg-white" data-testid="program-select">
               <SelectValue placeholder={t("select_program")}>
                 {field.value ? getProgramDisplay(field.value) : null}
               </SelectValue>
@@ -36,7 +34,7 @@ export function ProgramSelectField({ state }: { state: StudentsPageState }) {
                   <SelectItem key={p.id} value={p.nameEn}>
                     <span>{primary}</span>
                     {secondary && secondary !== primary && (
-                      <span className="text-muted-foreground text-[11px] ms-1.5 opacity-70">
+                      <span className="text-slate-500 text-[11px] ms-1.5 opacity-80">
                         ({secondary})
                       </span>
                     )}

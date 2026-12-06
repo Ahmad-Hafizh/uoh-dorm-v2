@@ -18,7 +18,6 @@ export function DocumentRowActions({
 }) {
   const {
     t,
-    lang,
     isStaff,
     setDocToEdit,
     setDocToCancel,
@@ -31,10 +30,10 @@ export function DocumentRowActions({
       {/* Download Finalized Letter (PDF) for Student & Staff when COMPLETED */}
       {r.status.toLowerCase() === "completed" && r.result_file_id && (
         <Button
-          variant="outline"
+          variant="pillSecondary"
           size="sm"
           asChild
-          className="gap-1.5 text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 border-emerald-300 font-medium shadow-xs"
+          className="gap-1.5 text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 border-emerald-300"
           data-testid={`download-result-btn-${r.id}`}
         >
           <a
@@ -42,9 +41,7 @@ export function DocumentRowActions({
             target="_blank"
             rel="noopener noreferrer"
             download
-            onClick={() =>
-              toast.success(lang === "ar" ? "بدأ تحميل المستند" : "Downloading document...")
-            }
+            onClick={() => toast.success(t("doc_downloading_document"))}
           >
             <Download className="h-3.5 w-3.5 text-emerald-600" />
             <span>{t("download_letter")}</span>
@@ -56,7 +53,7 @@ export function DocumentRowActions({
       {!isStaff && r.status.toLowerCase() === "pending" && (
         <>
           <Button
-            variant="outline"
+            variant="pillSecondary"
             size="sm"
             className="gap-1.5 text-slate-700 hover:text-primary"
             onClick={() => setDocToEdit(r)}
@@ -66,9 +63,9 @@ export function DocumentRowActions({
             <span>{t("edit_request")}</span>
           </Button>
           <Button
-            variant="outline"
+            variant="pillSecondary"
             size="sm"
-            className="gap-1.5 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
+            className="gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200"
             onClick={() => setDocToCancel(r)}
             data-testid={`cancel-doc-btn-${r.id}`}
           >
@@ -83,7 +80,7 @@ export function DocumentRowActions({
         <>
           {/* Toggle Dossier View */}
           <Button
-            variant="outline"
+            variant="pillSecondary"
             size="sm"
             className="gap-1.5"
             onClick={() => setExpandedDocId(isExpanded ? null : r.id)}
@@ -96,12 +93,13 @@ export function DocumentRowActions({
 
           {/* Print Button */}
           <Button
-            variant="outline"
+            variant="pillSecondary"
             size="sm"
             className="gap-1.5 text-slate-700 hover:text-primary"
             onClick={() => handlePrintDossier(r)}
             data-testid={`print-doc-${r.id}`}
             title={t("print_report")}
+            aria-label={t("print_report")}
           >
             <Printer className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">{t("print_report")}</span>
@@ -109,7 +107,7 @@ export function DocumentRowActions({
 
           {/* Admin Status Update */}
           <Button
-            variant="outline"
+            variant="pillSecondary"
             size="sm"
             onClick={() => setEdit({ ...r })}
             data-testid={`update-doc-${r.id}`}

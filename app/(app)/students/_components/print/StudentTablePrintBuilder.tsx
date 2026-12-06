@@ -61,6 +61,7 @@ import {
 const emptySubscribe = () => () => {};
 const getIsClient = () => true;
 const getServerIsClient = () => false;
+const DATE_LOCALES = { ar: "ar-SA", en: "en-US" } as const;
 
 interface StudentTablePrintBuilderProps {
   open: boolean;
@@ -93,7 +94,7 @@ export function StudentTablePrintBuilder({
 
   const defaultSubtitle = useMemo(() => {
     if (!isClient) return "";
-    return new Date().toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US", {
+    return new Date().toLocaleDateString(DATE_LOCALES[lang], {
       year: "numeric",
       month: "long",
       day: "numeric",
@@ -102,7 +103,7 @@ export function StudentTablePrintBuilder({
 
   const printedOn = useMemo(() => {
     if (!isClient) return "";
-    return new Date().toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US", {
+    return new Date().toLocaleDateString(DATE_LOCALES[lang], {
       year: "numeric",
       month: "short",
       day: "numeric",
@@ -197,10 +198,7 @@ export function StudentTablePrintBuilder({
       if (s.nationality) set.add(s.nationality);
     }
     return Array.from(set).sort((a, b) =>
-      getCountryLabel(a, lang).localeCompare(
-        getCountryLabel(b, lang),
-        lang === "ar" ? "ar" : "en",
-      ),
+      getCountryLabel(a, lang).localeCompare(getCountryLabel(b, lang), lang),
     );
   }, [allStudents, lang]);
 
@@ -251,7 +249,7 @@ export function StudentTablePrintBuilder({
         (lang === "ar" ? a.arabicName || a.full_name : a.englishName || a.full_name) || "";
       const nameB =
         (lang === "ar" ? b.arabicName || b.full_name : b.englishName || b.full_name) || "";
-      return nameA.localeCompare(nameB, lang === "ar" ? "ar" : "en", {
+      return nameA.localeCompare(nameB, lang, {
         numeric: true,
         sensitivity: "base",
       });
@@ -309,6 +307,7 @@ export function StudentTablePrintBuilder({
         activeColumns,
         docTitle.trim() || t("default_handover_title"),
         lang,
+        t("students"),
       );
       toast.success(t("xlsx_exported_success"));
     } finally {
@@ -367,11 +366,11 @@ export function StudentTablePrintBuilder({
 
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent
-          className="max-w-5xl w-[95vw] h-[90vh] flex flex-col p-0 gap-0 overflow-hidden print:hidden"
+          className="max-w-5xl w-[calc(100vw-2rem)] h-[90dvh] flex flex-col p-0 gap-0 overflow-hidden print:hidden"
           data-testid="student-print-builder-dialog"
         >
           {/* Header */}
-          <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/70 shrink-0 pe-12">
+          <div className="px-6 py-4 border-b border-border-subtle bg-slate-50/70 shrink-0 pe-12">
             <DialogHeader className="text-start space-y-1">
               <DialogTitle className="flex items-center gap-2 text-lg">
                 <Printer className="h-5 w-5 text-primary shrink-0" />
@@ -389,8 +388,8 @@ export function StudentTablePrintBuilder({
             className="flex-1 flex flex-col min-h-0"
           >
             {/* Sticky Toolbar */}
-            <div className="px-6 py-2.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <TabsList className="bg-slate-100 h-9">
+            <div className="px-6 py-2.5 border-b border-border-subtle bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <TabsList variant="pill">
                 <TabsTrigger
                   value="settings"
                   className="gap-1.5 text-xs"
@@ -406,19 +405,16 @@ export function StudentTablePrintBuilder({
                 >
                   <Eye className="h-3.5 w-3.5" />
                   <span>{t("tab_builder_preview")}</span>
-                  <Badge
-                    variant="secondary"
-                    className="ms-1 text-[10px] px-1.5 py-0 h-4 tabular-nums"
-                  >
+                  <span className="ms-1 rounded-full bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-700">
                     {builderStudents.length}
-                  </Badge>
+                  </span>
                 </TabsTrigger>
               </TabsList>
 
               <div className="flex flex-wrap items-center gap-2">
                 <Badge
                   variant="outline"
-                  className="text-[11px] border-slate-200 bg-slate-50 text-slate-700 tabular-nums hidden sm:inline-flex"
+                  className="rounded-full text-[11px] border-slate-200 bg-slate-50 text-slate-700 tabular-nums hidden sm:inline-flex"
                 >
                   {t("total_students_summary").replace("{count}", String(builderStudents.length))}
                   {" · "}
@@ -427,10 +423,10 @@ export function StudentTablePrintBuilder({
 
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="pillSecondary"
                   onClick={handleExportCsv}
                   disabled={activeColumns.length === 0}
-                  className="gap-1.5 h-8 text-xs border-slate-200 text-slate-700 hover:bg-slate-50"
+                  className="gap-1.5"
                   data-testid="builder-export-csv-btn"
                 >
                   <Download className="h-3.5 w-3.5" />
@@ -439,10 +435,10 @@ export function StudentTablePrintBuilder({
 
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="pillSecondary"
                   onClick={() => void handleExportXlsx()}
                   disabled={activeColumns.length === 0 || exportingXlsx}
-                  className="gap-1.5 h-8 text-xs border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                  className="gap-1.5 border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
                   data-testid="builder-export-xlsx-btn"
                 >
                   <FileSpreadsheet className="h-3.5 w-3.5" />
@@ -451,9 +447,10 @@ export function StudentTablePrintBuilder({
 
                 <Button
                   size="sm"
+                  variant="pillPrimary"
                   onClick={handlePrint}
                   disabled={activeColumns.length === 0}
-                  className="gap-1.5 h-8 text-xs"
+                  className="gap-1.5"
                   data-testid="builder-print-btn"
                 >
                   <Printer className="h-3.5 w-3.5" />
@@ -468,7 +465,7 @@ export function StudentTablePrintBuilder({
               className="flex-1 overflow-y-auto px-6 py-5 mt-0 space-y-5 bg-slate-50/40"
             >
               {/* 1. Quick Presets */}
-              <div className="bg-white rounded-lg border border-slate-200 p-4 space-y-3">
+              <div className="bg-white rounded-2xl border border-border-subtle p-4 shadow-control space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
                   <LayoutTemplate className="h-4 w-4 text-primary" />
                   <span>{t("quick_presets")}</span>
@@ -499,33 +496,38 @@ export function StudentTablePrintBuilder({
                     const Icon = p.icon;
                     const active = activePreset === p.id;
                     return (
-                      <button
+                      <Button
                         key={p.id}
                         type="button"
+                        variant="outline"
+                        shape="rounded"
                         onClick={() => applyPreset(p.id)}
                         data-testid={`preset-${p.id}`}
-                        className={`text-start rounded-lg border p-3 transition-all ${
+                        aria-pressed={active}
+                        className={`h-auto sm:h-auto min-h-0 w-full flex-col items-start justify-start gap-1.5 whitespace-normal rounded-2xl border p-3.5 text-start transition-all ${
                           active
-                            ? "border-primary bg-primary/5 ring-1 ring-primary"
-                            : "border-slate-200 hover:border-slate-300 bg-white"
+                            ? "border-primary bg-blue-50/40 ring-1 ring-primary/20 text-slate-900 hover:bg-blue-50/60"
+                            : "border-border-subtle bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50/60"
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <div className="flex items-center gap-1.5 font-semibold text-xs text-slate-900">
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                             <Icon className="h-4 w-4 text-primary shrink-0" />
                             <span>{p.title}</span>
                           </div>
-                          {active && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                          {active && <Check className="h-4 w-4 shrink-0 text-primary" />}
                         </div>
-                        <p className="text-[11px] text-muted-foreground leading-snug">{p.desc}</p>
-                      </button>
+                        <p className="text-xs font-normal leading-relaxed text-slate-500">
+                          {p.desc}
+                        </p>
+                      </Button>
                     );
                   })}
                 </div>
               </div>
 
               {/* 2. Document Details */}
-              <div className="bg-white rounded-lg border border-slate-200 p-4 space-y-3">
+              <div className="bg-white rounded-2xl border border-border-subtle p-4 shadow-control space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
                   <PenLine className="h-4 w-4 text-primary" />
                   <span>{t("document_details")}</span>
@@ -558,7 +560,7 @@ export function StudentTablePrintBuilder({
               </div>
 
               {/* 3. Data Scope, Quick Filters & Sort */}
-              <div className="bg-white rounded-lg border border-slate-200 p-4 space-y-3">
+              <div className="bg-white rounded-2xl border border-border-subtle p-4 shadow-control space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
                   <Filter className="h-4 w-4 text-primary" />
                   <span>{t("data_scope")}</span>
@@ -661,7 +663,7 @@ export function StudentTablePrintBuilder({
               </div>
 
               {/* 4. Columns & Custom Blank Columns */}
-              <div className="bg-white rounded-lg border border-slate-200 p-4 space-y-4">
+              <div className="bg-white rounded-2xl border border-border-subtle p-4 shadow-control space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
                     <Columns3 className="h-4 w-4 text-primary" />
@@ -729,7 +731,7 @@ export function StudentTablePrintBuilder({
               </div>
 
               {/* 5. Layout & Print Options */}
-              <div className="bg-white rounded-lg border border-slate-200 p-4 space-y-4">
+              <div className="bg-white rounded-2xl border border-border-subtle p-4 shadow-control space-y-4">
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
                   <SlidersHorizontal className="h-4 w-4 text-primary" />
                   <span>{t("layout_print_options")}</span>
@@ -740,14 +742,17 @@ export function StudentTablePrintBuilder({
                     <Label className="text-xs">{t("paper_orientation")}</Label>
                     <div className="grid grid-cols-2 gap-2">
                       {(["portrait", "landscape"] as const).map((dirOpt) => (
-                        <button
+                        <Button
                           key={dirOpt}
                           type="button"
+                          variant="pillSecondary"
+                          size="sm"
                           onClick={() => setOrientation(dirOpt)}
-                          className={`rounded-md border py-2 px-3 text-xs font-medium transition-all ${
+                          aria-pressed={orientation === dirOpt}
+                          className={`h-auto sm:h-auto min-h-9 sm:min-h-8 w-full py-1.5 whitespace-normal text-center leading-snug ${
                             orientation === dirOpt
-                              ? "border-primary bg-primary/10 text-primary ring-1 ring-primary"
-                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                              ? "border-primary bg-blue-50 text-primary ring-1 ring-primary/20 hover:bg-blue-50"
+                              : ""
                           }`}
                         >
                           {t(
@@ -755,7 +760,7 @@ export function StudentTablePrintBuilder({
                               ? "orientation_portrait"
                               : "orientation_landscape",
                           )}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   </div>
@@ -764,18 +769,21 @@ export function StudentTablePrintBuilder({
                     <Label className="text-xs">{t("row_density")}</Label>
                     <div className="grid grid-cols-2 gap-2">
                       {(["compact", "spacious"] as const).map((d) => (
-                        <button
+                        <Button
                           key={d}
                           type="button"
+                          variant="pillSecondary"
+                          size="sm"
                           onClick={() => setRowDensity(d)}
-                          className={`rounded-md border py-2 px-3 text-xs font-medium transition-all ${
+                          aria-pressed={rowDensity === d}
+                          className={`h-auto sm:h-auto min-h-9 sm:min-h-8 w-full py-1.5 whitespace-normal text-center leading-snug ${
                             rowDensity === d
-                              ? "border-primary bg-primary/10 text-primary ring-1 ring-primary"
-                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                              ? "border-primary bg-blue-50 text-primary ring-1 ring-primary/20 hover:bg-blue-50"
+                              : ""
                           }`}
                         >
                           {t(d === "compact" ? "row_density_compact" : "row_density_spacious")}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   </div>

@@ -2,14 +2,16 @@
 
 import {
   AlertTriangle,
+  ArrowRight,
   CalendarCheck,
-  Clock,
   CheckCircle2,
-  XCircle,
+  Clock,
   Navigation,
+  XCircle,
 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { StatusBadge, type StatusTone } from "@/components/shared/StatusBadge";
 import { DashboardData } from "../_lib/studentDashboard";
 import { StudentDashboardState } from "../_lib/useStudentDashboard";
 
@@ -25,20 +27,22 @@ export function ActivePermissionsBanner({
     <>
       {data.active_permissions && data.active_permissions.length > 0 && (
         <div className="space-y-2.5" data-testid="active-permissions-banner">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
               <CalendarCheck className="h-3.5 w-3.5 text-primary" />
               <span>{t("my_permissions")}</span>
             </div>
-            <Link href="/permissions">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 text-xs text-primary hover:text-primary/80 px-2"
-              >
-                {t("view_all_permissions")} →
-              </Button>
-            </Link>
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="h-8 gap-1 px-2 text-xs font-semibold text-primary hover:text-primary-hover"
+            >
+              <Link href="/permissions">
+                <span>{t("view_all_permissions")}</span>
+                <ArrowRight className="h-3.5 w-3.5 rtl-flip" />
+              </Link>
+            </Button>
           </div>
 
           <div className="grid gap-2.5">
@@ -52,128 +56,131 @@ export function ActivePermissionsBanner({
               }).format(new Date());
               const isOverdue =
                 normStatus === "ACTIVE" && (p.end_date || "").slice(0, 10) < todayStr;
-              let tone = {
-                bg: "bg-amber-50",
-                border: "border-amber-200",
-                text: "text-amber-900",
-                sub: "text-amber-800",
+
+              let meta: {
+                surface: string;
+                iconWrap: string;
+                icon: typeof Clock;
+                badgeTone: StatusTone;
+                badgeLabel: string;
+              } = {
+                surface: "border-border-subtle bg-slate-50/50 hover:bg-white",
+                iconWrap: "bg-amber-50 text-amber-600",
                 icon: Clock,
-                iconColor: "text-amber-600",
-                msg: t("permission_pending_msg"),
+                badgeTone: "warning",
+                badgeLabel: t("permission_pending_msg"),
               };
 
               if (normStatus === "APPROVED") {
-                tone = {
-                  bg: "bg-blue-50",
-                  border: "border-blue-200",
-                  text: "text-blue-900",
-                  sub: "text-blue-800",
+                meta = {
+                  surface: "border-border-subtle bg-slate-50/50 hover:bg-white",
+                  iconWrap: "bg-blue-50 text-primary",
                   icon: CheckCircle2,
-                  iconColor: "text-blue-600",
-                  msg: t("permission_approved_msg"),
+                  badgeTone: "info",
+                  badgeLabel: t("permission_approved_msg"),
                 };
               } else if (normStatus === "ACTIVE") {
                 if (isOverdue) {
-                  tone = {
-                    bg: "bg-rose-50",
-                    border: "border-rose-300",
-                    text: "text-rose-900",
-                    sub: "text-rose-800",
+                  meta = {
+                    surface: "border-rose-200 bg-rose-50/60",
+                    iconWrap: "bg-rose-100 text-rose-600",
                     icon: AlertTriangle,
-                    iconColor: "text-rose-600",
-                    msg: t("overstay_badge"),
+                    badgeTone: "destructive",
+                    badgeLabel: t("overstay_badge"),
                   };
                 } else {
-                  tone = {
-                    bg: "bg-emerald-50",
-                    border: "border-emerald-200",
-                    text: "text-emerald-900",
-                    sub: "text-emerald-800",
+                  meta = {
+                    surface: "border-border-subtle bg-slate-50/50 hover:bg-white",
+                    iconWrap: "bg-emerald-50 text-emerald-600",
                     icon: Navigation,
-                    iconColor: "text-emerald-600",
-                    msg: t("permission_active_msg"),
+                    badgeTone: "success",
+                    badgeLabel: t("permission_active_msg"),
                   };
                 }
               } else if (normStatus === "COMPLETED") {
-                tone = {
-                  bg: "bg-slate-50",
-                  border: "border-slate-200",
-                  text: "text-slate-900",
-                  sub: "text-slate-700",
+                meta = {
+                  surface: "border-border-subtle bg-slate-50/50 hover:bg-white",
+                  iconWrap: "bg-slate-100 text-slate-600",
                   icon: CheckCircle2,
-                  iconColor: "text-slate-600",
-                  msg: t("permission_completed_msg"),
+                  badgeTone: "neutral",
+                  badgeLabel: t("permission_completed_msg"),
                 };
               } else if (normStatus === "CANCELLED") {
-                tone = {
-                  bg: "bg-slate-50",
-                  border: "border-slate-200",
-                  text: "text-slate-700",
-                  sub: "text-slate-600",
+                meta = {
+                  surface: "border-border-subtle bg-slate-50/50 hover:bg-white",
+                  iconWrap: "bg-slate-100 text-slate-500",
                   icon: XCircle,
-                  iconColor: "text-slate-400",
-                  msg: t("CANCELLED"),
+                  badgeTone: "neutral",
+                  badgeLabel: t("CANCELLED"),
                 };
               } else if (normStatus === "REJECTED") {
-                tone = {
-                  bg: "bg-red-50",
-                  border: "border-red-200",
-                  text: "text-red-900",
-                  sub: "text-red-800",
+                meta = {
+                  surface: "border-rose-200 bg-rose-50/50",
+                  iconWrap: "bg-rose-100 text-rose-600",
                   icon: XCircle,
-                  iconColor: "text-red-600",
-                  msg: t("permission_rejected_msg"),
+                  badgeTone: "destructive",
+                  badgeLabel: t("permission_rejected_msg"),
                 };
               }
 
-              const Icon = tone.icon;
+              const Icon = meta.icon;
               return (
                 <div
                   key={p.id}
-                  className={`flex items-start justify-between gap-3 rounded-lg border ${tone.border} ${tone.bg} p-3 sm:p-3.5 shadow-sm`}
+                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border p-3.5 sm:p-4 transition-colors ${meta.surface}`}
                   data-testid={`perm-banner-${p.id}`}
                 >
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <Icon className={`h-4 w-4 ${tone.iconColor} shrink-0 mt-0.5`} />
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span
+                      className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${meta.iconWrap}`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </span>
                     <div className="flex-1 min-w-0 space-y-1">
-                      <div
-                        className={`text-xs font-semibold ${tone.text} flex items-center gap-1.5 flex-wrap`}
-                      >
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-900">
                         <span>{t(p.permission_type)}</span>
-                        <span className="opacity-60">·</span>
-                        <span className="font-normal">{p.destination}</span>
-                        <span
-                          className={`text-[9px] rounded-full bg-white/70 px-2 py-0.5 uppercase tracking-wide ${tone.text}`}
-                        >
-                          {tone.msg}
+                        {p.destination && (
+                          <>
+                            <span className="text-slate-400">·</span>
+                            <span className="font-normal text-slate-600">{p.destination}</span>
+                          </>
+                        )}
+                        <StatusBadge tone={meta.badgeTone} label={meta.badgeLabel} />
+                      </div>
+
+                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500 tabular-nums">
+                        <span dir="ltr" className="inline-block">
+                          {p.start_date}
+                        </span>
+                        <ArrowRight className="h-3 w-3 text-slate-400 rtl-flip" />
+                        <span dir="ltr" className="inline-block">
+                          {p.end_date}
                         </span>
                       </div>
-                      <div className={`text-[11px] ${tone.sub} tabular-nums`}>
-                        {p.start_date} → {p.end_date}
-                      </div>
+
                       {isOverdue && (
-                        <div className="mt-1.5 text-xs font-medium text-rose-700 bg-rose-100/90 rounded px-2 py-1 flex items-center gap-1.5 border border-rose-200">
-                          <AlertTriangle className="h-3 w-3 shrink-0 text-rose-600" />
+                        <div className="mt-1.5 flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-100/80 px-2.5 py-1.5 text-xs font-medium text-rose-800">
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-600" />
                           <span>{t("late_return_dashboard_desc")}</span>
                         </div>
                       )}
+
                       {p.admin_note && (
-                        <div className={`text-[11px] ${tone.sub} mt-1 italic line-clamp-1`}>
+                        <div className="mt-1 text-[11px] italic text-slate-500 line-clamp-1">
                           &ldquo;{p.admin_note}&rdquo;
                         </div>
                       )}
                     </div>
                   </div>
 
-                  <Link href="/permissions" className="shrink-0">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className={`${tone.text} hover:bg-white/60 h-7 text-xs px-2`}
-                    >
-                      {t("view")}
-                    </Button>
-                  </Link>
+                  <Button
+                    asChild
+                    size="sm"
+                    variant="pillSecondary"
+                    className="shrink-0 self-end sm:self-center"
+                  >
+                    <Link href="/permissions">{t("view")}</Link>
+                  </Button>
                 </div>
               );
             })}

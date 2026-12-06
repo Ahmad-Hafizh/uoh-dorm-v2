@@ -1,30 +1,31 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Pencil } from "lucide-react";
 import { ProfilePageState } from "../_lib/useProfilePage";
 
 export function ProfileHeader({ state }: { state: ProfilePageState }) {
-  const { t, isViewingStudent, openAccountModal, lang } = state;
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t("profile")}</h1>
+  const { t, isViewingStudent, openAccountModal, loadError } = state;
 
-      <div className="flex items-center gap-2">
-        {/* Admin Edit Account Button (Admin/Staff only) */}
-        {!isViewingStudent && (
+  return (
+    <PageHeader
+      title={t("profile")}
+      subtitle={isViewingStudent ? t("profile_subtitle_student") : t("profile_subtitle_account")}
+      actions={
+        !isViewingStudent && !loadError ? (
           <Button
-            variant="outline"
-            size="sm"
+            type="button"
+            variant="pillSecondary"
             onClick={openAccountModal}
-            className="gap-2"
+            className="w-full sm:w-auto gap-1.5"
             data-testid="edit-account-btn"
           >
-            <Pencil className="h-4 w-4" />
-            <span>{lang === "ar" ? "تعديل بيانات الحساب" : t("edit_account")}</span>
+            <Pencil className="h-3.5 w-3.5" />
+            <span>{t("edit_account")}</span>
           </Button>
-        )}
-      </div>
-    </div>
+        ) : undefined
+      }
+    />
   );
 }

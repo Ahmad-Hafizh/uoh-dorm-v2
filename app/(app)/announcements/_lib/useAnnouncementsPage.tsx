@@ -1,14 +1,21 @@
 import axios from "axios";
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import { api, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/context/NotificationsContext";
-import { Badge } from "@/components/ui/badge";
-import { Megaphone, AlertTriangle, Bus, ShieldCheck, Calendar } from "lucide-react";
+import { StatusBadge, type StatusTone } from "@/components/shared/StatusBadge";
 import { toast } from "sonner";
 import { CategoryType, Announcement, NewAnnouncementForm } from "./types";
 import { EMPTY_FORM } from "./constants";
+
+const CATEGORY_BADGE_MAP: Record<string, { tone: StatusTone; key: string }> = {
+  URGENT: { tone: "destructive", key: "cat_urgent" },
+  TRANSPORT: { tone: "warning", key: "cat_transport" },
+  IMMIGRATION: { tone: "info", key: "cat_immigration" },
+  EVENT: { tone: "success", key: "cat_event" },
+  GENERAL: { tone: "neutral", key: "cat_general" },
+};
 
 export function useAnnouncementsPage() {
   const { t, lang } = useI18n();
@@ -16,33 +23,61 @@ export function useAnnouncementsPage() {
   const { markRead, refresh: refreshNotifications } = useNotifications();
   const isStaff = !!user && (user.role === "admin" || user.role === "staff");
   const [rows, setRows] = useState<Announcement[]>([]);
-  // true once the first load succeeded; until then pages show skeletons
+  // true once the first load settled; until then pages show skeletons
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const loadedRef = useRef(false);
+  useEffect(() => {
+    loadedRef.current = loaded;
+  }, [loaded]);
+
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<NewAnnouncementForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [acknowledging, setAcknowledging] = useState<string | null>(null);
+  const [pinningId, setPinningId] = useState<string | null>(null);
+  const [markingAllSeen, setMarkingAllSeen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Announcement | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [activeAnnouncement, setActiveAnnouncement] = useState<Announcement | null>(null);
   // Search & Filter state
   const [search, setSearch] = useState("");
   const [tabFilter, setTabFilter] = useState<"all" | "pinned" | "forms" | "urgent">("all");
   const [selectedCategory, setSelectedCategory] = useState<CategoryType | "ALL">("ALL");
   const [expandedCards, setExpandedCards] = useState<Set<string>>(new Set());
-  const load = async () => {
+
+  const load = useCallback(async () => {
     try {
       const res = await api.get("/announcements");
       setRows(res.data);
+      setLoadError(null);
       setLoaded(true);
     } catch (e) {
-      if (loaded)
-        toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+      const errMsg = formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined);
+      if (!loadedRef.current) {
+        setLoadError(errMsg);
+        setLoaded(true);
+      } else {
+        toast.error(errMsg);
+      }
     }
-  };
+  }, []);
+
+  const retryLoad = useCallback(async () => {
+    setRetrying(true);
+    try {
+      await load();
+    } finally {
+      setRetrying(false);
+    }
+  }, [load]);
+
   useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+    void load();
+  }, [user, load]);
+
   const markSeen = async (a: Announcement) => {
     if (isStaff || a.has_seen) return;
     setRows((prev) => prev.map((row) => (row.id === a.id ? { ...row, has_seen: true } : row)));
@@ -54,15 +89,23 @@ export function useAnnouncementsPage() {
       /* Keep optimistic state; next load reconciles. */
     }
   };
+
   const markAllSeen = async () => {
     if (isStaff) return;
-    setRows((prev) => prev.map((row) => ({ ...row, has_seen: true })));
-    await markRead("announcements");
+    setMarkingAllSeen(true);
+    try {
+      setRows((prev) => prev.map((row) => ({ ...row, has_seen: true })));
+      await markRead("announcements");
+    } finally {
+      setMarkingAllSeen(false);
+    }
   };
+
   const openAnnouncement = (a: Announcement) => {
     setActiveAnnouncement(a);
     void markSeen(a);
   };
+
   const toggleExpand = (id: string) => {
     setExpandedCards((prev) => {
       const next = new Set(prev);
@@ -74,15 +117,20 @@ export function useAnnouncementsPage() {
       return next;
     });
   };
+
   const togglePin = async (a: Announcement) => {
+    setPinningId(a.id);
     try {
       await api.patch(`/announcements/${a.id}`, { pinned: !a.pinned });
       toast.success(!a.pinned ? t("pinned_success") : t("unpinned_success"));
-      load();
+      await load();
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    } finally {
+      setPinningId(null);
     }
   };
+
   const handleAcknowledge = async (id: string) => {
     setAcknowledging(id);
     try {
@@ -99,11 +147,13 @@ export function useAnnouncementsPage() {
       setAcknowledging(null);
     }
   };
+
   const openNew = () => {
     setEditingId(null);
     setForm(EMPTY_FORM);
     setOpen(true);
   };
+
   const openEdit = (a: Announcement) => {
     setEditingId(a.id);
     setForm({
@@ -117,6 +167,7 @@ export function useAnnouncementsPage() {
     });
     setOpen(true);
   };
+
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setSaving(true);
@@ -126,28 +177,34 @@ export function useAnnouncementsPage() {
         toast.success(t("updated_success"));
       } else {
         await api.post("/announcements", form);
-        toast.success("Published");
+        toast.success(t("ann_published_toast"));
       }
       setOpen(false);
       setEditingId(null);
       setForm(EMPTY_FORM);
-      load();
+      await load();
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {
       setSaving(false);
     }
   };
-  const del = async (id: string) => {
-    if (!window.confirm("Delete announcement?")) return;
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await api.delete(`/announcements/${id}`);
-      toast.success("Deleted");
-      load();
+      await api.delete(`/announcements/${deleteTarget.id}`);
+      toast.success(t("ann_deleted_toast"));
+      setDeleteTarget(null);
+      await load();
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    } finally {
+      setDeleting(false);
     }
   };
+
   const filteredRows = useMemo(() => {
     return rows.filter((a) => {
       // 1. Tab filter
@@ -170,70 +227,24 @@ export function useAnnouncementsPage() {
       return true;
     });
   }, [rows, tabFilter, selectedCategory, search]);
+
   const removeAttachment = (fileId: string) => {
     setForm((prev) => ({
       ...prev,
       attachment_file_ids: prev.attachment_file_ids.filter((id) => id !== fileId),
     }));
   };
+
   const renderCategoryBadge = (category: string) => {
-    switch (category) {
-      case "URGENT":
-        return (
-          <Badge
-            variant="outline"
-            className="bg-red-50 text-red-700 border-red-200 gap-1 font-medium text-[11px]"
-          >
-            <AlertTriangle className="h-3 w-3 text-red-600" />
-            {t("cat_urgent")}
-          </Badge>
-        );
-      case "TRANSPORT":
-        return (
-          <Badge
-            variant="outline"
-            className="bg-amber-50 text-amber-800 border-amber-200 gap-1 font-medium text-[11px]"
-          >
-            <Bus className="h-3 w-3 text-amber-600" />
-            {t("cat_transport")}
-          </Badge>
-        );
-      case "IMMIGRATION":
-        return (
-          <Badge
-            variant="outline"
-            className="bg-blue-50 text-blue-700 border-blue-200 gap-1 font-medium text-[11px]"
-          >
-            <ShieldCheck className="h-3 w-3 text-blue-600" />
-            {t("cat_immigration")}
-          </Badge>
-        );
-      case "EVENT":
-        return (
-          <Badge
-            variant="outline"
-            className="bg-purple-50 text-purple-700 border-purple-200 gap-1 font-medium text-[11px]"
-          >
-            <Calendar className="h-3 w-3 text-purple-600" />
-            {t("cat_event")}
-          </Badge>
-        );
-      case "GENERAL":
-      default:
-        return (
-          <Badge
-            variant="outline"
-            className="bg-slate-50 text-slate-700 border-slate-200 gap-1 font-medium text-[11px]"
-          >
-            <Megaphone className="h-3 w-3 text-slate-500" />
-            {t("cat_general")}
-          </Badge>
-        );
-    }
+    const config = CATEGORY_BADGE_MAP[category] || CATEGORY_BADGE_MAP.GENERAL;
+    return <StatusBadge tone={config.tone} label={t(config.key)} />;
   };
 
   return {
     loaded,
+    loadError,
+    retrying,
+    retryLoad,
     t,
     lang,
     user,
@@ -251,6 +262,12 @@ export function useAnnouncementsPage() {
     setSaving,
     acknowledging,
     setAcknowledging,
+    pinningId,
+    markingAllSeen,
+    deleteTarget,
+    setDeleteTarget,
+    deleting,
+    confirmDelete,
     search,
     setSearch,
     tabFilter,
@@ -266,7 +283,6 @@ export function useAnnouncementsPage() {
     openNew,
     openEdit,
     submit,
-    del,
     filteredRows,
     removeAttachment,
     renderCategoryBadge,

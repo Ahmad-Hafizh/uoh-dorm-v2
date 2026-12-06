@@ -155,6 +155,7 @@ export function DatePicker({
           id={id}
           type="button"
           variant="outline"
+          shape="rounded"
           disabled={disabled}
           className={cn(
             "w-full justify-start text-start font-normal h-10 px-3",
@@ -388,6 +389,7 @@ export function DateRangePicker({
           id={id}
           type="button"
           variant="outline"
+          shape="rounded"
           disabled={disabled}
           className={cn(
             "w-full justify-start text-start font-normal h-10 px-3",

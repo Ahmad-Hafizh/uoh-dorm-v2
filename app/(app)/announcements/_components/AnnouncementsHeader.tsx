@@ -14,12 +14,14 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Plus, X, CheckCheck } from "lucide-react";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { Plus, X, CheckCheck, Loader2 } from "lucide-react";
 import FileUpload from "@/components/shared/FileUpload";
 import FilePreview from "@/components/shared/FilePreview";
 import { CategoryType } from "../_lib/types";
@@ -29,7 +31,6 @@ import { AnnouncementsPageState } from "../_lib/useAnnouncementsPage";
 export function AnnouncementsHeader({ state }: { state: AnnouncementsPageState }) {
   const {
     t,
-    lang,
     rows,
     isStaff,
     open,
@@ -41,189 +42,228 @@ export function AnnouncementsHeader({ state }: { state: AnnouncementsPageState }
     setForm,
     removeAttachment,
     saving,
+    markingAllSeen,
     markAllSeen,
   } = state;
   const unseenCount = !isStaff ? rows.filter((a) => a.has_seen === false).length : 0;
+
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t("announcements")}</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
+    <PageHeader
+      title={t("announcements")}
+      subtitle={
+        <span className="tabular-nums">
           {rows.length} {t("announcements").toLowerCase()}
-        </p>
-      </div>
-      {!isStaff && unseenCount > 0 && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => void markAllSeen()}
-          className="gap-1.5 text-xs"
-          data-testid="mark-all-announcements-seen"
-        >
-          <CheckCheck className="h-3.5 w-3.5" />
-          {lang === "ar"
-            ? `تحديد الكل كمقروء (${unseenCount})`
-            : `Mark all as seen (${unseenCount})`}
-        </Button>
-      )}
-      {isStaff && (
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
+        </span>
+      }
+      actions={
+        <>
+          {!isStaff && unseenCount > 0 && (
             <Button
-              onClick={openNew}
-              className="gap-2 shadow-xs"
-              data-testid="new-announcement-btn"
+              type="button"
+              variant="pillSecondary"
+              onClick={() => void markAllSeen()}
+              disabled={markingAllSeen}
+              className="w-full sm:w-auto gap-1.5"
+              data-testid="mark-all-announcements-seen"
             >
-              <Plus className="h-4 w-4" />
-              {t("new_announcement")}
+              {markingAllSeen ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <CheckCheck className="h-3.5 w-3.5" />
+              )}
+              <span>{t("ann_mark_all_seen").replace("{count}", String(unseenCount))}</span>
             </Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>
-                {editingId ? t("edit_announcement") : t("new_announcement")}
-              </DialogTitle>
-            </DialogHeader>
-            <form onSubmit={submit} className="space-y-4 pt-2" data-testid="announcement-form">
-              {/* Titles */}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label>{t("title_en")}</Label>
-                  <Input
-                    required
-                    value={form.title_en}
-                    onChange={(e) => setForm({ ...form, title_en: e.target.value })}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>{t("title_ar")}</Label>
-                  <Input
-                    required
-                    dir="rtl"
-                    value={form.title_ar}
-                    onChange={(e) => setForm({ ...form, title_ar: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              {/* Bodies with Rich Text Toolbar & Preview */}
-              <RichTextEditorArea
-                label={t("body_en")}
-                value={form.body_en}
-                onChange={(val) => setForm({ ...form, body_en: val })}
-                dir="ltr"
-                required
-                t={t}
-              />
-              <RichTextEditorArea
-                label={t("body_ar")}
-                value={form.body_ar}
-                onChange={(val) => setForm({ ...form, body_ar: val })}
-                dir="rtl"
-                required
-                t={t}
-              />
-
-              {/* Category & Pin */}
-              <div className="grid gap-4 sm:grid-cols-2 items-end">
-                <div className="space-y-1.5">
-                  <Label>{t("category")}</Label>
-                  <Select
-                    value={form.category}
-                    onValueChange={(val: CategoryType) => setForm({ ...form, category: val })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="GENERAL">{t("cat_general")}</SelectItem>
-                      <SelectItem value="URGENT">{t("cat_urgent")}</SelectItem>
-                      <SelectItem value="TRANSPORT">{t("cat_transport")}</SelectItem>
-                      <SelectItem value="IMMIGRATION">{t("cat_immigration")}</SelectItem>
-                      <SelectItem value="EVENT">{t("cat_event")}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="flex items-center gap-2 pb-2">
-                  <Switch
-                    id="pin"
-                    checked={form.pinned}
-                    onCheckedChange={(v) => setForm({ ...form, pinned: v })}
-                  />
-                  <Label htmlFor="pin" className="cursor-pointer">
-                    {t("pin")}
-                  </Label>
-                </div>
-              </div>
-
-              {/* Media Attachments (Max 2 files) */}
-              <div className="space-y-2 pt-1 border-t border-slate-100">
-                <div className="flex items-center justify-between">
-                  <Label className="text-xs font-semibold text-slate-700">
-                    {t("attachments")} ({form.attachment_file_ids.length}/2)
-                  </Label>
-                  {form.attachment_file_ids.length >= 2 && (
-                    <span className="text-[11px] text-muted-foreground">
-                      {t("max_files_reached")}
-                    </span>
-                  )}
-                </div>
-
-                {/* List of currently attached files */}
-                {form.attachment_file_ids.length > 0 && (
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {form.attachment_file_ids.map((fileId) => (
-                      <div
-                        key={fileId}
-                        className="relative group rounded-md border border-slate-200 p-1.5 bg-slate-50"
-                      >
-                        <FilePreview fileId={fileId} />
-                        <button
-                          type="button"
-                          onClick={() => removeAttachment(fileId)}
-                          className="absolute top-2 end-2 p-1 rounded-full bg-destructive text-white hover:bg-destructive/90 shadow-xs transition"
-                          title={t("delete")}
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ))}
+          )}
+          {isStaff && (
+            <Dialog open={open} onOpenChange={(o) => !saving && setOpen(o)}>
+              <DialogTrigger asChild>
+                <Button
+                  variant="pillPrimary"
+                  onClick={openNew}
+                  className="w-full sm:w-auto gap-1.5"
+                  data-testid="new-announcement-btn"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{t("new_announcement")}</span>
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-2xl">
+                <DialogHeader>
+                  <DialogTitle>
+                    {editingId ? t("edit_announcement") : t("new_announcement")}
+                  </DialogTitle>
+                  <DialogDescription>
+                    {editingId ? t("ann_edit_dialog_desc") : t("ann_new_dialog_desc")}
+                  </DialogDescription>
+                </DialogHeader>
+                <form
+                  onSubmit={submit}
+                  className="space-y-4 pt-2"
+                  data-testid="announcement-form"
+                >
+                  {/* Titles */}
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label>{t("title_en")}</Label>
+                      <Input
+                        required
+                        dir="ltr"
+                        className="text-start"
+                        value={form.title_en}
+                        onChange={(e) => setForm({ ...form, title_en: e.target.value })}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>{t("title_ar")}</Label>
+                      <Input
+                        required
+                        dir="rtl"
+                        value={form.title_ar}
+                        onChange={(e) => setForm({ ...form, title_ar: e.target.value })}
+                      />
+                    </div>
                   </div>
-                )}
 
-                {/* FileUpload input if fewer than 2 files */}
-                {form.attachment_file_ids.length < 2 && (
-                  <FileUpload
-                    kind="announcements"
-                    value={null}
-                    onChange={(id) => {
-                      if (id && !form.attachment_file_ids.includes(id)) {
-                        setForm((prev) => ({
-                          ...prev,
-                          attachment_file_ids: [...prev.attachment_file_ids, id],
-                        }));
-                      }
-                    }}
-                    accept="image/*,.pdf"
-                    label={t("upload_attachment")}
+                  {/* Bodies with Rich Text Toolbar & Preview */}
+                  <RichTextEditorArea
+                    label={t("body_en")}
+                    value={form.body_en}
+                    onChange={(val) => setForm({ ...form, body_en: val })}
+                    dir="ltr"
+                    required
+                    t={t}
                   />
-                )}
-              </div>
+                  <RichTextEditorArea
+                    label={t("body_ar")}
+                    value={form.body_ar}
+                    onChange={(val) => setForm({ ...form, body_ar: val })}
+                    dir="rtl"
+                    required
+                    t={t}
+                  />
 
-              <DialogFooter className="pt-2">
-                <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-                  {t("cancel")}
-                </Button>
-                <Button type="submit" disabled={saving} data-testid="announcement-submit">
-                  {t("submit")}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-      )}
-    </div>
+                  {/* Category & Pin */}
+                  <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label>{t("category")}</Label>
+                      <Select
+                        value={form.category}
+                        onValueChange={(val: CategoryType) => setForm({ ...form, category: val })}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="GENERAL">{t("cat_general")}</SelectItem>
+                          <SelectItem value="URGENT">{t("cat_urgent")}</SelectItem>
+                          <SelectItem value="TRANSPORT">{t("cat_transport")}</SelectItem>
+                          <SelectItem value="IMMIGRATION">{t("cat_immigration")}</SelectItem>
+                          <SelectItem value="EVENT">{t("cat_event")}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="flex items-center gap-2 pb-2">
+                      <Switch
+                        id="pin"
+                        checked={form.pinned}
+                        onCheckedChange={(v) => setForm({ ...form, pinned: v })}
+                      />
+                      <Label htmlFor="pin" className="cursor-pointer">
+                        {t("pin")}
+                      </Label>
+                    </div>
+                  </div>
+
+                  {/* Media Attachments (Max 2 files) */}
+                  <div className="space-y-2 border-t border-slate-100 pt-2">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-semibold text-slate-700 tabular-nums">
+                        {t("attachments")} ({form.attachment_file_ids.length}/2)
+                      </Label>
+                      {form.attachment_file_ids.length >= 2 && (
+                        <span className="text-[11px] text-muted-foreground">
+                          {t("max_files_reached")}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* List of currently attached files */}
+                    {form.attachment_file_ids.length > 0 && (
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {form.attachment_file_ids.map((fileId) => (
+                          <div
+                            key={fileId}
+                            className="group relative rounded-2xl border border-border-subtle bg-slate-50 p-1.5"
+                          >
+                            <FilePreview fileId={fileId} />
+                            <Button
+                              type="button"
+                              variant="destructive"
+                              size="icon"
+                              onClick={() => removeAttachment(fileId)}
+                              className="absolute end-2 top-2 h-8 w-8 shadow-control"
+                              title={t("delete")}
+                              aria-label={t("delete")}
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* FileUpload input if fewer than 2 files */}
+                    {form.attachment_file_ids.length < 2 && (
+                      <FileUpload
+                        kind="announcements"
+                        value={null}
+                        onChange={(id) => {
+                          if (id && !form.attachment_file_ids.includes(id)) {
+                            setForm((prev) => ({
+                              ...prev,
+                              attachment_file_ids: [...prev.attachment_file_ids, id],
+                            }));
+                          }
+                        }}
+                        accept="image/*,.pdf"
+                        label={t("upload_attachment")}
+                      />
+                    )}
+                  </div>
+
+                  <DialogFooter className="pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={saving}
+                      onClick={() => setOpen(false)}
+                      className="w-full sm:w-auto"
+                    >
+                      {t("cancel")}
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={saving}
+                      className="w-full sm:w-auto"
+                      data-testid="announcement-submit"
+                    >
+                      {saving ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <span>{editingId ? t("perm_saving") : t("perm_submitting")}</span>
+                        </>
+                      ) : (
+                        t("submit")
+                      )}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
+          )}
+        </>
+      }
+    />
   );
 }

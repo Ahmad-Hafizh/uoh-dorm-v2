@@ -7,7 +7,7 @@ import { PageSkeleton, CardBlock } from "@/components/shared/PageSkeleton";
 export function ProfilePageSkeleton() {
   const { t } = useI18n();
   return (
-    <PageSkeleton title={t("profile")} actions={1} label={t("loading")} className="max-w-3xl">
+    <PageSkeleton title={t("profile")} actions={1} label={t("loading")} maxWidth="narrow">
       <CardBlock className="h-28" />
       <CardBlock className="h-80" />
       <CardBlock className="h-56" />
