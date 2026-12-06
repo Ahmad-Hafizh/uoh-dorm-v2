@@ -76,8 +76,8 @@
   --shadow-shell: 0 4px 24px rgba(15, 23, 42, 0.05);
   --shadow-primary-cta: 0 2px 8px rgba(37, 99, 235, 0.22);
 
-  --font-sans: var(--font-inter), var(--font-ibm-plex-arabic), var(--font-ibm-plex), system-ui, sans-serif;
-  --font-arabic: var(--font-ibm-plex-arabic), var(--font-inter), var(--font-ibm-plex), system-ui, sans-serif;
+  --font-sans: var(--font-ibm-plex-arabic), var(--font-ibm-plex), system-ui, sans-serif;
+  --font-arabic: var(--font-ibm-plex-arabic), var(--font-ibm-plex), system-ui, sans-serif;
 }
 
 /* Tailwind 3 → 4 compatibility: keep v1's unprefixed scale names looking the same */

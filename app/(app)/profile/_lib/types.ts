@@ -20,6 +20,7 @@ export interface ProfileEditSettings {
 export interface ProfileData {
   id?: string;
   user_id?: string;
+  email?: string | null;
   arabicName?: string;
   englishName?: string;
   arabic_name?: string;

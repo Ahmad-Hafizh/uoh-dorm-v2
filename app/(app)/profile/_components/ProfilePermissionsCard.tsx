@@ -11,7 +11,6 @@ export function ProfilePermissionsCard({ state }: { state: ProfilePageState }) {
   const {
     isViewingStudent,
     isAdmin,
-    lang,
     t,
     toggleAllPermissions,
     submitPermissions,
@@ -19,206 +18,151 @@ export function ProfilePermissionsCard({ state }: { state: ProfilePageState }) {
     setPermissionsForm,
     savingPermissions,
   } = state;
+
+  if (isViewingStudent || !isAdmin) return null;
+
   return (
-    <>
-      {!isViewingStudent && isAdmin && (
-        <Card className="p-6 border-slate-200 space-y-5" data-testid="admin-permissions-card">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-primary" />
-                <h3 className="font-semibold text-slate-900 text-base">
-                  {lang === "ar"
-                    ? "إعدادات صلاحيات تعديل ملف الطالب"
-                    : t("profile_edit_permissions")}
-                </h3>
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                {lang === "ar"
-                  ? "حدد الحقول والبيانات التي تسمح إدارة السكن للطلاب بتعديلها بأنفسهم عبر حساباتهم."
-                  : t("profile_permissions_desc")}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs"
-                onClick={() => toggleAllPermissions(true)}
-              >
-                <Unlock className="h-3.5 w-3.5 me-1 text-emerald-600" />
-                {lang === "ar" ? "تفعيل الكل" : t("enable_all")}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs"
-                onClick={() => toggleAllPermissions(false)}
-              >
-                <Lock className="h-3.5 w-3.5 me-1 text-amber-600" />
-                {lang === "ar" ? "تعطيل الكل" : t("disable_all")}
-              </Button>
-            </div>
+    <Card className="space-y-5 p-4 sm:p-6" data-testid="admin-permissions-card">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 text-primary shrink-0" />
+            <h2 className="text-base font-bold tracking-tight text-slate-900">
+              {t("profile_edit_permissions")}
+            </h2>
           </div>
+          <p className="mt-1 text-xs text-slate-500">{t("profile_permissions_desc")}</p>
+        </div>
 
-          <form onSubmit={submitPermissions} className="space-y-4">
-            {/* Category 1: Personal Info */}
-            <PermissionSection title={lang === "ar" ? "المعلومات الشخصية" : t("personal_info")}>
-              <PermissionRow
-                title={lang === "ar" ? "الاسم بالعربي" : t("arabic_name")}
-                description={
-                  lang === "ar"
-                    ? "السماح للطالب بتعديل اسمه بالعربية"
-                    : "Allow student to edit Arabic name"
-                }
-                checked={permissionsForm.allowArabicName}
-                onChange={(v) => setPermissionsForm({ ...permissionsForm, allowArabicName: v })}
-              />
-              <PermissionRow
-                title={lang === "ar" ? "الاسم بالإنجليزية" : t("english_name")}
-                description={
-                  lang === "ar"
-                    ? "السماح للطالب بتعديل اسمه بالإنجليزية"
-                    : "Allow student to edit English name"
-                }
-                checked={permissionsForm.allowEnglishName}
-                onChange={(v) => setPermissionsForm({ ...permissionsForm, allowEnglishName: v })}
-              />
-              <PermissionRow
-                title={lang === "ar" ? "رقم الهاتف" : t("phone")}
-                description={
-                  lang === "ar"
-                    ? "السماح للطالب بتحديث رقم جواله للتواصل"
-                    : "Allow student to update phone number"
-                }
-                checked={permissionsForm.allowPhone}
-                onChange={(v) => setPermissionsForm({ ...permissionsForm, allowPhone: v })}
-              />
-              <PermissionRow
-                title={lang === "ar" ? "الجنسية" : t("nationality")}
-                description={
-                  lang === "ar"
-                    ? "السماح للطالب بتعديل دولته / جنسيته"
-                    : "Allow student to edit nationality"
-                }
-                checked={permissionsForm.allowNationality}
-                onChange={(v) => setPermissionsForm({ ...permissionsForm, allowNationality: v })}
-              />
-            </PermissionSection>
+        <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="pillSecondary"
+            size="sm"
+            className="flex-1 sm:flex-initial gap-1.5"
+            onClick={() => toggleAllPermissions(true)}
+          >
+            <Unlock className="h-3.5 w-3.5 text-emerald-600" />
+            <span>{t("enable_all")}</span>
+          </Button>
+          <Button
+            type="button"
+            variant="pillSecondary"
+            size="sm"
+            className="flex-1 sm:flex-initial gap-1.5"
+            onClick={() => toggleAllPermissions(false)}
+          >
+            <Lock className="h-3.5 w-3.5 text-amber-600" />
+            <span>{t("disable_all")}</span>
+          </Button>
+        </div>
+      </div>
 
-            {/* Category 2: Academic Info */}
-            <PermissionSection title={lang === "ar" ? "المعلومات الأكاديمية" : t("academic_info")}>
-              <PermissionRow
-                title={lang === "ar" ? "الرقم الجامعي" : t("university_id")}
-                description={
-                  lang === "ar"
-                    ? "مغلق دائماً لسياسة الأمان — يُعدّل بواسطة الإدارة فقط"
-                    : "Always locked by security policy — staff/admin only"
-                }
-                checked={false}
-                onChange={() => {}}
-              />
-              <PermissionRow
-                title={lang === "ar" ? "البرنامج الأكاديمي" : t("program")}
-                description={
-                  lang === "ar"
-                    ? "السماح بتعديل الكلية أو التخصص"
-                    : "Allow student to edit academic program"
-                }
-                checked={permissionsForm.allowProgramStudy}
-                onChange={(v) => setPermissionsForm({ ...permissionsForm, allowProgramStudy: v })}
-              />
-              <PermissionRow
-                title={lang === "ar" ? "السنة الدراسية" : t("academic_year")}
-                description={
-                  lang === "ar"
-                    ? "السماح بتعديل العام الأكاديمي المقيد به"
-                    : "Allow student to edit academic year"
-                }
-                checked={permissionsForm.allowAcademicYear}
-                onChange={(v) => setPermissionsForm({ ...permissionsForm, allowAcademicYear: v })}
-              />
-              <PermissionRow
-                title={lang === "ar" ? "تاريخ الوصول" : t("arrival_date")}
-                description={
-                  lang === "ar"
-                    ? "السماح للطالب بتحديث تاريخ وصوله للمملكة"
-                    : "Allow student to edit arrival date"
-                }
-                checked={permissionsForm.allowArrivalDate}
-                onChange={(v) => setPermissionsForm({ ...permissionsForm, allowArrivalDate: v })}
-              />
-            </PermissionSection>
+      <form onSubmit={submitPermissions} className="space-y-4">
+        {/* Category 1: Personal Info */}
+        <PermissionSection title={t("personal_info")}>
+          <PermissionRow
+            title={t("arabic_name")}
+            description={t("profile_perm_arabic_name_desc")}
+            checked={permissionsForm.allowArabicName}
+            onChange={(v) => setPermissionsForm({ ...permissionsForm, allowArabicName: v })}
+          />
+          <PermissionRow
+            title={t("english_name")}
+            description={t("profile_perm_english_name_desc")}
+            checked={permissionsForm.allowEnglishName}
+            onChange={(v) => setPermissionsForm({ ...permissionsForm, allowEnglishName: v })}
+          />
+          <PermissionRow
+            title={t("phone")}
+            description={t("profile_perm_phone_desc")}
+            checked={permissionsForm.allowPhone}
+            onChange={(v) => setPermissionsForm({ ...permissionsForm, allowPhone: v })}
+          />
+          <PermissionRow
+            title={t("nationality")}
+            description={t("profile_perm_nationality_desc")}
+            checked={permissionsForm.allowNationality}
+            onChange={(v) => setPermissionsForm({ ...permissionsForm, allowNationality: v })}
+          />
+        </PermissionSection>
 
-            {/* Category 3: Residence Info */}
-            <PermissionSection title={lang === "ar" ? "معلومات السكن" : t("residence_info")}>
-              <PermissionRow
-                title={lang === "ar" ? "حالة السكن (داخل / خارج)" : t("residence_status")}
-                description={
-                  lang === "ar"
-                    ? "السماح للطالب بتغيير صفة سكنه بين داخلي وخارجي"
-                    : "Allow student to toggle inside/outside dorm"
-                }
-                checked={permissionsForm.allowResidenceStatus}
-                onChange={(v) =>
-                  setPermissionsForm({ ...permissionsForm, allowResidenceStatus: v })
-                }
-              />
-              <PermissionRow
-                title={lang === "ar" ? "رقم الغرفة" : t("room_number")}
-                description={
-                  lang === "ar"
-                    ? "السماح للطالب بتحديث رقم غرفته بالسكن"
-                    : "Allow student to update room number"
-                }
-                checked={permissionsForm.allowRoomNumber}
-                onChange={(v) => setPermissionsForm({ ...permissionsForm, allowRoomNumber: v })}
-              />
-              <PermissionRow
-                title={lang === "ar" ? "عنوان السكن الخارجي" : t("residence_address")}
-                description={
-                  lang === "ar"
-                    ? "السماح للطالب الساكن بالخارج بتحديث عنوان منزله"
-                    : "Allow student to update outside address"
-                }
-                checked={permissionsForm.allowAddress}
-                onChange={(v) => setPermissionsForm({ ...permissionsForm, allowAddress: v })}
-              />
-            </PermissionSection>
+        {/* Category 2: Academic Info */}
+        <PermissionSection title={t("academic_info")}>
+          <PermissionRow
+            title={t("university_id")}
+            description={t("profile_perm_university_id_desc")}
+            checked={false}
+            disabled
+          />
+          <PermissionRow
+            title={t("program")}
+            description={t("profile_perm_program_desc")}
+            checked={permissionsForm.allowProgramStudy}
+            onChange={(v) => setPermissionsForm({ ...permissionsForm, allowProgramStudy: v })}
+          />
+          <PermissionRow
+            title={t("academic_year")}
+            description={t("profile_perm_academic_year_desc")}
+            checked={permissionsForm.allowAcademicYear}
+            onChange={(v) => setPermissionsForm({ ...permissionsForm, allowAcademicYear: v })}
+          />
+          <PermissionRow
+            title={t("arrival_date")}
+            description={t("profile_perm_arrival_date_desc")}
+            checked={permissionsForm.allowArrivalDate}
+            onChange={(v) => setPermissionsForm({ ...permissionsForm, allowArrivalDate: v })}
+          />
+        </PermissionSection>
 
-            {/* Category 4: Documents Vault */}
-            <PermissionSection
-              title={lang === "ar" ? "خزنة الوثائق (/documents)" : "Documents Vault (/documents)"}
-            >
-              <PermissionRow
-                title={
-                  lang === "ar"
-                    ? "رفع وإدارة الوثائق في خزنة الوثائق"
-                    : "Upload & manage documents in Vault"
-                }
-                description={
-                  lang === "ar"
-                    ? "السماح للطالب برفع أو استبدال ملفات وثائقه الشخصية في صفحة الوثائق"
-                    : "Allow student to upload or replace personal document files in the Documents Vault"
-                }
-                checked={permissionsForm.allowDocumentsUpload}
-                onChange={(v) =>
-                  setPermissionsForm({ ...permissionsForm, allowDocumentsUpload: v })
-                }
-              />
-            </PermissionSection>
+        {/* Category 3: Residence Info */}
+        <PermissionSection title={t("residence_info")}>
+          <PermissionRow
+            title={t("residence_status")}
+            description={t("profile_perm_residence_status_desc")}
+            checked={permissionsForm.allowResidenceStatus}
+            onChange={(v) => setPermissionsForm({ ...permissionsForm, allowResidenceStatus: v })}
+          />
+          <PermissionRow
+            title={t("room_number")}
+            description={t("profile_perm_room_number_desc")}
+            checked={permissionsForm.allowRoomNumber}
+            onChange={(v) => setPermissionsForm({ ...permissionsForm, allowRoomNumber: v })}
+          />
+          <PermissionRow
+            title={t("residence_address")}
+            description={t("profile_perm_address_desc")}
+            checked={permissionsForm.allowAddress}
+            onChange={(v) => setPermissionsForm({ ...permissionsForm, allowAddress: v })}
+          />
+        </PermissionSection>
 
-            <div className="pt-2 flex justify-end">
-              <Button type="submit" disabled={savingPermissions} data-testid="save-permissions-btn">
-                {savingPermissions ? <Loader2 className="h-4 w-4 animate-spin" /> : lang === "ar" ? "حفظ التغييرات" : t("save_settings")}
-              </Button>
-            </div>
-          </form>
-        </Card>
-      )}
-    </>
+        {/* Category 4: Documents Vault */}
+        <PermissionSection title={t("profile_perm_documents_section")}>
+          <PermissionRow
+            title={t("profile_perm_documents_title")}
+            description={t("profile_perm_documents_desc")}
+            checked={permissionsForm.allowDocumentsUpload}
+            onChange={(v) => setPermissionsForm({ ...permissionsForm, allowDocumentsUpload: v })}
+          />
+        </PermissionSection>
+
+        <div className="flex justify-end pt-2">
+          <Button
+            type="submit"
+            variant="pillPrimary"
+            disabled={savingPermissions}
+            className="w-full sm:w-auto"
+            data-testid="save-permissions-btn"
+          >
+            {savingPermissions ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              t("save_settings")
+            )}
+          </Button>
+        </div>
+      </form>
+    </Card>
   );
 }

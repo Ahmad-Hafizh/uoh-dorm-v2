@@ -50,8 +50,9 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 ### 2.2 Typography & Font Stack
 
 - **Font Families (via `next/font/google` di `app/layout.tsx`):**
-  - English (LTR): `Inter` (`--font-inter`)
-  - Arabic (RTL): `IBM Plex Sans Arabic` (`--font-ibm-plex-arabic`, weights `400, 500, 600, 700`)
+  - Latin & Numbers (EN & AR): `IBM Plex Sans` (`--font-ibm-plex`, weights `400, 500, 600, 700`)
+  - Arabic Script (AR & EN): `IBM Plex Sans Arabic` (`--font-ibm-plex-arabic`, weights `400, 500, 600, 700`)
+  - Stack font bilingual terpadu (`--font-sans` dan `--font-arabic` di `app/globals.css`): `var(--font-ibm-plex-arabic), var(--font-ibm-plex), system-ui, sans-serif` (dengan `adjustFontFallback: false` pada `IBM_Plex_Sans` agar fallback `local('Arial')` tidak mencegat aksara Arab).
   - Saat `lang === "ar"`, `body.font-arabic` aktif dan seluruh heading menggunakan `font-weight: 700`.
 - **Numeric Precision:** Seluruh angka metrik, jumlah data, tanggal, kode tiket, dan kuota **wajib** memakai `tabular-nums`.
 

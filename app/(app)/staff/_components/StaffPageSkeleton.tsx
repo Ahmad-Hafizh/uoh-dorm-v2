@@ -7,8 +7,13 @@ import { PageSkeleton, CardBlock } from "@/components/shared/PageSkeleton";
 export function StaffPageSkeleton() {
   const { t } = useI18n();
   return (
-    <PageSkeleton title={t("staff_management")} actions={1} label={t("loading")}>
-      <CardBlock className="h-[360px]" />
+    <PageSkeleton title={t("staff_management")} actions={1} label={t("loading")} maxWidth="default">
+      <CardBlock className="hidden md:block h-[360px]" />
+      <div className="space-y-3 md:hidden">
+        <CardBlock className="h-32" />
+        <CardBlock className="h-32" />
+        <CardBlock className="h-32" />
+      </div>
     </PageSkeleton>
   );
 }

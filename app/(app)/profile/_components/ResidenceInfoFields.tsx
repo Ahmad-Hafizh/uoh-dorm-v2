@@ -13,7 +13,7 @@ import { ProfilePageState } from "../_lib/useProfilePage";
 import { EditField } from "./EditField";
 
 export function ResidenceInfoFields({ state }: { state: ProfilePageState }) {
-  const { lang, t, canEditField, editForm, setEditForm } = state;
+  const { t, canEditField, editForm, setEditForm } = state;
 
   const showStatus = canEditField("allowResidenceStatus");
   const showRoom = editForm.residenceStatus === "INSIDE_SAKAN" && canEditField("allowRoomNumber");
@@ -23,15 +23,13 @@ export function ResidenceInfoFields({ state }: { state: ProfilePageState }) {
 
   return (
     <div className="space-y-3">
-      <h4 className="text-xs font-semibold uppercase tracking-wider text-primary border-b border-slate-100 pb-1">
-        {lang === "ar" ? "معلومات السكن" : t("residence_info")}
+      <h4 className="border-b border-slate-100 pb-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
+        {t("residence_info")}
       </h4>
       <div className="grid gap-3 sm:grid-cols-2">
         {showStatus && (
           <div className="space-y-1.5 sm:col-span-2">
-            <Label className="text-xs">
-              {lang === "ar" ? "حالة السكن" : t("residence_status")}
-            </Label>
+            <Label className="text-xs font-medium text-slate-700">{t("residence_status")}</Label>
             <Select
               value={editForm.residenceStatus}
               onValueChange={(v) =>
@@ -42,12 +40,8 @@ export function ResidenceInfoFields({ state }: { state: ProfilePageState }) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="INSIDE_SAKAN">
-                  {lang === "ar" ? "داخل السكن (Inside Dorm)" : t("inside_sakan")}
-                </SelectItem>
-                <SelectItem value="OUTSIDE_SAKAN">
-                  {lang === "ar" ? "خارج السكن (Outside Dorm)" : t("outside_sakan")}
-                </SelectItem>
+                <SelectItem value="INSIDE_SAKAN">{t("inside_sakan")}</SelectItem>
+                <SelectItem value="OUTSIDE_SAKAN">{t("outside_sakan")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -56,7 +50,8 @@ export function ResidenceInfoFields({ state }: { state: ProfilePageState }) {
         {showRoom && (
           <div className="sm:col-span-2">
             <EditField
-              label={lang === "ar" ? "رقم الغرفة" : t("room_number")}
+              label={t("room_number")}
+              dir="ltr"
               value={editForm.roomNumber}
               onChange={(v) => setEditForm({ ...editForm, roomNumber: v })}
             />
@@ -66,7 +61,7 @@ export function ResidenceInfoFields({ state }: { state: ProfilePageState }) {
         {showAddress && (
           <div className="sm:col-span-2">
             <EditField
-              label={lang === "ar" ? "عنوان السكن" : t("residence_address")}
+              label={t("residence_address")}
               value={editForm.address}
               onChange={(v) => setEditForm({ ...editForm, address: v })}
             />
