@@ -1,7 +1,7 @@
 # UoH Dormitory Management System (`uoh-dorm-v2`) — Design System Specification
 
 > **Single Source of Truth** untuk seluruh keputusan UI/UX, token desain, komponen, responsivitas, i18n, RTL, dan cetak di `uoh-dorm-v2`.
-> **Baseline Audit:** Commit `9d0881b` · Next.js `16.4.6` · React `19.3.0` · Tailwind CSS `v4.3.3` (`@tailwindcss/turbopack`) · shadcn/ui (`new-york`) · Lucide Icons.
+> **Baseline Audit:** v2.1 (Dashboard & Permissions Redesign) · Next.js `16.4.6` · React `19.3.0` · Tailwind CSS `v4.3.3` (`@tailwindcss/turbopack`) · shadcn/ui (`new-york`) · Lucide Icons.
 
 ---
 
@@ -27,7 +27,9 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 |---|---|---|---|---|
 | **App Canvas** | `bg-background` / `bg-slate-50/80` | `#F8FAFC` (80%) | Latar belakang kanvas utama shell | `#f7f7f7`, `bg-neutral-*` |
 | **Primary Surface** | `bg-card` / `bg-white` | `#FFFFFF` | Card, KPI card, Hub card, Dialog, Sheet | Borderless grey cards |
-| **Subtle Surface** | `bg-muted` / `bg-slate-100` | `#F1F5F9` | Track pill tabs, skeleton, empty state (`bg-slate-50/50`) | `bg-gray-*`, `bg-zinc-*` |
+| **Subtle Surface** | `bg-muted` / `bg-slate-100` | `#F1F5F9` | Track pill tabs, empty state (`bg-slate-50/50`), chart well (`#FAFBFD`) | `bg-gray-*`, `bg-zinc-*` |
+| **Skeleton Surface** | `Skeleton` (`bg-[#EEF2F6]`) | `#EEF2F6` | Placeholder loading terang & lembut di atas kanvas `slate-50/80` | `bg-slate-300`, abu gelap |
+| **Brand Wordmark Navy** | `text-[#0B3B8C]` | `#0B3B8C` | Wordmark `UOH Dorm` satu baris di sidebar & mobile topbar | — |
 | **Surface Border (Card)** | `border-border` (`--border-subtle`) | `#EAEFF5` | Border card utama `v2` & panel | `#e5e7eb`, `border-neutral-*` |
 | **Control Border (Input)** | `border-input` / `border-slate-200` | `#E2E8F0` | Input, Select, tombol sekunder, divider | `border-gray-*` |
 | **Primary Text** | `text-foreground` / `text-slate-900` | `#0F172A` | Heading, angka KPI, teks utama | `#242427`, `text-black` |
@@ -35,8 +37,9 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 | **Muted Text** | `text-muted-foreground` / `text-slate-500` | `#64748B` | Subtitle, metadata, label KPI, placeholder | `#77777f`, `text-gray-*` |
 | **Brand Primary** | `bg-primary` / `text-primary` | `#2563EB` (hover `#1D4ED8`) | CTA utama, active nav, fokus ring, link penting | `#0864fc`, `#003b9e`, `indigo-*` |
 | **Brand Soft** | `bg-secondary` / `bg-blue-50` | `#EFF6FF` (text `#1D4ED8`) | Active pill highlight, soft info chip | — |
-| **Success / Active** | `emerald-50` / `emerald-200` / `emerald-700` | Tailwind `emerald` | Approved, aktif, valid, selesai | `green-*` |
-| **Warning / Pending** | `amber-50` / `amber-200` / `amber-700` | Tailwind `amber` | Pending, peringatan, masa berlaku 16–60 hari | `yellow-*` |
+| **Success / Active** | `emerald-50` / `emerald-200` / `emerald-700` | Tailwind `emerald` | Approved, Active (On Journey), valid, selesai | `green-*` |
+| **Pending / Info** | `blue-50` / `text-[#2563EB]` (`sky-50` untuk Approved) | Tailwind `blue` / `sky` | Status `Pending` konsisten di Dashboard & halaman modul (hindari alias buatan seperti `Departs Soon`) | Label status berbeda antar halaman |
+| **Warning** | `amber-50` / `amber-200` / `amber-700` | Tailwind `amber` | Peringatan, masa berlaku 16–60 hari, prioritas tinggi | `yellow-*` |
 | **Destructive / Critical** | `rose-50` / `rose-200` / `rose-600` (`--destructive`) | Tailwind `rose` (`#E11D48` / `#EF4444`) | Rejected, error, overdue, hapus, kritis ≤15 hari | `red-*` (migrasikan ke `rose-*`) |
 | **Info / Accent 2** | `sky-50` / `sky-200` / `sky-700` | Tailwind `sky` | Kategori informasional, badge sekunder | Arbitrary hex |
 
@@ -54,18 +57,19 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
   - Arabic Script (AR & EN): `IBM Plex Sans Arabic` (`--font-ibm-plex-arabic`, weights `400, 500, 600, 700`)
   - Stack font bilingual terpadu (`--font-sans` dan `--font-arabic` di `app/globals.css`): `var(--font-ibm-plex-arabic), var(--font-ibm-plex), system-ui, sans-serif` (dengan `adjustFontFallback: false` pada `IBM_Plex_Sans` agar fallback `local('Arial')` tidak mencegat aksara Arab).
   - Saat `lang === "ar"`, `body.font-arabic` aktif dan seluruh heading menggunakan `font-weight: 700`.
+- **Unit `rem` / `em` & Skala Kelipatan 4px (`v2.1`):** Gunakan skala Tailwind berbasis `rem` / `em` (`0.5rem`, `0.75rem`, `1rem`, `1.5rem`, `2rem` = `8/12/16/24/32px`) dan token `rounded-card` (`1.25rem`). **Hindari arbitrary `[…px]`** pada komponen/layout agar zoom aksesibilitas bekerja proporsional; ikon di samping judul KPI memakai `h-[1.125em] w-[1.125em]`.
 - **Numeric Precision:** Seluruh angka metrik, jumlah data, tanggal, kode tiket, dan kuota **wajib** memakai `tabular-nums`.
 
-| Level | Kelas Standar | Penggunaan |
+| Level | Kelas Standar (`rem` / `em`) | Penggunaan |
 |---|---|---|
-| **Page Title (`h1`)** | `text-[22px] sm:text-[26px] font-bold tracking-tight text-slate-900` | Judul utama setiap halaman `(app)` dan `/f/[id]` (wajib terlihat di mobile & desktop) |
+| **Page Title (`h1`)** | `text-[1.75rem] sm:text-2xl font-bold tracking-tight text-slate-900` | Judul utama setiap halaman `(app)` dan `/f/[id]` (lebih besar & mudah dipindai di mobile) |
 | **Page Subtitle** | `text-xs text-slate-500 mt-0.5` | Deskripsi ringkas atau ringkasan jumlah data di bawah `h1` |
-| **Section / Card Title (`h2`)** | `text-base font-bold tracking-tight text-slate-900` | Header `StudentHubCard`, kartu formulir, dialog title (`text-lg font-semibold`) |
-| **KPI Hero Number** | `text-[28px] sm:text-[34px] font-bold leading-none tracking-tight tabular-nums` | Angka utama di KPI Card |
-| **KPI Label** | `text-[13px] font-medium text-slate-500` | Label di atas/samping KPI Card |
-| **Form Controls (`Input`, `Textarea`, `Select`)** | `text-base sm:text-sm` | Wajib `16px` di mobile untuk mencegah iOS Safari auto-zoom saat fokus, turun ke `14px` di `sm:` ke atas |
-| **Body & Table Cell** | `text-sm text-slate-700` | Konten utama, isi tabel, paragraf |
-| **Compact Meta / Chip** | `text-xs font-medium text-slate-500` (`text-[11px]` untuk badge micro) | Tanggal, badge count, helper text |
+| **Section / Card Title (`h2`)** | `text-lg sm:text-base font-bold tracking-tight text-slate-900` | Header kartu Dashboard (`Activity Overview`, `Task Progress`, `Needs Your Action`), kartu formulir, dialog title (`text-xl font-bold`) |
+| **KPI Hero Number** | `text-[2rem] font-bold leading-none tracking-tight tabular-nums` | Angka utama di KPI Card (`2.25rem sm:2rem` untuk angka ringkasan chart) |
+| **KPI Label** | `text-base font-semibold text-slate-600` | Label inline bersama ikon `1.125em` di KPI Card |
+| **Form Controls (`Input`, `Textarea`, `Select`)** | `text-base sm:text-sm` (`text-sm sm:text-xs` pada toolbar filter) | Wajib ≥`16px` di form mobile untuk mencegah iOS Safari auto-zoom saat fokus |
+| **Body & Table Cell** | `text-[0.9375rem]` (nama utama) · `text-sm sm:text-xs text-slate-700` (detail) | Konten utama, isi tabel, dan kartu mobile (`text-base` nama + `text-sm` detail) |
+| **Compact Meta / Chip** | `text-xs font-medium text-slate-500` (`text-[0.625rem]` untuk badge micro) | Tanggal, badge count, helper text |
 
 ### 2.3 Radius Scale (4 Skala Resmi)
 
@@ -93,19 +97,38 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 
 ### 3.1 App Shell (`app/(app)/_components/AppLayout.tsx`)
 - **Canvas & Viewport:** `min-h-dvh bg-slate-50/80` (gunakan `min-h-dvh`, bukan `min-h-screen` / `100vh`, untuk shell dan auth layout agar tidak terpotong address bar mobile).
-- **Desktop Sidebar (`lg:`):** Floating fixed `w-[264px] inset-y-3 start-3 rounded-3xl bg-white border border-slate-200/70 shadow-shell z-30 print:hidden` *(migrasikan `neutral-*` ke `slate-*`)*.
-- **Content Offset:** `lg:ps-[288px]` (`264px` sidebar + `12px` inset + `12px` gap).
-- **Mobile Topbar (`< lg`):** Sticky topbar `sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-white/90 px-4 backdrop-blur-md lg:hidden print:hidden` berisi menu trigger (`h-10 w-10`), brand/judul halaman, dan quick language switcher; membuka Radix `Sheet` (`w-[272px] rounded-e-3xl pb-[max(1rem,env(safe-area-inset-bottom))]`, `side={dir === "rtl" ? "right" : "left"}`).
+- **Desktop Sidebar (`lg:`):** Floating fixed `w-[16.5rem] inset-y-3 start-3 rounded-3xl bg-white border border-border-subtle shadow-shell z-30 print:hidden`.
+  - **Brand Header:** Crest UOH + wordmark satu baris `text-xl font-bold text-[#0B3B8C]` (`UOH Dorm`).
+  - **Urutan Menu Resmi:** `Dashboard → Permissions → Complaints → Documents → Students → Announcements → Forms → Staff` (tautan **Profile** ditempatkan di Account Menu Popover / Mobile Drawer, bukan di daftar nav utama).
+  - **Account Menu Popover (Desktop):** Lebar `w-[14.5rem]`, `rounded-2xl`, berisi header akun (`name` + `email`), `Profile`, bagian `Language` (`English ✓` / `العربية`), dan `Sign out` merah.
+- **Content Offset:** `lg:ps-[18rem]` (`16.5rem` sidebar + `0.75rem` inset + `0.75rem` gap).
+- **Mobile & Tablet Topbar (`< lg`):** Sticky topbar **tanpa border bawah** dengan gradien memudar halus dari putih ke kanvas halaman (`sticky top-0 z-20 flex h-16 items-center justify-between bg-gradient-to-b from-white via-white/90 to-slate-50/0 px-4 sm:px-6 lg:hidden print:hidden`), menampilkan Crest + `UOH Dorm` di sisi start dan tombol hamburger tanpa border (`h-10 w-10`) di sisi end.
+- **Mobile & Tablet Slide-Over Drawer (`SheetContent`):** Lebar `w-[17rem] rounded-e-3xl border-0 pb-[max(1rem,env(safe-area-inset-bottom))]`, `side={dir === "rtl" ? "right" : "left"}`, backdrop lembut `bg-slate-900/40 backdrop-blur-[1px]`, tombol tutup lingkaran `h-8 w-8 rounded-full bg-slate-100`. Di dalam drawer (`variant="mobile"`): identitas pengguna (`Avatar` + nama + email) berada tepat di bawah header brand, diikuti daftar navigasi, divider, dan kontrol inline **Profile**, **Language**, serta **Sign out** merah di bagian bawah (tanpa popover bersarang di perangkat sentuh).
 - **Main Area Padding:** `p-4 sm:p-6 lg:p-8 print:p-0`.
 
-### 3.2 Page Container Width & Vertical Rhythm
+### 3.2 Page Container Width, Bento Grid & Vertical Rhythm
 
 | Jenis Halaman | Container Wajib | Contoh Route |
 |---|---|---|
-| **Standard Module Page** | `mx-auto max-w-[1200px] space-y-5` | `/`, `/documents`, `/permissions`, `/complaints`, `/announcements`, `/staff`, `/forms`, `/forms/new`, `/forms/[id]` |
-| **Wide Data Table Exception** | `mx-auto max-w-[1400px] space-y-5` | `/students`, `/forms/[id]/responses` (hanya jika tabel butuh ≥7 kolom penuh) |
+| **Full-Width Operations (Bento `v2.1`)** | `w-full space-y-5` (sejajar langsung di samping sidebar tanpa gutter kosong lebar) | `/` (Admin Dashboard), `/permissions` |
+| **Standard Module Page** | `mx-auto max-w-[1200px] space-y-5` (atau `w-full space-y-5` saat dimigrasikan ke `v2.1`) | `/documents`, `/complaints`, `/announcements`, `/staff`, `/forms`, `/forms/new`, `/forms/[id]` |
+| **Wide Data Table Exception** | `mx-auto max-w-[1400px] space-y-5` | `/students`, `/forms/[id]/responses` |
 | **Focused Detail / Settings** | `mx-auto max-w-3xl space-y-5` | `/profile` (wajib `mx-auto`, bukan rata kiri/kanan) |
 | **Public Form / Auth** | `min-h-dvh` · `mx-auto max-w-[560px]` (`/f/[id]`) · `mx-auto max-w-md` (`/change-password`) · `lg:grid-cols-2` (`/login`) | `/f/[id]`, `/login`, `/change-password` |
+
+**Unified 4-Column Bento Grid (`AdminDashboard`):**
+- Seluruh kartu dashboard berada di dalam **satu** grid `grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4`:
+  - Baris 1: 4 KPI card (`col-span-1` masing-masing).
+  - Baris 2: **Activity Overview** (`col-span-2 xl:col-span-3`, bar stadium melebar penuh `w-full` mengikuti lebar kolom, 4 rentang: `Today` 24-jam `00:00..21:00`, `This Week`, `This Month`, `This Year`) + **Task Progress** (`col-span-2 xl:col-span-1`, gauge setengah lingkaran).
+  - Baris 3: **Needs Your Action** (`col-span-2 xl:col-span-4`).
+- Susunan satu grid memastikan garis vertikal antara KPI ke-3/ke-4 (**On-leave / Inside Dorm**) lurus presisi dengan batas **Activity Overview / Task Progress**.
+- **Loading Antar Rentang Tanggal:** Perubahan rentang tanggal atau klik Refresh menampilkan skeleton blok penuh (`<CardBlock className="h-[19.375rem] rounded-card" />`) dengan warna terang `#EEF2F6`.
+
+**Permissions `v2.1` Pattern (`/permissions`):**
+- Header minimal (`Permissions` tanpa pill counter di judul) + Export CSV lingkaran + `Permission Settings` pill + tombol biru `+ New Permission` (tersedia untuk Student maupun Admin/Staff untuk membuat izin atas nama mahasiswa).
+- 4 KPI putih minimalis tanpa gradien/ring berwarna (`Active Journeys` menampilkan rincian 2 baris `domestic / international` di samping angka).
+- Toolbar kartu: Search pill di sisi `start`, dropdown **All statuses** (tanpa counter angka) dan **All types** di sisi `end` (bertumpuk `Search → Status → Type` di mobile).
+- Tabel 8 kolom terpisah (`Student | Room | Type | Destination | Dates & Transport | Status | Admin Note | Action`) pada `md+` dan Stacked Cards pada `< md`. Klik baris/kartu membuka **Permission Detail Dialog** (badge Type & Status di bagian atas kotak Destination/Trip Metadata, tombol tutup `✕` gelap di pojok kanan atas, tanpa tombol Close duplikat di footer).
 
 ### 3.3 Mobile-First & Responsive Rules (Base Target: `375px` Mobile)
 1. **Breakpoint Discipline (Tailwind Mobile-First):** Dilarang menulis aturan desktop dulu lalu menimpa untuk mobile; selalu tulis default mobile (`flex-col w-full gap-3`) lalu tingkatkan secara progresif dengan `sm:flex-row sm:w-auto sm:gap-4`, `md:`, `lg:`, dan `xl:`.
@@ -113,7 +136,7 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 3. **Touch Target Minimum (Mobile):**
    - Primary/Secondary CTA & Form buttons: `min-h-10 sm:h-9` (`40px` di mobile, `36px` di desktop); primary CTA pada form/dialog di mobile memakai `w-full sm:w-auto`.
    - Icon-only interactive buttons (navigasi, close, refresh, row actions): minimal `h-10 w-10 sm:h-9 sm:w-9` (target sentuh aman, tidak di bawah `40px` di mobile).
-   - Pill Tabs (`SegmentedTabs`): `h-9 sm:h-7` di mobile agar mudah diketuk jempol, tetap `max-w-full overflow-x-auto` dengan `snap-x` opsional (hindari `grid-cols-4` kaku pada `375px`).
+   - Pill Tabs (`SegmentedTabs` / Dashboard switchers): `h-8 sm:h-7` dengan `flex w-full sm:w-auto flex-wrap items-center gap-1 rounded-2xl sm:rounded-full bg-slate-100 p-1 sm:p-[0.1875rem]` agar seluruh tab langsung terlihat rapi dalam 1–2 baris di mobile tanpa scroll horizontal tersembunyi.
 4. **KPI Grid Mobile-First:**
    - Dashboard dengan 1 Hero KPI (`IqomahStatusCard`) + 3 KPI standar: gunakan `grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4` dengan Hero KPI `col-span-2 lg:col-span-1` sehingga seluruh KPI ringkas di layar `375px` tanpa mendorong `StudentHubCard` terlalu jauh ke bawah (*above the fold*).
    - Halaman dengan 4 KPI setara tanpa Hero: `grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4`.
@@ -144,7 +167,7 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 | `Card` | Permukaan utama `v2`: `rounded-[20px] border border-border bg-white shadow-card` dengan padding `p-4 sm:p-6`. |
 | `Tabs` | Tambahkan `variant="pill"` (default untuk Hub & filter halaman): track `inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-slate-100 p-[3px]` (opsional `snap-x`), trigger aktif `bg-white font-semibold text-slate-900 shadow-xs rounded-full h-9 sm:h-7 px-3 text-xs`. Wajib meneruskan `dir={dir ?? i18n?.dir}`. |
 | `Alert` | Tambahkan varian slim `v2` (`rounded-2xl px-4 py-3 text-xs`) untuk banner kontekstual (rose untuk missing docs/blocking, amber untuk expiring/warning). |
-| `Dialog` & `Sheet` | Wajib untuk semua modal, form pop-up, dan drawer (dilarang membuat overlay `fixed inset-0` custom). `DialogContent` wajib `w-[calc(100vw-2rem)] max-h-[90dvh] overflow-y-auto rounded-2xl`; `Sheet` dan sticky bottom bar wajib `pb-[max(1rem,env(safe-area-inset-bottom))]`. Wajib selalu menyertakan `<DialogDescription>` (untuk konten JSX non-string gunakan `<DialogDescription asChild><div className="...">{node}</div></DialogDescription>` agar patuh Radix `Slot`). Footer wajib memakai `flex flex-col-reverse gap-2 sm:flex-row sm:justify-end` (dilarang `sm:space-x-2`). |
+| `Dialog` & `Sheet` | Wajib untuk semua modal, form pop-up, dan drawer (dilarang membuat overlay `fixed inset-0` custom). `DialogContent` wajib `w-[calc(100vw-2rem)] max-h-[90dvh] overflow-y-auto rounded-2xl focus:outline-none` dengan tombol tutup `✕` kontras gelap (`text-slate-700 hover:text-slate-950 stroke-[2.2]`); `Sheet` dan sticky bottom bar wajib `pb-[max(1rem,env(safe-area-inset-bottom))]`. Wajib selalu menyertakan `<DialogDescription>` (untuk konten JSX non-string gunakan `<DialogDescription asChild><div className="...">{node}</div></DialogDescription>` agar patuh Radix `Slot`). Footer wajib memakai `flex flex-col-reverse gap-2 sm:flex-row sm:justify-end` (dilarang `sm:space-x-2`). |
 | `DropdownMenu` & `Select` | Wajib meneruskan `dir={i18n?.dir}` dan hanya memakai logical spacing (`ps-*`, `pe-*`, `start-*`, `end-*`, `ms-auto`). Indikator centang di `SelectItem` berada di `end-2`, bukan `right-2`. |
 | `PasswordInput` | Wajib dipakai untuk semua field password (termasuk pembuatan/reset akun di `/students` dan `/staff`), mewarisi `text-base sm:text-sm min-h-10 sm:h-9`. `aria-label` tombol toggle wajib menggunakan `t(...)`. |
 | `Table` (`components/ui/table.tsx` — **Wajib dibuat di P0**) | Wrapper tunggal untuk data table di layar: otomatis `overflow-x-auto`, header `bg-slate-50/70 text-xs font-semibold uppercase tracking-wide text-slate-500`, cell `px-4 py-3 text-sm text-slate-700`, row hover `hover:bg-slate-50/60`, border `border-b border-slate-100`. Wajib dipasangkan dengan Mobile Stacked Card (`md:hidden`) untuk semua daftar mahasiswa & tabel admin ≤5 kolom. |

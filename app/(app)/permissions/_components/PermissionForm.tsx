@@ -4,6 +4,7 @@ import { Controller } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import {
@@ -29,11 +30,22 @@ export function PermissionForm({
   const isEdit = mode === "edit";
   const {
     t,
+    lang,
+    isStaff,
     saving,
     isIqomahExpiringSoon,
     studentEditTarget,
     setOpenNew,
     setStudentEditTarget,
+    students,
+    selectedStudentId,
+    setSelectedStudentId,
+    staffInitialStatus,
+    setStaffInitialStatus,
+    staffInitialNote,
+    setStaffInitialNote,
+    staffRequireGeofence,
+    setStaffRequireGeofence,
     handleSubmit,
     onSubmit,
     control,
@@ -69,6 +81,34 @@ export function PermissionForm({
       className="space-y-4 pt-2"
       data-testid={isEdit ? "student-edit-form" : "permission-form"}
     >
+      {/* Staff/Admin: Select Student on whose behalf this permission is created */}
+      {!isEdit && isStaff && (
+        <div className="space-y-1.5">
+          <Label>
+            {t("student")} <span className="text-rose-600">*</span>
+          </Label>
+          <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
+            <SelectTrigger data-testid="permission-student-select">
+              <SelectValue
+                placeholder={lang === "ar" ? "اختر الطالب..." : "Select student..."}
+              />
+            </SelectTrigger>
+            <SelectContent className="max-h-64">
+              {students.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  <span>{s.full_name}</span>
+                  {s.room_number ? (
+                    <span className="ms-2 text-xs text-slate-400 tabular-nums">
+                      ({s.room_number})
+                    </span>
+                  ) : null}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
       {/* Permission Type Selection */}
       <div className="space-y-1.5">
         <Label>{t("permission_type")}</Label>
@@ -243,6 +283,66 @@ export function PermissionForm({
           <p className="text-xs text-rose-600">{activeErrors.reason.message}</p>
         )}
       </div>
+
+      {/* Staff/Admin: Initial Status & Optional Admin Note */}
+      {!isEdit && isStaff && (
+        <div className="space-y-3 rounded-2xl border border-border-subtle bg-slate-50/70 p-3.5">
+          <div className="space-y-1.5">
+            <Label>{t("status")}</Label>
+            <Select
+              value={staffInitialStatus}
+              onValueChange={(v) => setStaffInitialStatus(v as "APPROVED" | "PENDING" | "ACTIVE")}
+            >
+              <SelectTrigger data-testid="permission-initial-status-select">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="APPROVED">{t("APPROVED")}</SelectItem>
+                <SelectItem value="ACTIVE">{t("ACTIVE")}</SelectItem>
+                <SelectItem value="PENDING">{t("PENDING")}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>
+              {t("admin_note")}{" "}
+              <span className="text-xs font-normal text-muted-foreground">({t("optional")})</span>
+            </Label>
+            <Textarea
+              rows={2}
+              value={staffInitialNote}
+              onChange={(e) => setStaffInitialNote(e.target.value)}
+              placeholder={
+                lang === "ar" ? "ملاحظة إدارية اختيارية..." : "Optional admin note..."
+              }
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-slate-800">
+                {lang === "ar"
+                  ? "تفعيل التحقق الجغرافي (GPS) عند العودة"
+                  : "Require GPS Geofence on Return"}
+              </div>
+              <p className="text-[0.6875rem] text-slate-500">
+                {lang === "ar"
+                  ? "افتراضياً معطّل — فعّله إذا أردت التحقق من الموقع عند العودة."
+                  : "Off by default — enable if GPS return verification is required."}
+              </p>
+            </div>
+            <Switch
+              checked={staffRequireGeofence}
+              onCheckedChange={setStaffRequireGeofence}
+              aria-label={
+                lang === "ar"
+                  ? "تفعيل التحقق الجغرافي عند العودة"
+                  : "Require GPS Geofence on Return"
+              }
+              data-testid="perm-create-geofence-switch"
+            />
+          </div>
+        </div>
+      )}
 
       <DialogFooter className="pt-2">
         <Button

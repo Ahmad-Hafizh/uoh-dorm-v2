@@ -17,7 +17,7 @@ export const GET = handle(async () => {
     where: isStaff ? undefined : { studentId: session.user.id },
     orderBy: { createdAt: "desc" },
     include: {
-      student: { select: { user: { select: { name: true } } } },
+      student: { select: { roomNumber: true, phone: true, user: { select: { name: true } } } },
     },
   });
 
@@ -26,13 +26,19 @@ export const GET = handle(async () => {
   });
 });
 
-/** POST /api/permissions — STUDENT creates a new leave permission request. */
+/** POST /api/permissions — STUDENT creates own request, or ADMIN/STAFF creates on behalf of a student. */
 export const POST = handle(async (req: Request) => {
-  const session = await requireRole("STUDENT");
+  const session = await requireRole("STUDENT", "STAFF", "ADMIN");
+  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
   const parsed = createPermissionSchema.parse(await readJson(req));
 
+  const targetStudentId = isStaff ? parsed.student_id : session.user.id;
+  if (!targetStudentId) {
+    throw badRequest("Student is required");
+  }
+
   const student = await prisma.student.findUnique({
-    where: { userId: session.user.id },
+    where: { userId: targetStudentId },
     select: { userId: true },
   });
   if (!student) throw badRequest("Student profile not found");
@@ -43,6 +49,8 @@ export const POST = handle(async (req: Request) => {
 
   const startDate = parseIsoDateOnly(parsed.start_date)!;
   const endDate = parseIsoDateOnly(parsed.end_date)!;
+  const initialStatus = isStaff ? (parsed.status ?? "APPROVED") : "PENDING";
+  const now = new Date();
 
   const created = await prisma.permission.create({
     data: {
@@ -62,9 +70,18 @@ export const POST = handle(async (req: Request) => {
       startDate,
       endDate,
       reason: parsed.reason,
+      status: initialStatus,
+      ...(isStaff
+        ? {
+            handledById: session.user.id,
+            adminNote: parsed.admin_note ?? "",
+            requireGeofence: parsed.require_geofence ?? false,
+            ...(initialStatus === "ACTIVE" ? { startedAt: now } : {}),
+          }
+        : {}),
     },
     include: {
-      student: { select: { user: { select: { name: true } } } },
+      student: { select: { roomNumber: true, phone: true, user: { select: { name: true } } } },
     },
   });
 
