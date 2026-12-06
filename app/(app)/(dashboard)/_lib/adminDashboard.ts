@@ -1,4 +1,4 @@
-export type ActivityRange = "7d" | "30d";
+export type ActivityRange = "1d" | "7d" | "30d" | "1y";
 export type ActivityCategory = "all" | "permissions" | "documents" | "complaints" | "forms";
 
 export interface ActivityCounts {
@@ -13,6 +13,7 @@ export interface ActivityBucket {
   date: string;
   start_date: string;
   end_date: string;
+  label?: string;
   is_current: boolean;
   permissions: number;
   documents: number;
@@ -109,6 +110,14 @@ export interface IqomahExpiringItem {
   days_left: number;
 }
 
+export interface TaskProgress {
+  solved: number;
+  in_progress: number;
+  pending: number;
+  total: number;
+  solved_pct: number;
+}
+
 export interface DashboardData {
   total_students: number;
   student_stats: StudentStats;
@@ -116,6 +125,7 @@ export interface DashboardData {
   documents: { pending: number; in_progress?: number; completed: number };
   permissions_pending: number;
   activity_overview: ActivityOverview;
+  task_progress?: TaskProgress;
   overstay_permissions?: OverstayPermissionItem[];
   iqomah_expiring: IqomahExpiringItem[];
   recent_permissions_pending: PendingPermissionItem[];

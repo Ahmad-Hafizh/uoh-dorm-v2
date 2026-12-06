@@ -18,8 +18,19 @@ const riyadhDateFormatter = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
+const riyadhHourFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Riyadh",
+  hour: "2-digit",
+  hour12: false,
+});
+
 function toRiyadhIsoDate(date: Date): string {
   return riyadhDateFormatter.format(date);
+}
+
+function toRiyadhHour(date: Date): number {
+  const h = Number(riyadhHourFormatter.format(date));
+  return Number.isNaN(h) ? 0 : h % 24;
 }
 
 function addDaysIso(isoDate: string, deltaDays: number): string {
@@ -43,17 +54,45 @@ export const GET = handle(async (req: Request) => {
 
   const url = new URL(req.url);
   const rangeParam = url.searchParams.get("range");
-  const range: "7d" | "30d" = rangeParam === "30d" ? "30d" : "7d";
-  const bucketCount = 7;
-  const daysPerBucket = range === "30d" ? 4 : 1; // 7d -> 7x1d (7 days), 30d -> 7x4d (28 days)
-  const totalWindowDays = bucketCount * daysPerBucket;
+  const range: "1d" | "7d" | "30d" | "1y" =
+    rangeParam === "1d" || rangeParam === "30d" || rangeParam === "1y" ? rangeParam : "7d";
 
   const todayIso = todayInRiyadhIso();
   const todayUtc = parseIsoDateOnly(todayIso)!;
   const expiringCutoffUtc = new Date(todayUtc.getTime() + EXPIRING_WINDOW_DAYS * MS_PER_DAY);
 
-  const currentStartIso = addDaysIso(todayIso, -(totalWindowDays - 1));
-  const prevStartIso = addDaysIso(currentStartIso, -totalWindowDays);
+  const [todayYear, todayMonth] = todayIso.split("-").map(Number);
+  const currentHourSlot = Math.floor(toRiyadhHour(new Date()) / 3);
+  let bucketCount: number;
+  let currentStartIso: string;
+  let currentEndIso: string;
+  let prevStartIso: string;
+
+  if (range === "1d") {
+    bucketCount = 8; // 8 x 3-hour slots covering today (00:00..23:59 Riyadh)
+    currentStartIso = todayIso;
+    currentEndIso = todayIso;
+    prevStartIso = addDaysIso(todayIso, -1);
+  } else if (range === "30d") {
+    // One daily bar for every calendar day of the current month (28–31 days)
+    bucketCount = new Date(Date.UTC(todayYear, todayMonth, 0)).getUTCDate();
+    const mm = String(todayMonth).padStart(2, "0");
+    currentStartIso = `${todayYear}-${mm}-01`;
+    currentEndIso = `${todayYear}-${mm}-${String(bucketCount).padStart(2, "0")}`;
+    const prevMonthYear = todayMonth === 1 ? todayYear - 1 : todayYear;
+    const prevMonthNum = todayMonth === 1 ? 12 : todayMonth - 1;
+    prevStartIso = `${prevMonthYear}-${String(prevMonthNum).padStart(2, "0")}-01`;
+  } else if (range === "1y") {
+    bucketCount = 12; // 12 calendar months of the current year (Jan..Dec)
+    currentStartIso = `${todayYear}-01-01`;
+    currentEndIso = `${todayYear}-12-31`;
+    prevStartIso = `${todayYear - 1}-01-01`;
+  } else {
+    bucketCount = 7;
+    currentStartIso = addDaysIso(todayIso, -6);
+    currentEndIso = todayIso;
+    prevStartIso = addDaysIso(currentStartIso, -7);
+  }
   const queryStartDate = new Date(`${prevStartIso}T00:00:00+03:00`);
 
   const [
@@ -176,15 +215,15 @@ export const GET = handle(async (req: Request) => {
     }),
     prisma.permission.findMany({
       where: { createdAt: { gte: queryStartDate } },
-      select: { createdAt: true },
+      select: { createdAt: true, status: true },
     }),
     prisma.documentRequest.findMany({
       where: { createdAt: { gte: queryStartDate } },
-      select: { createdAt: true },
+      select: { createdAt: true, status: true },
     }),
     prisma.complaint.findMany({
       where: { createdAt: { gte: queryStartDate } },
-      select: { createdAt: true },
+      select: { createdAt: true, status: true },
     }),
     prisma.formSubmission.findMany({
       where: { submittedAt: { gte: queryStartDate } },
@@ -219,16 +258,46 @@ export const GET = handle(async (req: Request) => {
     completed: docMap.get("COMPLETED") ?? 0,
   };
 
-  // Build 7 activity buckets + previous-period comparison
+  // Build activity buckets: 1d (8x3h), 7d (7 days), 30d (28-31 days of month), 1y (12 months)
   type CategoryKey = "permissions" | "documents" | "complaints" | "forms";
+  const HOUR_LABELS = ["00:00", "03:00", "06:00", "09:00", "12:00", "15:00", "18:00", "21:00"];
   const buckets = Array.from({ length: bucketCount }, (_, i) => {
-    const startIso = addDaysIso(currentStartIso, i * daysPerBucket);
-    const endIso = addDaysIso(startIso, daysPerBucket - 1);
+    if (range === "1d") {
+      return {
+        date: `${todayIso}T${String(i * 3).padStart(2, "0")}:00`,
+        start_date: todayIso,
+        end_date: todayIso,
+        label: HOUR_LABELS[i],
+        is_current: i === currentHourSlot,
+        permissions: 0,
+        documents: 0,
+        complaints: 0,
+        forms: 0,
+        total: 0,
+      };
+    }
+    if (range === "1y") {
+      const m = i + 1;
+      const mm = String(m).padStart(2, "0");
+      const lastDay = new Date(Date.UTC(todayYear, m, 0)).getUTCDate();
+      return {
+        date: `${todayYear}-${mm}-01`,
+        start_date: `${todayYear}-${mm}-01`,
+        end_date: `${todayYear}-${mm}-${String(lastDay).padStart(2, "0")}`,
+        is_current: m === todayMonth,
+        permissions: 0,
+        documents: 0,
+        complaints: 0,
+        forms: 0,
+        total: 0,
+      };
+    }
+    const dayIso = addDaysIso(currentStartIso, i);
     return {
-      date: endIso,
-      start_date: startIso,
-      end_date: endIso,
-      is_current: i === bucketCount - 1,
+      date: dayIso,
+      start_date: dayIso,
+      end_date: dayIso,
+      is_current: dayIso === todayIso,
       permissions: 0,
       documents: 0,
       complaints: 0,
@@ -242,6 +311,7 @@ export const GET = handle(async (req: Request) => {
   const todayCounts = { all: 0, permissions: 0, documents: 0, complaints: 0, forms: 0 };
 
   const currentStartUtc = parseIsoDateOnly(currentStartIso)!;
+  const currentEndUtc = parseIsoDateOnly(currentEndIso)!;
   const prevStartUtc = parseIsoDateOnly(prevStartIso)!;
 
   const tally = (dates: Date[], key: CategoryKey) => {
@@ -253,13 +323,21 @@ export const GET = handle(async (req: Request) => {
         todayCounts[key] += 1;
         todayCounts.all += 1;
       }
-      if (dayUtc >= currentStartUtc && dayUtc <= todayUtc) {
-        const diffDays = Math.round((dayUtc.getTime() - currentStartUtc.getTime()) / MS_PER_DAY);
-        const idx = Math.min(bucketCount - 1, Math.max(0, Math.floor(diffDays / daysPerBucket)));
-        buckets[idx][key] += 1;
-        buckets[idx].total += 1;
-        totals[key] += 1;
-        totals.all += 1;
+      if (dayUtc >= currentStartUtc && dayUtc <= currentEndUtc) {
+        let idx = -1;
+        if (range === "1d") {
+          idx = Math.floor(toRiyadhHour(dt) / 3);
+        } else if (range === "1y") {
+          idx = Number(iso.slice(5, 7)) - 1;
+        } else {
+          idx = Math.round((dayUtc.getTime() - currentStartUtc.getTime()) / MS_PER_DAY);
+        }
+        if (idx >= 0 && idx < bucketCount) {
+          buckets[idx][key] += 1;
+          buckets[idx].total += 1;
+          totals[key] += 1;
+          totals.all += 1;
+        }
       } else if (dayUtc >= prevStartUtc && dayUtc < currentStartUtc) {
         prevTotals[key] += 1;
         prevTotals.all += 1;
@@ -285,6 +363,41 @@ export const GET = handle(async (req: Request) => {
     },
     today: todayCounts,
     buckets,
+  };
+
+  // Task progress within the active range across Permissions, Document Requests, and Complaints
+  const isInCurrentWindow = (dt: Date) => {
+    const dayUtc = parseIsoDateOnly(toRiyadhIsoDate(dt));
+    return dayUtc !== null && dayUtc >= currentStartUtc && dayUtc <= currentEndUtc;
+  };
+  let taskSolved = 0;
+  let taskInProgress = 0;
+  let taskPending = 0;
+  for (const r of permTimestamps) {
+    if (!isInCurrentWindow(r.createdAt)) continue;
+    if (r.status === "APPROVED" || r.status === "COMPLETED") taskSolved += 1;
+    else if (r.status === "ACTIVE") taskInProgress += 1;
+    else if (r.status === "PENDING") taskPending += 1;
+  }
+  for (const r of docTimestamps) {
+    if (!isInCurrentWindow(r.createdAt)) continue;
+    if (r.status === "COMPLETED") taskSolved += 1;
+    else if (r.status === "APPROVED" || r.status === "IN_PROGRESS") taskInProgress += 1;
+    else if (r.status === "PENDING") taskPending += 1;
+  }
+  for (const r of complaintTimestamps) {
+    if (!isInCurrentWindow(r.createdAt)) continue;
+    if (r.status === "RESOLVED") taskSolved += 1;
+    else if (r.status === "ASSIGNED" || r.status === "IN_PROGRESS") taskInProgress += 1;
+    else if (r.status === "PENDING") taskPending += 1;
+  }
+  const taskTotal = taskSolved + taskInProgress + taskPending;
+  const task_progress = {
+    solved: taskSolved,
+    in_progress: taskInProgress,
+    pending: taskPending,
+    total: taskTotal,
+    solved_pct: taskTotal > 0 ? Math.round((taskSolved / taskTotal) * 100) : 0,
   };
 
   // Overstay permissions: ACTIVE past endDate, or APPROVED past endDate that auto-started (>24h past startDate)
@@ -375,6 +488,7 @@ export const GET = handle(async (req: Request) => {
       documents,
       permissions_pending: permissionsPending,
       activity_overview,
+      task_progress,
       overstay_permissions,
       iqomah_expiring,
       recent_permissions_pending,
