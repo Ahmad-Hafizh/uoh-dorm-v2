@@ -1,9 +1,24 @@
 "use client";
 
+import { GraduationCap, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Plus, Search, Trash2, Pencil, GraduationCap } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { StudentsPageState } from "../_lib/useStudentsPage";
 
 export function ProgramsDialog({ state }: { state: StudentsPageState }) {
@@ -12,7 +27,6 @@ export function ProgramsDialog({ state }: { state: StudentsPageState }) {
     setProgramsModalOpen,
     t,
     openNewProgram,
-    lang,
     programSearch,
     setProgramSearch,
     programs,
@@ -20,107 +34,156 @@ export function ProgramsDialog({ state }: { state: StudentsPageState }) {
     deleteProgram,
     isAdmin,
   } = state;
+
+  const filteredPrograms = programs.filter((p) => {
+    if (!programSearch.trim()) return true;
+    const q = programSearch.toLowerCase();
+    return (
+      (p.nameAr ?? "").toLowerCase().includes(q) ||
+      (p.nameEn ?? "").toLowerCase().includes(q)
+    );
+  });
+
   return (
     <Dialog open={programsModalOpen} onOpenChange={setProgramsModalOpen}>
-      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <div className="flex items-center justify-between gap-4">
-            <DialogTitle className="text-lg font-bold flex items-center gap-2">
-              <GraduationCap className="h-5 w-5 text-indigo-600" />
-              {t("manage_programs")}
-            </DialogTitle>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader className="text-start pe-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <DialogTitle className="text-lg font-bold flex items-center gap-2">
+                <GraduationCap className="h-5 w-5 text-primary shrink-0" />
+                <span>{t("manage_programs")}</span>
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                {t("students_programs_dialog_desc")}
+              </DialogDescription>
+            </div>
             {isAdmin && (
               <Button
+                variant="pillPrimary"
                 size="sm"
                 onClick={openNewProgram}
-                className="gap-1.5"
+                className="gap-1.5 w-full sm:w-auto"
                 data-testid="add-new-program-btn"
               >
-                <Plus className="h-4 w-4" />
-                {t("add_program")}
+                <Plus className="h-3.5 w-3.5" />
+                <span>{t("add_program")}</span>
               </Button>
             )}
           </div>
         </DialogHeader>
 
-        {/* Search box for programs */}
-        <div className="relative pt-2">
-          <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        {/* Pill search box for programs */}
+        <div className="relative">
+          <Search className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <Input
-            placeholder={lang === "ar" ? "ابحث في البرامج الدراسية..." : "Search study programs..."}
+            placeholder={t("students_programs_search_placeholder")}
             value={programSearch}
             onChange={(e) => setProgramSearch(e.target.value)}
-            className="ps-9 text-xs"
+            className="rounded-full bg-white border-slate-200 shadow-control ps-9"
           />
         </div>
 
-        <div className="border rounded-md overflow-hidden mt-3">
-          <table className="w-full text-xs text-start">
-            <thead className="bg-slate-50 border-b text-slate-600 font-semibold">
-              <tr>
-                <th className="px-3 py-2.5 text-start">{t("program_name_ar")}</th>
-                <th className="px-3 py-2.5 text-start">{t("program_name_en")}</th>
-                {isAdmin && <th className="px-3 py-2.5 text-end w-24">{t("actions")}</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {programs
-                .filter((p) => {
-                  if (!programSearch.trim()) return true;
-                  const q = programSearch.toLowerCase();
-                  return (
-                    (p.nameAr ?? "").toLowerCase().includes(q) ||
-                    (p.nameEn ?? "").toLowerCase().includes(q)
-                  );
-                })
-                .map((p) => (
-                  <tr
-                    key={p.id}
-                    className="hover:bg-slate-50/70"
-                    data-testid={`program-row-${p.id}`}
-                  >
-                    <td className="px-3 py-2.5 font-medium text-slate-900" dir="rtl">
+        {filteredPrograms.length === 0 ? (
+          <EmptyState icon={GraduationCap} title={t("no_programs_found")} compact />
+        ) : (
+          <>
+            {/* Desktop Table (md+) */}
+            <div className="hidden md:block rounded-2xl border border-border-subtle overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>{t("program_name_ar")}</TableHead>
+                    <TableHead>{t("program_name_en")}</TableHead>
+                    {isAdmin && <TableHead className="text-end w-24">{t("actions")}</TableHead>}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredPrograms.map((p) => (
+                    <TableRow key={p.id} data-testid={`program-row-${p.id}`}>
+                      <TableCell className="font-medium text-slate-900" dir="rtl">
+                        {p.nameAr || "—"}
+                      </TableCell>
+                      <TableCell className="text-slate-700" dir="ltr">
+                        {p.nameEn || "—"}
+                      </TableCell>
+                      {isAdmin && (
+                        <TableCell className="text-end">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="text-slate-600 hover:text-primary"
+                              onClick={() => openEditProgram(p)}
+                              title={t("edit_program")}
+                              aria-label={t("edit_program")}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                              onClick={() => deleteProgram(p)}
+                              title={t("delete_program")}
+                              aria-label={t("delete_program")}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            {/* Mobile Stacked Cards (< md) */}
+            <div className="md:hidden space-y-2.5">
+              {filteredPrograms.map((p) => (
+                <div
+                  key={p.id}
+                  className="rounded-2xl border border-border-subtle bg-white p-3.5 shadow-control flex items-start justify-between gap-3"
+                  data-testid={`program-card-${p.id}`}
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="text-sm font-semibold text-slate-900 break-words" dir="rtl">
                       {p.nameAr || "—"}
-                    </td>
-                    <td className="px-3 py-2.5 text-slate-700" dir="ltr">
+                    </div>
+                    <div className="text-xs text-slate-600 break-words" dir="ltr">
                       {p.nameEn || "—"}
-                    </td>
-                    {isAdmin && (
-                      <td className="px-3 py-2.5 text-end">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 w-7 p-0 text-slate-600 hover:text-indigo-600"
-                            onClick={() => openEditProgram(p)}
-                            title={t("edit_program")}
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 w-7 p-0 text-slate-600 hover:text-destructive"
-                            onClick={() => deleteProgram(p)}
-                            title={t("delete_program")}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              {programs.length === 0 && (
-                <tr>
-                  <td colSpan={3} className="px-3 py-6 text-center text-muted-foreground">
-                    {t("no_programs_found")}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+                    </div>
+                  </div>
+                  {isAdmin && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="text-slate-600 hover:text-primary"
+                        onClick={() => openEditProgram(p)}
+                        title={t("edit_program")}
+                        aria-label={t("edit_program")}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                        onClick={() => deleteProgram(p)}
+                        title={t("delete_program")}
+                        aria-label={t("delete_program")}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -8,10 +8,10 @@ export function AnnouncementsPageSkeleton() {
   const { t } = useI18n();
   return (
     <PageSkeleton title={t("announcements")} actions={1} label={t("loading")}>
-      <div className="flex flex-wrap gap-3">
-        <FieldBlock className="flex-1 min-w-56" />
-        <FieldBlock className="w-44" />
-        <FieldBlock className="w-80" />
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <FieldBlock className="rounded-full sm:flex-1" />
+        <FieldBlock className="rounded-full sm:w-[200px]" />
+        <FieldBlock className="rounded-full sm:w-72" />
       </div>
       <div className="grid gap-4">
         <CardBlocks count={3} className="h-40" />

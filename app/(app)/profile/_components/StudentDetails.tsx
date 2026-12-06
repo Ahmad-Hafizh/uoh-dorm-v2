@@ -26,81 +26,59 @@ export function StudentDetails({ state }: { state: ProfilePageState }) {
     isStaffOrAdmin,
     adminNotes,
   } = state;
+
+  if (!isViewingStudent || !profile) return null;
+
   return (
-    <>
-      {isViewingStudent && (
-        <Card className="p-6 border-slate-200">
-          <div className="flex items-center justify-between mb-4">
-            <div className="text-xs font-semibold uppercase tracking-wider text-primary">
-              {t("student")} {t("profile")}
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={openEditModal}
-              className="h-7 px-2 text-xs text-muted-foreground hover:text-slate-900 gap-1.5"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-              <span>{lang === "ar" ? "تعديل" : t("edit")}</span>
-            </Button>
-          </div>
+    <Card className="p-4 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-bold tracking-tight text-slate-900">
+          {t("student")} {t("profile")}
+        </h2>
+        <Button
+          type="button"
+          variant="pillSecondary"
+          size="sm"
+          onClick={openEditModal}
+          className="gap-1.5"
+        >
+          <Pencil className="h-3.5 w-3.5" />
+          <span>{t("edit")}</span>
+        </Button>
+      </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 text-sm">
-            {/* Arabic Name & English Name */}
-            <Row label={lang === "ar" ? "الاسم بالعربي" : t("arabic_name")} value={arabicName} />
-            <Row
-              label={lang === "ar" ? "الاسم بالإنجليزية" : t("english_name")}
-              value={englishName}
-            />
+      <div className="grid gap-3 sm:grid-cols-2 text-sm">
+        {/* Arabic Name & English Name */}
+        <Row label={t("arabic_name")} value={arabicName} />
+        <Row label={t("english_name")} value={englishName} ltr />
 
-            {/* University ID & Arrival Date */}
-            <Row
-              label={lang === "ar" ? "الرقم الجامعي" : t("university_id")}
-              value={String(universityId)}
-            />
-            <Row label={lang === "ar" ? "تاريخ الوصول" : t("arrival_date")} value={arrivalDate} />
+        {/* University ID & Arrival Date */}
+        <Row label={t("university_id")} value={String(universityId)} ltr />
+        <Row label={t("arrival_date")} value={arrivalDate} ltr />
 
-            {/* Academic info */}
-            <Row
-              label={lang === "ar" ? "البرنامج الأكاديمي" : t("program")}
-              value={programStudy}
-            />
-            <Row
-              label={lang === "ar" ? "السنة الدراسية" : t("academic_year")}
-              value={academicYear}
-            />
+        {/* Academic info */}
+        <Row label={t("program")} value={programStudy} />
+        <Row label={t("academic_year")} value={academicYear} ltr />
 
-            {/* Conditional Residence Status: Room Number or Residence Address */}
-            {residenceStatus === "INSIDE_SAKAN" ? (
-              <Row label={lang === "ar" ? "رقم الغرفة" : t("room_number")} value={roomNumber} />
-            ) : (
-              <Row
-                label={lang === "ar" ? "عنوان السكن" : t("residence_address")}
-                value={address}
-              />
-            )}
+        {/* Conditional Residence Status: Room Number or Residence Address */}
+        {residenceStatus === "INSIDE_SAKAN" ? (
+          <Row label={t("room_number")} value={roomNumber} ltr />
+        ) : (
+          <Row label={t("residence_address")} value={address} />
+        )}
 
-            {/* Nationality & Phone */}
-            <Row
-              label={lang === "ar" ? "الجنسية" : t("nationality")}
-              value={profile?.nationality ? getCountryLabel(profile.nationality, lang) : "—"}
-            />
-            <Row
-              label={lang === "ar" ? "رقم الهاتف" : t("phone")}
-              value={profile?.phone || "—"}
-            />
+        {/* Nationality & Phone */}
+        <Row
+          label={t("nationality")}
+          value={profile.nationality ? getCountryLabel(profile.nationality, lang) : "—"}
+        />
+        <Row label={t("phone")} value={profile.phone || "—"} ltr />
 
-            {/* Role-Based Access: Render Admin Notes ONLY IF current session user has role === 'ADMIN' or role === 'STAFF' */}
-            {isStaffOrAdmin && (
-              <Row
-                label={lang === "ar" ? "ملاحظات" : t("admin_notes")}
-                value={adminNotes || "—"}
-                className="sm:col-span-2"
-              />
-            )}
-          </div>
-        </Card>
-      )}
-    </>
+        {/* Role-Based Access: Render Admin Notes ONLY IF current session user has role === 'ADMIN' or role === 'STAFF' */}
+        {isStaffOrAdmin && (
+          <Row label={t("admin_notes")} value={adminNotes || "—"} className="sm:col-span-2" />
+        )}
+      </div>
+    </Card>
   );
 }

@@ -3,7 +3,13 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { fileDownloadUrl, type FileMeta } from "@/components/shared/FileUpload";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Download, FileText, FileWarning, Loader2 } from "lucide-react";
 import { useI18n } from "@/context/I18nContext";
@@ -106,7 +112,7 @@ export function FileViewButton({
   className?: string;
   testid?: string;
 }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState(false);
   const [meta, setMeta] = useState<FileMeta | null>(null);
@@ -144,9 +150,14 @@ export function FileViewButton({
               <FileText className="h-4 w-4 text-primary shrink-0" />
               <span className="truncate">{meta?.original_filename || t("view")}</span>
             </DialogTitle>
+            <DialogDescription className="sr-only">
+              {meta?.original_filename || t("view")}
+            </DialogDescription>
           </DialogHeader>
           {error ? (
-            <p role="alert">Unable to load this file.</p>
+            <p role="alert" className="text-sm text-rose-700">
+              {t("unable_to_load_file")}
+            </p>
           ) : (
             <PreviewBody meta={meta} fileId={fileId} />
           )}
@@ -160,9 +171,7 @@ export function FileViewButton({
               rel="noreferrer"
               download
               data-testid="preview-download"
-              onClick={() =>
-                toast.success(lang === "ar" ? "بدأ تحميل الملف" : "Downloading file...")
-              }
+              onClick={() => toast.success(t("downloading_file"))}
             >
               <Button variant="outline" size="sm" className="gap-2">
                 <Download className="h-3.5 w-3.5" /> {t("view")}
@@ -176,7 +185,7 @@ export function FileViewButton({
 }
 
 export function FilePreview({ fileId, className = "" }: { fileId: string; className?: string }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const [meta, setMeta] = useState<FileMeta | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -217,7 +226,7 @@ export function FilePreview({ fileId, className = "" }: { fileId: string; classN
     return (
       <FileViewButton
         fileId={fileId}
-        className={`block text-left transition hover:opacity-95 ${className}`}
+        className={`block text-start transition hover:opacity-95 ${className}`}
         testid={`file-preview-${fileId}`}
       >
         <div className="group relative overflow-hidden rounded-lg border border-slate-200 bg-slate-50 shadow-xs hover:border-primary/40 transition">
@@ -246,7 +255,7 @@ export function FilePreview({ fileId, className = "" }: { fileId: string; classN
       data-testid={`file-preview-${fileId}`}
     >
       <div className="flex items-center gap-3 min-w-0">
-        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-red-100 text-red-600">
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-rose-100 text-rose-600">
           <FileText className="h-5 w-5" />
         </div>
         <div className="min-w-0">
@@ -269,9 +278,7 @@ export function FilePreview({ fileId, className = "" }: { fileId: string; classN
           target="_blank"
           rel="noreferrer"
           download={meta.original_filename}
-          onClick={() =>
-            toast.success(lang === "ar" ? "بدأ تحميل الملف" : "Downloading file...")
-          }
+          onClick={() => toast.success(t("downloading_file"))}
         >
           <Button variant="secondary" size="sm" className="h-8 gap-1.5 text-xs">
             <Download className="h-3.5 w-3.5" />

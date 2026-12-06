@@ -2,7 +2,11 @@
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useI18n } from "@/context/I18nContext";
+import { cn } from "@/lib/utils";
 import { Lock } from "lucide-react";
+
+const LTR_INPUT_TYPES = new Set(["date", "datetime-local", "email", "number", "tel", "url"]);
 
 export function EditField({
   label,
@@ -11,7 +15,8 @@ export function EditField({
   disabled = false,
   type = "text",
   required = false,
-  lockedLabel = "مغلق",
+  dir,
+  lockedLabel,
 }: {
   label: string;
   value: string;
@@ -19,26 +24,35 @@ export function EditField({
   disabled?: boolean;
   type?: string;
   required?: boolean;
+  dir?: "ltr" | "rtl";
   lockedLabel?: string;
 }) {
+  const { t } = useI18n();
+  const resolvedLockedLabel = lockedLabel ?? t("profile_locked_badge");
+  const resolvedDir = dir ?? (LTR_INPUT_TYPES.has(type) ? "ltr" : undefined);
+
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <Label className="text-xs">{label}</Label>
+      <div className="flex items-center justify-between gap-2">
+        <Label className="text-xs font-medium text-slate-700">{label}</Label>
         {disabled && (
-          <span className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200/60 px-1.5 py-0.5 rounded flex items-center gap-1 font-normal">
+          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
             <Lock className="h-2.5 w-2.5" />
-            {lockedLabel}
+            {resolvedLockedLabel}
           </span>
         )}
       </div>
       <Input
         type={type}
+        dir={resolvedDir}
         required={required && !disabled}
         disabled={disabled}
         value={value || ""}
         onChange={(e) => onChange(e.target.value)}
-        className={disabled ? "bg-slate-50 cursor-not-allowed opacity-75" : ""}
+        className={cn(
+          resolvedDir === "ltr" && "text-start tabular-nums",
+          disabled && "bg-slate-50 cursor-not-allowed opacity-75",
+        )}
       />
     </div>
   );

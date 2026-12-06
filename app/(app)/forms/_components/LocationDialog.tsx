@@ -1,13 +1,35 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { MapPicker, type LatLng } from "./MapPicker";
-import { FormSheet, RadiusControl } from "./FormPrimitives";
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import type { LatLng } from "@/components/shared/MapPicker";
+import { Skeleton } from "@/components/ui/skeleton";
+import { RadiusControl } from "./FormPrimitives";
+
+const MapPicker = dynamic(
+  () => import("@/components/shared/MapPicker").then((m) => m.MapPicker),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="h-full w-full rounded-none" />,
+  },
+);
 import { locate } from "@/lib/forms/location";
 import { MAX_RADIUS, MIN_RADIUS } from "@/lib/forms/geo";
 import { useI18n } from "@/context/I18nContext";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Bookmark, Crosshair, Keyboard, Loader2, Map as MapIcon, X } from "lucide-react";
+import { AlertTriangle, Bookmark, Crosshair, Keyboard, Loader2, Map as MapIcon, X } from "lucide-react";
 
 type Place = LatLng & { name: string; radius: number };
 const PLACES_KEY = "uoh-dorm:form-places";
@@ -35,8 +57,8 @@ const validLng = (n: number) => Number.isFinite(n) && Math.abs(n) <= 180;
 const round = (n: number) => Number(n.toFixed(7));
 
 /**
- * Full-screen interactive map + bottom sheet (side panel on desktop) matching UOH Form:
- * Input coordinates, Choose from map, Use my location, or pick a saved place.
+ * Interactive Radix Dialog with Leaflet map picker:
+ * Input coordinates, Choose from map, Use current GPS location, or pick a saved place.
  */
 export function LocationDialog({
   start = "menu",
@@ -51,7 +73,7 @@ export function LocationDialog({
   onConfirm: (p: LatLng, radius: number) => void;
   onClose: () => void;
 }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const [step, setStep] = useState<Step>(start);
   const [source, setSource] = useState<"map" | "gps" | "coords" | "saved">("map");
   const [pending, setPending] = useState<LatLng | null>(null);
@@ -62,16 +84,7 @@ export function LocationDialog({
   const [lng, setLng] = useState("");
   const [savePlace, setSavePlace] = useState(false);
   const [placeName, setPlaceName] = useState("");
-  const [places, setPlaces] = useState<Place[]>([]);
-
-  useEffect(() => {
-    setPlaces(loadPlaces());
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
+  const [places, setPlaces] = useState<Place[]>(() => loadPlaces());
 
   const back = () => {
     setError(null);
@@ -118,7 +131,7 @@ export function LocationDialog({
       const la = Number(lat);
       const lo = Number(lng);
       if (lat.trim() === "" || lng.trim() === "" || !validLat(la) || !validLng(lo)) {
-        setError(lang === "ar" ? "إحداثيات غير صالحة" : "Enter valid latitude and longitude");
+        setError(t("form_loc_invalid_coords"));
         return;
       }
       p = { latitude: round(la), longitude: round(lo) };
@@ -144,168 +157,149 @@ export function LocationDialog({
     step === "gps"
       ? t("acquiring_gps")
       : step === "map"
-        ? lang === "ar"
-          ? "اختر من الخريطة"
-          : "Choose from map"
+        ? t("form_loc_choose_map")
         : step === "coords"
-          ? lang === "ar"
-            ? "أدخل الإحداثيات المطلوبة"
-            : "Input your desired coordinates"
+          ? t("form_loc_input_coords_title")
           : step === "confirm"
             ? source === "gps"
-              ? lang === "ar"
-                ? "موقعك الحالي"
-                : "Your Location"
-              : lang === "ar"
-                ? "تعيين هذه النقطة كموقع للنموذج؟"
-                : "Set this point to be form location?"
-            : lang === "ar"
-              ? "تحديد الموقع"
-              : "Set location";
+              ? t("form_loc_your_location")
+              : t("form_loc_confirm_point")
+            : t("form_loc_set_title");
 
   return (
-    <div className="fixed inset-0 z-[2000] bg-[#f7f7f7]" role="presentation">
-      <div
-        className="absolute inset-x-0 top-0 transition-[bottom] duration-200 lg:!bottom-0 lg:start-[400px]"
-        style={{
-          bottom:
-            step === "map"
-              ? "min(190px,28dvh)"
-              : step === "menu" || step === "gps"
-                ? "min(270px,38dvh)"
-                : "min(440px,58dvh)",
-        }}
-      >
-        <MapPicker
-          className="h-full rounded-none"
-          point={typed ?? pending ?? initial}
-          radius={radius}
-          onChange={(p) => {
-            if (step === "coords") {
-              setLat(String(p.latitude));
-              setLng(String(p.longitude));
-              setPending(p);
-            } else if (step !== "gps") {
-              setAccuracy(null);
-              confirmAt(p, "map");
-            }
-          }}
-        />
-      </div>
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="max-w-2xl rounded-2xl p-4 sm:p-6">
+        <DialogHeader className="pe-8">
+          <DialogTitle className="text-slate-900">{heading}</DialogTitle>
+          <DialogDescription>{t("form_loc_set_desc")}</DialogDescription>
+        </DialogHeader>
 
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label={t("cancel")}
-        className="absolute end-4 top-4 z-[2200] h-11 w-11 rounded-full bg-white text-[#242427] shadow-[0_2px_8px_rgba(0,0,0,.22)] grid place-items-center hover:bg-slate-50"
-      >
-        <X className="h-5 w-5" />
-      </button>
-
-      <FormSheet backdrop={false} labelledBy="loc-sheet-title" onClose={step === "menu" ? onClose : back}>
-        <h2 id="loc-sheet-title" className="text-lg font-semibold text-[#242427] mb-4">
-          {heading}
-        </h2>
+        {/* Isolated Leaflet container with explicit height so panes stay contained */}
+        <div className="relative z-0 isolate h-[280px] sm:h-[340px] w-full overflow-hidden rounded-xl border border-border-subtle">
+          <MapPicker
+            className="h-full rounded-none"
+            point={typed ?? pending ?? initial}
+            radius={radius}
+            onChange={(p) => {
+              if (step === "coords") {
+                setLat(String(p.latitude));
+                setLng(String(p.longitude));
+                setPending(p);
+              } else if (step !== "gps") {
+                setAccuracy(null);
+                confirmAt(p, "map");
+              }
+            }}
+          />
+        </div>
 
         {error && (
-          <div className="mb-4 rounded-xl bg-[#fff6e5] px-4 py-3 text-xs text-[#7a4b00]">{error}</div>
+          <Alert variant="warning" size="slim">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription className="text-xs">{error}</AlertDescription>
+          </Alert>
         )}
 
         {step === "gps" && (
-          <div className="py-10 flex flex-col items-center gap-3 text-sm text-[#77777f]">
-            <Loader2 className="h-7 w-7 animate-spin text-[#0864fc]" />
+          <div className="flex flex-col items-center gap-3 py-6 text-sm text-slate-500">
+            <Loader2 className="h-7 w-7 animate-spin text-primary" />
             <span>{t("acquiring_gps")}</span>
           </div>
         )}
 
         {step === "map" && (
-          <div className="grid gap-3">
-            <div className="flex items-start gap-3 rounded-xl bg-[#f7f7f7] px-4 py-3.5 text-sm text-[#242427]">
-              <MapIcon className="h-4 w-4 text-[#0864fc] mt-0.5 shrink-0" />
+          <div className="space-y-3">
+            <div className="flex items-start gap-3 rounded-2xl border border-border-subtle bg-slate-50/80 px-4 py-3 text-sm text-slate-700">
+              <MapIcon className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
               <span>{t("form_pick_location")}</span>
             </div>
-            <button
-              type="button"
-              onClick={back}
-              className="min-h-12 w-full rounded-xl border-2 border-[#003b9e] bg-transparent text-[15px] font-semibold text-[#003b9e] hover:bg-[#003b9e]/5"
-            >
-              {t("cancel")}
-            </button>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={back} className="w-full sm:w-auto">
+                {t("cancel")}
+              </Button>
+            </DialogFooter>
           </div>
         )}
 
         {step === "menu" && (
-          <div className="grid gap-3">
+          <div className="space-y-3">
             {places.length > 0 && (
-              <div className="grid gap-2 mb-1">
-                <span className="text-xs font-semibold text-[#737373]">
-                  {lang === "ar" ? "الأماكن المحفوظة" : "Saved places"}
+              <div className="space-y-2">
+                <span className="text-xs font-semibold text-slate-500">
+                  {t("form_loc_saved_places")}
                 </span>
                 <div className="flex gap-2 overflow-x-auto pb-1">
                   {places.map((p) => (
-                    <span key={p.name} className="inline-flex shrink-0 items-center rounded-full bg-[#f7f7f7]">
-                      <button
+                    <span
+                      key={p.name}
+                      className="inline-flex shrink-0 items-center rounded-full border border-slate-200 bg-slate-50 ps-1 pe-1"
+                    >
+                      <Button
                         type="button"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#242427] hover:text-[#0864fc]"
+                        variant="ghost"
+                        size="sm"
+                        shape="pill"
+                        className="h-8 gap-1.5 px-2.5 text-xs font-medium text-slate-700 hover:bg-transparent hover:text-primary"
                         onClick={() => {
                           setRadius(p.radius);
                           confirmAt({ latitude: p.latitude, longitude: p.longitude }, "saved");
                         }}
                       >
-                        <Bookmark className="h-3.5 w-3.5 text-[#0864fc]" />
-                        {p.name}
-                      </button>
-                      <button
+                        <Bookmark className="h-3.5 w-3.5 text-primary" />
+                        <span>{p.name}</span>
+                      </Button>
+                      <Button
                         type="button"
-                        aria-label="Remove"
-                        className="pe-2.5 text-[#77777f] hover:text-destructive"
+                        variant="ghost"
+                        size="icon"
+                        shape="pill"
+                        aria-label={t("remove")}
+                        className="h-7 w-7 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                         onClick={() => {
                           const next = places.filter((x) => x.name !== p.name);
                           setPlaces(next);
                           storePlaces(next);
                         }}
                       >
-                        <X className="h-3 w-3" />
-                      </button>
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
                     </span>
                   ))}
                 </div>
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={startCoords}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-[#003b9e] bg-transparent text-[15px] font-semibold text-[#003b9e] hover:bg-[#003b9e]/5"
-            >
-              <Keyboard className="h-4 w-4" />
-              {lang === "ar" ? "إدخال الإحداثيات" : "Input coordinates"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setStep("map")}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-[#003b9e] bg-transparent text-[15px] font-semibold text-[#003b9e] hover:bg-[#003b9e]/5"
-            >
-              <MapIcon className="h-4 w-4" />
-              {lang === "ar" ? "الاختيار من الخريطة" : "Choose from map"}
-            </button>
-            <button
-              type="button"
-              onClick={useGps}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0864fc] text-[15px] font-semibold text-white hover:bg-[#0864fc]/90"
-            >
-              <Crosshair className="h-4 w-4" />
-              {t("use_current_location")}
-            </button>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <Button type="button" variant="outline" onClick={startCoords} className="w-full">
+                <Keyboard className="h-4 w-4" />
+                <span>{t("form_loc_input_coords")}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setStep("map")}
+                className="w-full"
+              >
+                <MapIcon className="h-4 w-4" />
+                <span>{t("form_loc_choose_map")}</span>
+              </Button>
+              <Button type="button" variant="default" onClick={useGps} className="w-full">
+                <Crosshair className="h-4 w-4" />
+                <span>{t("use_current_location")}</span>
+              </Button>
+            </div>
           </div>
         )}
 
         {(step === "confirm" || step === "coords") && (
-          <div className="grid gap-4">
-            <div className="grid grid-cols-2 gap-3">
-              <label className="grid gap-1.5 text-xs font-semibold text-[#737373]">
-                {t("latitude")}
-                <input
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="loc-lat" className="text-xs font-semibold text-slate-600">
+                  {t("latitude")}
+                </Label>
+                <Input
+                  id="loc-lat"
                   inputMode="decimal"
                   dir="ltr"
                   value={lat}
@@ -315,12 +309,15 @@ export function LocationDialog({
                     setLat(e.target.value);
                     setError(null);
                   }}
-                  className="min-h-11 rounded-xl bg-[#f7f7f7] px-3.5 text-sm font-medium tabular-nums text-[#242427] border border-transparent focus:border-[#0864fc] focus:outline-none"
+                  className="bg-white text-start font-mono tabular-nums"
                 />
-              </label>
-              <label className="grid gap-1.5 text-xs font-semibold text-[#737373]">
-                {t("longitude")}
-                <input
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="loc-lng" className="text-xs font-semibold text-slate-600">
+                  {t("longitude")}
+                </Label>
+                <Input
+                  id="loc-lng"
                   inputMode="decimal"
                   dir="ltr"
                   value={lng}
@@ -329,59 +326,61 @@ export function LocationDialog({
                     setLng(e.target.value);
                     setError(null);
                   }}
-                  className="min-h-11 rounded-xl bg-[#f7f7f7] px-3.5 text-sm font-medium tabular-nums text-[#242427] border border-transparent focus:border-[#0864fc] focus:outline-none"
+                  className="bg-white text-start font-mono tabular-nums"
                 />
-              </label>
+              </div>
             </div>
 
             {source === "gps" && accuracy !== null && (
-              <p className={`text-xs ${accuracy > 25 ? "text-[#a35b00]" : "text-[#77777f]"}`}>
-                ±{accuracy} m
+              <p
+                dir="ltr"
+                className={`text-xs font-medium tabular-nums ${
+                  accuracy > 25 ? "text-amber-700" : "text-slate-500"
+                }`}
+              >
+                ±{accuracy} {t("form_meter_unit")}
               </p>
             )}
 
-            <div className="grid gap-1.5">
-              <span className="text-xs font-semibold text-[#737373]">{t("radius_meters")}</span>
+            <div className="space-y-1.5">
+              <span className="text-xs font-semibold text-slate-600">{t("radius_meters")}</span>
               <RadiusControl value={radius} onChange={setRadius} />
             </div>
 
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-semibold text-[#737373]">
-                {lang === "ar" ? "حفظ هذا المكان؟" : "Save it?"}
-              </span>
-              <Switch checked={savePlace} onCheckedChange={setSavePlace} />
+              <Label htmlFor="loc-save-place" className="text-xs font-semibold text-slate-600">
+                {t("form_loc_save_place")}
+              </Label>
+              <Switch id="loc-save-place" checked={savePlace} onCheckedChange={setSavePlace} />
             </div>
 
             {savePlace && (
-              <input
-                placeholder={lang === "ar" ? "اسم المكان (مثال: المسجد، القاعة الرئيسية)" : "Location name (e.g. Main Hall)"}
+              <Input
+                placeholder={t("form_loc_place_placeholder")}
                 maxLength={60}
                 value={placeName}
                 onChange={(e) => setPlaceName(e.target.value)}
-                className="min-h-11 rounded-xl bg-[#f7f7f7] px-3.5 text-sm text-[#242427] border border-transparent focus:border-[#0864fc] focus:outline-none"
+                className="bg-white"
               />
             )}
 
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <button
+            <DialogFooter className="pt-1">
+              <Button type="button" variant="outline" onClick={back} className="w-full sm:w-auto">
+                {t("form_loc_choose_another")}
+              </Button>
+              <Button
                 type="button"
-                onClick={back}
-                className="min-h-12 rounded-xl border-2 border-[#003b9e] bg-transparent px-3 text-sm font-semibold text-[#003b9e] hover:bg-[#003b9e]/5"
-              >
-                {lang === "ar" ? "اختر موقعاً آخر" : "No, choose another"}
-              </button>
-              <button
-                type="button"
+                variant="default"
                 onClick={finish}
                 disabled={savePlace && !placeName.trim()}
-                className="min-h-12 rounded-xl bg-[#0864fc] px-3 text-sm font-semibold text-white hover:bg-[#0864fc]/90 disabled:opacity-50"
+                className="w-full sm:w-auto"
               >
-                {lang === "ar" ? "نعم، حفظ" : "Yes"}
-              </button>
-            </div>
+                {t("form_loc_confirm_save")}
+              </Button>
+            </DialogFooter>
           </div>
         )}
-      </FormSheet>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

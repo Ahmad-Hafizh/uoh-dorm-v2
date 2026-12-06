@@ -14,6 +14,7 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -33,29 +34,30 @@ export function NewTicketDialog({ state }: { state: ComplaintsPageState }) {
     setForm,
     categories,
     isStaff,
-    lang,
     submitting,
   } = state;
+
   return (
-    <Dialog open={openNew} onOpenChange={setOpenNew}>
-      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+    <Dialog open={openNew} onOpenChange={(o) => !submitting && setOpenNew(o)}>
+      <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <MessageSquareWarning className="h-5 w-5 text-primary" />
-            {t("new_ticket")}
+            <MessageSquareWarning className="h-5 w-5 text-primary shrink-0" />
+            <span>{t("new_ticket")}</span>
           </DialogTitle>
+          <DialogDescription>{t("complaints_new_ticket_desc")}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submitTicket} className="space-y-4 pt-2" data-testid="complaint-form">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">
-                {t("complaint_category")} <span className="text-destructive">*</span>
+                {t("complaint_category")} <span className="text-rose-600">*</span>
               </Label>
               <Select
                 value={form.category_id}
                 onValueChange={(v) => setForm({ ...form, category_id: v })}
               >
-                <SelectTrigger className="text-xs bg-white">
+                <SelectTrigger className="bg-white">
                   <SelectValue placeholder={t("complaint_category")} />
                 </SelectTrigger>
                 <SelectContent>
@@ -76,7 +78,7 @@ export function NewTicketDialog({ state }: { state: ComplaintsPageState }) {
                 value={form.priority}
                 onValueChange={(v) => setForm({ ...form, priority: v as ComplaintPriority })}
               >
-                <SelectTrigger className="text-xs bg-white">
+                <SelectTrigger className="bg-white">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -91,16 +93,13 @@ export function NewTicketDialog({ state }: { state: ComplaintsPageState }) {
 
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold">
-              {t("title")} <span className="text-destructive">*</span>
+              {t("title")} <span className="text-rose-600">*</span>
             </Label>
             <Input
               required
-              placeholder={
-                lang === "ar" ? "عنوان المشكلة بإيجاز..." : "Brief summary of the issue..."
-              }
+              placeholder={t("complaints_title_placeholder")}
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
-              className="text-xs"
             />
           </div>
 
@@ -110,23 +109,19 @@ export function NewTicketDialog({ state }: { state: ComplaintsPageState }) {
               placeholder={t("location_placeholder")}
               value={form.location_details}
               onChange={(e) => setForm({ ...form, location_details: e.target.value })}
-              className="text-xs"
             />
           </div>
 
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold">
-              {t("description")} <span className="text-destructive">*</span>
+              {t("description")} <span className="text-rose-600">*</span>
             </Label>
             <Textarea
               required
               rows={4}
-              placeholder={
-                lang === "ar" ? "اشرح المشكلة بالتفصيل..." : "Describe the problem in detail..."
-              }
+              placeholder={t("complaints_desc_placeholder")}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="text-xs"
             />
           </div>
 
@@ -140,12 +135,30 @@ export function NewTicketDialog({ state }: { state: ComplaintsPageState }) {
             />
           </div>
 
-          <DialogFooter className="gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setOpenNew(false)}>
+          <DialogFooter className="pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={submitting}
+              onClick={() => setOpenNew(false)}
+              className="w-full sm:w-auto"
+            >
               {t("cancel")}
             </Button>
-            <Button type="submit" disabled={submitting} data-testid="complaint-submit">
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : t("submit")}
+            <Button
+              type="submit"
+              disabled={submitting}
+              className="w-full sm:w-auto"
+              data-testid="complaint-submit"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>{t("perm_submitting")}</span>
+                </>
+              ) : (
+                t("submit")
+              )}
             </Button>
           </DialogFooter>
         </form>

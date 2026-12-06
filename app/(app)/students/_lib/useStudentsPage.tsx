@@ -31,8 +31,10 @@ export function useStudentsPage() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
   const [rows, setRows] = useState<Student[]>([]);
-  // true once the first load succeeded; until then pages show skeletons
+  // true once the first load attempt finished; until then pages show skeletons
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState("all");
   const [sortField, setSortField] = useState<SortField>("name");
@@ -107,7 +109,8 @@ export function useStudentsPage() {
       setPrograms(Array.isArray(data) ? data : []);
     } catch {}
   };
-  const load = async () => {
+  const load = async (isRetry = false) => {
+    if (isRetry) setRetrying(true);
     try {
       const [{ data: studentsData }, { data: programsData }, { data: settingsData }] =
         await Promise.all([
@@ -116,15 +119,25 @@ export function useStudentsPage() {
           api.get("/settings/system").catch(() => ({ data: null })),
         ]);
       setRows(studentsData);
-      setLoaded(true);
+      setLoadError(null);
       setPrograms(Array.isArray(programsData) ? programsData : []);
       if (settingsData && typeof settingsData === "object") {
         setSystemSettings((prev) => ({ ...prev, ...settingsData }));
       }
     } catch (e) {
-      if (loaded)
-        toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+      const msg = formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined);
+      if (!loaded || isRetry) {
+        setLoadError(msg);
+      } else {
+        toast.error(msg);
+      }
+    } finally {
+      setLoaded(true);
+      if (isRetry) setRetrying(false);
     }
+  };
+  const retryLoad = () => {
+    void load(true);
   };
   useEffect(() => {
     load();
@@ -142,11 +155,7 @@ export function useStudentsPage() {
   const saveProgram = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!programForm.nameAr.trim() || !programForm.nameEn.trim()) {
-      toast.error(
-        lang === "ar"
-          ? "يرجى إدخال اسم البرنامج بالعربية والإنجليزية"
-          : "Please provide both Arabic and English names",
-      );
+      toast.error(t("students_program_names_required"));
       return;
     }
     setSavingProgram(true);
@@ -266,9 +275,7 @@ export function useStudentsPage() {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const { password, ...updates } = payload;
         await api.patch(`/students/${editing.id}`, { ...updates, email: data.email?.trim() || null });
-        toast.success(
-          lang === "ar" ? "تم تحديث بيانات الطالب بنجاح" : "Student updated successfully",
-        );
+        toast.success(t("students_updated_toast"));
       } else {
         await api.post("/students", {
           email: data.email.trim(),
@@ -300,13 +307,13 @@ export function useStudentsPage() {
           ? null
           : data.universityId.trim().replace(/^[Ss]/, "");
         toast.success(
-          lang === "ar" ? "تمت إضافة الطالب بنجاح" : "Student created successfully",
+          t("students_created_toast"),
           initial
             ? {
-                description:
-                  lang === "ar"
-                    ? `كلمة المرور الأولية: ${initial} (يجب تغييرها عند أول دخول)`
-                    : `Initial password: ${initial} (must be changed at first sign-in)`,
+                description: t("students_created_initial_password_desc").replace(
+                  "{password}",
+                  initial,
+                ),
               }
             : undefined,
         );
@@ -330,7 +337,7 @@ export function useStudentsPage() {
     try {
       if (confirmTarget.kind === "student") {
         await api.delete(`/students/${encodeURIComponent(confirmTarget.student.id)}`);
-        toast.success(lang === "ar" ? "تم حذف الطالب" : "Student deleted");
+        toast.success(t("students_deleted_toast"));
         const deletedId = confirmTarget.student.id;
         setSelectedIds((prev) => {
           if (!prev.has(deletedId)) return prev;
@@ -385,9 +392,10 @@ export function useStudentsPage() {
         prev.map((r) => (r.id === student.id ? { ...r, academicStatus: newStatus } : r)),
       );
       toast.success(
-        lang === "ar"
-          ? `تم تحديث الحالة الأكاديمية إلى: ${newStatus === "ACTIVE" ? "منتظم" : "مجاز / مؤجل"}`
-          : `Academic status updated to ${newStatus === "ACTIVE" ? "Active" : "On Leave"}`,
+        t("students_academic_status_updated").replace(
+          "{status}",
+          newStatus === "ACTIVE" ? t("status_active") : t("status_on_leave"),
+        ),
       );
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
@@ -416,9 +424,10 @@ export function useStudentsPage() {
         prev.map((r) => (r.id === selectedStudentForResidence.id ? { ...r, ...updates } : r)),
       );
       toast.success(
-        lang === "ar"
-          ? `تم تحديث حالة السكن إلى: ${residenceFormStatus === "INSIDE_SAKAN" ? "داخل السكن" : "خارج السكن"}`
-          : `Residence status updated to ${residenceFormStatus === "INSIDE_SAKAN" ? "Inside Dorm" : "Outside Dorm"}`,
+        t("students_residence_status_updated").replace(
+          "{status}",
+          residenceFormStatus === "INSIDE_SAKAN" ? t("inside_sakan") : t("outside_sakan"),
+        ),
       );
       setResidenceModalOpen(false);
     } catch (e) {
@@ -526,7 +535,7 @@ export function useStudentsPage() {
         break;
     }
 
-    const comparison = valA.localeCompare(valB, lang === "ar" ? "ar" : "en", {
+    const comparison = valA.localeCompare(valB, lang, {
       numeric: true,
       sensitivity: "base",
     });
@@ -690,6 +699,9 @@ export function useStudentsPage() {
 
   return {
     loaded,
+    loadError,
+    retrying,
+    retryLoad,
     t,
     lang,
     user,

@@ -5,8 +5,17 @@ import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { FileThumb } from "@/components/shared/FilePreview";
 import { fileDownloadUrl } from "@/components/shared/FileUpload";
 import { AlertTriangle, Download, FileText, Search } from "lucide-react";
@@ -236,9 +245,7 @@ function resolveDocForStudent(s: StudentProfile, dt: DocumentTypeItem): Resolved
     .map((d) => d.fileId ?? d.fileUrl)
     .filter((v): v is string => !!v);
 
-  const wrap = (
-    base: Omit<ResolvedStudentDoc, "fileRefs">,
-  ): ResolvedStudentDoc => ({
+  const wrap = (base: Omit<ResolvedStudentDoc, "fileRefs">): ResolvedStudentDoc => ({
     ...base,
     fileRefs: allFileRefs.length > 0 ? allFileRefs : base.fileRef ? [base.fileRef] : [],
   });
@@ -331,15 +338,22 @@ function daysUntil(dateStr?: string | null): number | null {
   return Math.ceil((d.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
 }
 
-function ExpiryCell({ date, ar }: { date?: string | null; ar: boolean }) {
+function ExpiryCell({
+  date,
+  t,
+}: {
+  date?: string | null;
+  t: (key: string) => string;
+}) {
   if (!date) return <span className="text-slate-400">—</span>;
   const days = daysUntil(date);
   const formatted = String(date).slice(0, 10);
   if (days !== null && days < 0) {
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-medium text-red-600 tabular-nums">
+      <span className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 tabular-nums">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-        {formatted} ({ar ? "منتهي" : "Expired"})
+        <span dir="ltr">{formatted}</span>
+        <span>({t("expired")})</span>
       </span>
     );
   }
@@ -347,17 +361,22 @@ function ExpiryCell({ date, ar }: { date?: string | null; ar: boolean }) {
     return (
       <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 tabular-nums">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-        {formatted} ({days}d)
+        <span dir="ltr">{formatted}</span>
+        <span>({t("doc_dir_days_short").replace("{days}", String(days))})</span>
       </span>
     );
   }
-  return <span className="text-[13px] text-slate-700 tabular-nums">{formatted}</span>;
+  return (
+    <span dir="ltr" className="inline-block text-[13px] text-slate-700 tabular-nums">
+      {formatted}
+    </span>
+  );
 }
 
 /**
  * Admin / Staff Tab 2: Student Documents by Document Type.
  * Each sub-tab represents a DocumentType (Passport, Iqomah, University Card, IBAN, custom types...)
- * and renders a clean, focused table showing only that document type's columns per student.
+ * and renders a clean, focused table on desktop + stacked cards on mobile.
  */
 export function StudentDocumentsDirectory({ state }: { state: DocumentsPageState }) {
   const { studentsList, documentTypes, lang, t } = state;
@@ -377,10 +396,14 @@ export function StudentDocumentsDirectory({ state }: { state: DocumentsPageState
     "all",
   );
 
-  const activeDocType =
-    docTabs.find((dt) => dt.code === selectedCode) ?? docTabs[0];
-
+  const activeDocType = docTabs.find((dt) => dt.code === selectedCode) ?? docTabs[0];
   const isResidency = activeDocType.code === "RESIDENCY";
+  const numberColumnLabel =
+    activeDocType.code === "PASSPORT"
+      ? t("passport_number")
+      : isResidency
+        ? t("doc_dir_identity_no")
+        : t("doc_number_label");
 
   const rowsWithDoc = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -434,18 +457,9 @@ export function StudentDocumentsDirectory({ state }: { state: DocumentsPageState
     return rowsWithDoc;
   }, [rowsWithDoc, statusFilter, activeDocType.hasExpiryDate]);
 
-  // Calculate dynamic colSpan for empty state
-  const colCount =
-    3 + // Student Id + Student + File
-    (activeDocType.hasNumber ? 1 : 0) +
-    (isResidency ? 1 : 0) +
-    (activeDocType.hasIssueDate ? 1 : 0) +
-    (activeDocType.hasExpiryDate ? 1 : 0) +
-    (activeDocType.hasIssuedBy ? 1 : 0);
-
   const exportCsv = () => {
     if (visibleRows.length === 0) {
-      toast.error(ar ? "لا توجد بيانات للتصدير" : "No rows to export");
+      toast.error(t("doc_dir_no_rows_export"));
       return;
     }
     try {
@@ -457,30 +471,16 @@ export function StudentDocumentsDirectory({ state }: { state: DocumentsPageState
       };
 
       const headers: string[] = [
-        ar ? "الرقم الجامعي" : "Student ID",
-        ar ? "الاسم بالعربي" : "Arabic Name",
-        ar ? "الاسم بالإنجليزية" : "English Name",
+        t("doc_dir_student_id"),
+        t("doc_dir_arabic_name"),
+        t("doc_dir_english_name"),
       ];
-      if (activeDocType.hasNumber) {
-        headers.push(
-          activeDocType.code === "PASSPORT"
-            ? ar
-              ? "رقم الجواز"
-              : "Passport Number"
-            : isResidency
-              ? ar
-                ? "رقم الهوية"
-                : "Identity No."
-              : ar
-                ? "الرقم"
-                : "Number",
-        );
-      }
-      if (isResidency) headers.push(ar ? "نوع الهوية" : "Identity Type");
-      if (activeDocType.hasIssueDate) headers.push(ar ? "تاريخ الإصدار" : "Issue Date");
-      if (activeDocType.hasExpiryDate) headers.push(ar ? "تاريخ الانتهاء" : "Expiry Date");
-      if (activeDocType.hasIssuedBy) headers.push(ar ? "جهة الإصدار" : "Issuing Office");
-      headers.push(ar ? "رابط الملف" : "File URL");
+      if (activeDocType.hasNumber) headers.push(numberColumnLabel);
+      if (isResidency) headers.push(t("doc_dir_identity_type"));
+      if (activeDocType.hasIssueDate) headers.push(t("doc_issue_date"));
+      if (activeDocType.hasExpiryDate) headers.push(t("doc_expiry_date"));
+      if (activeDocType.hasIssuedBy) headers.push(t("issuing_office"));
+      headers.push(t("doc_dir_file_url_col"));
 
       const origin = typeof window !== "undefined" ? window.location.origin : "";
       const toAbsoluteFileUrl = (ref: string) =>
@@ -500,13 +500,9 @@ export function StudentDocumentsDirectory({ state }: { state: DocumentsPageState
           if (isResidency) {
             cols.push(
               doc.residencyType === "STUDENT_VISA"
-                ? ar
-                  ? "فيزا تعليمية"
-                  : "Student Visa"
+                ? t("residency_student_visa")
                 : doc.residencyType === "IQOMAH"
-                  ? ar
-                    ? "إقامة"
-                    : "Iqomah"
+                  ? t("residency_iqomah")
                   : "",
             );
           }
@@ -534,22 +530,22 @@ export function StudentDocumentsDirectory({ state }: { state: DocumentsPageState
       a.click();
       URL.revokeObjectURL(url);
 
-      const typeLabel = ar
-        ? activeDocType.nameAr || activeDocType.nameEn
-        : activeDocType.nameEn;
+      const typeLabel = ar ? activeDocType.nameAr || activeDocType.nameEn : activeDocType.nameEn;
       toast.success(
-        ar
-          ? `تم تحميل قائمة ${typeLabel} (${visibleRows.length})`
-          : `Downloaded ${typeLabel} CSV (${visibleRows.length} rows)`,
+        t("doc_dir_csv_downloaded")
+          .replace("{label}", typeLabel)
+          .replace("{count}", String(visibleRows.length)),
       );
     } catch {
-      toast.error(ar ? "فشل تصدير الملف" : "Failed to export CSV");
+      toast.error(t("doc_dir_csv_failed"));
     }
   };
 
+  const docLabel = ar ? activeDocType.nameAr || activeDocType.nameEn : activeDocType.nameEn;
+
   return (
     <div className="space-y-4 print:hidden" data-testid="student-documents-directory">
-      {/* Per-Document-Type Tabs (Passport | Iqomah | University Card | Bank IBAN | ...) */}
+      {/* Per-Document-Type Pill Tabs */}
       <Tabs
         value={activeDocType.code}
         onValueChange={(code) => {
@@ -557,12 +553,11 @@ export function StudentDocumentsDirectory({ state }: { state: DocumentsPageState
           setStatusFilter("all");
         }}
       >
-        <TabsList className="bg-white border border-slate-200/80 h-auto p-1 gap-1 rounded-xl flex-wrap justify-start">
+        <TabsList variant="pill">
           {docTabs.map((dt) => (
             <TabsTrigger
               key={dt.code}
               value={dt.code}
-              className="h-8 px-3 text-xs rounded-lg data-[state=active]:bg-slate-900 data-[state=active]:text-white"
               data-testid={`vault-tab-${dt.code.toLowerCase()}`}
             >
               {ar ? dt.nameAr || dt.nameEn : dt.nameEn}
@@ -572,16 +567,14 @@ export function StudentDocumentsDirectory({ state }: { state: DocumentsPageState
       </Tabs>
 
       {/* Search + File/Expiry Filter Toolbar */}
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="relative w-full sm:w-64">
-          <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Search className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <Input
-            placeholder={
-              ar ? "بحث بالرقم الجامعي، الاسم، الرقم..." : "Search ID, student name, number..."
-            }
+            placeholder={t("doc_dir_search_placeholder")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="ps-9 h-9 bg-white rounded-lg border-slate-200 text-xs"
+            className="ps-9 rounded-full bg-white border-slate-200 shadow-control"
             data-testid="student-docs-search"
           />
         </div>
@@ -591,36 +584,39 @@ export function StudentDocumentsDirectory({ state }: { state: DocumentsPageState
           onValueChange={(v) =>
             setStatusFilter(v as "all" | "uploaded" | "missing" | "expiring")
           }
+          className="max-w-full"
         >
-          <TabsList className="bg-slate-100/90 h-9 p-1 gap-0.5 rounded-lg">
-            <TabsTrigger value="all" className="gap-1.5 h-7 px-2.5 text-xs rounded-md">
-              {t("all")}
-              <span className="text-[10px] rounded-full bg-white px-1.5 py-0.5 tabular-nums font-semibold text-slate-600">
+          <TabsList variant="pill">
+            <TabsTrigger value="all">
+              <span>{t("all")}</span>
+              <span className="text-[10px] rounded-full bg-slate-200/80 px-1.5 py-0.5 tabular-nums font-semibold text-slate-700">
                 {counts.all}
               </span>
             </TabsTrigger>
-            <TabsTrigger value="uploaded" className="gap-1.5 h-7 px-2.5 text-xs rounded-md">
-              {ar ? "مرفوع" : "Uploaded"}
+            <TabsTrigger value="uploaded">
+              <span>{t("doc_dir_uploaded")}</span>
               <span className="text-[10px] rounded-full bg-emerald-100 text-emerald-700 px-1.5 py-0.5 tabular-nums font-semibold">
                 {counts.uploaded}
               </span>
             </TabsTrigger>
-            <TabsTrigger value="missing" className="gap-1.5 h-7 px-2.5 text-xs rounded-md">
-              {ar ? "ناقص" : "Missing"}
+            <TabsTrigger value="missing">
+              <span>{t("doc_dir_missing")}</span>
               <span
                 className={`text-[10px] rounded-full px-1.5 py-0.5 tabular-nums font-semibold ${
-                  counts.missing ? "bg-red-100 text-red-700" : "bg-white text-slate-600"
+                  counts.missing ? "bg-rose-100 text-rose-700" : "bg-slate-200/80 text-slate-700"
                 }`}
               >
                 {counts.missing}
               </span>
             </TabsTrigger>
             {activeDocType.hasExpiryDate && (
-              <TabsTrigger value="expiring" className="gap-1.5 h-7 px-2.5 text-xs rounded-md">
-                {ar ? "ينتهي قريبًا" : "Expiring ≤30d"}
+              <TabsTrigger value="expiring">
+                <span>{t("doc_dir_expiring_30d")}</span>
                 <span
                   className={`text-[10px] rounded-full px-1.5 py-0.5 tabular-nums font-semibold ${
-                    counts.expiring ? "bg-amber-100 text-amber-800" : "bg-white text-slate-600"
+                    counts.expiring
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-slate-200/80 text-slate-700"
                   }`}
                 >
                   {counts.expiring}
@@ -632,196 +628,239 @@ export function StudentDocumentsDirectory({ state }: { state: DocumentsPageState
 
         <Button
           type="button"
-          variant="outline"
-          size="sm"
+          variant="pillSecondary"
           onClick={exportCsv}
           disabled={visibleRows.length === 0}
-          className="h-9 rounded-lg bg-white border-slate-200 text-xs font-medium gap-1.5 sm:ms-auto"
+          className="w-full sm:w-auto gap-1.5 sm:ms-auto"
           data-testid="export-student-docs-csv"
         >
           <Download className="h-3.5 w-3.5" />
-          <span>{ar ? "تصدير القائمة CSV" : "Download CSV"}</span>
+          <span>{t("doc_dir_export_csv")}</span>
         </Button>
       </div>
 
-      {/* Focused Single-Document-Type Table */}
-      <Card className="rounded-xl border-slate-200/80 bg-white shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50/80 text-slate-600 text-xs">
-              <tr>
-                <th className="text-start px-4 py-3 font-medium whitespace-nowrap">
-                  {ar ? "الرقم الجامعي" : "Student Id"}
-                </th>
-                <th className="text-start px-4 py-3 font-medium whitespace-nowrap">
-                  {ar ? "الطالب" : t("student")}
-                </th>
-                {activeDocType.hasNumber && (
-                  <th className="text-start px-4 py-3 font-medium whitespace-nowrap">
-                    {activeDocType.code === "PASSPORT"
-                      ? ar
-                        ? "رقم الجواز"
-                        : "Passport Number"
-                      : isResidency
-                        ? ar
-                          ? "رقم الهوية"
-                          : "Identity No."
-                        : ar
-                          ? "الرقم"
-                          : "Number"}
-                  </th>
-                )}
-                {isResidency && (
-                  <th className="text-start px-4 py-3 font-medium whitespace-nowrap">
-                    {ar ? "النوع" : "Type"}
-                  </th>
-                )}
-                {activeDocType.hasIssueDate && (
-                  <th className="text-start px-4 py-3 font-medium whitespace-nowrap">
-                    {ar ? "تاريخ الإصدار" : "Issue Date"}
-                  </th>
-                )}
-                {activeDocType.hasExpiryDate && (
-                  <th className="text-start px-4 py-3 font-medium whitespace-nowrap">
-                    {ar ? "تاريخ الانتهاء" : "Expiry Date"}
-                  </th>
-                )}
-                {activeDocType.hasIssuedBy && (
-                  <th className="text-start px-4 py-3 font-medium whitespace-nowrap">
-                    {ar ? "جهة الإصدار" : "Issuing Office"}
-                  </th>
-                )}
-                <th className="text-start px-4 py-3 font-medium whitespace-nowrap">
-                  {ar ? "الملف" : "File"}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRows.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={colCount}
-                    className="px-4 py-14 text-center text-muted-foreground text-sm"
-                  >
-                    <FileText className="h-7 w-7 mx-auto mb-2 opacity-40" />
-                    {t("no_data")}
-                  </td>
-                </tr>
-              )}
-              {visibleRows.map(({ student: s, doc }) => {
-                const sid = s.id || s.user_id || "";
-                const arabicName = s.arabicName || s.full_name || "—";
-                const englishName = s.englishName || "";
-                const univId = s.universityId || s.university_id || "—";
-                const docLabel = ar
-                  ? activeDocType.nameAr || activeDocType.nameEn
-                  : activeDocType.nameEn;
+      {visibleRows.length === 0 ? (
+        <EmptyState
+          icon={FileText}
+          title={t("no_data")}
+          description={t("doc_empty_directory")}
+        />
+      ) : (
+        <>
+          {/* Mobile Stacked Cards (< md) */}
+          <div className="space-y-3 md:hidden">
+            {visibleRows.map(({ student: s, doc }) => {
+              const sid = s.id || s.user_id || "";
+              const arabicName = s.arabicName || s.full_name || "—";
+              const englishName = s.englishName || "";
+              const univId = s.universityId || s.university_id || "—";
 
-                return (
-                  <tr
-                    key={sid}
-                    className="border-t border-slate-100 hover:bg-slate-50/60 transition-colors"
-                  >
-                    {/* Student Id */}
-                    <td className="px-4 py-3.5 whitespace-nowrap font-medium text-slate-800 tabular-nums text-[13px]">
-                      {univId}
-                    </td>
-
-                    {/* Student Name */}
-                    <td className="px-4 py-3.5">
-                      <div className="leading-snug">
-                        <div className="font-medium text-slate-900 text-[13px]">{arabicName}</div>
-                        {englishName && englishName !== arabicName && (
-                          <div className="text-xs text-slate-500 mt-0.5">{englishName}</div>
-                        )}
+              return (
+                <Card key={sid} className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-slate-900 truncate">
+                        {arabicName}
                       </div>
-                    </td>
-
-                    {/* Document Number */}
-                    {activeDocType.hasNumber && (
-                      <td className="px-4 py-3.5 whitespace-nowrap text-[13px] text-slate-700 tabular-nums">
-                        {doc.number || "—"}
-                      </td>
-                    )}
-
-                    {/* Residency Type Badge */}
-                    {isResidency && (
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        {doc.residencyType ? (
-                          <Badge
-                            variant="outline"
-                            className={`text-[11px] rounded-md ${
-                              doc.residencyType === "STUDENT_VISA"
-                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                : "border-blue-200 bg-blue-50 text-blue-700"
-                            }`}
-                          >
-                            {doc.residencyType === "STUDENT_VISA"
-                              ? ar
-                                ? "فيزا تعليمية"
-                                : "Student Visa"
-                              : ar
-                                ? "إقامة"
-                                : "Iqomah"}
-                          </Badge>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-                    )}
-
-                    {/* Issue Date */}
-                    {activeDocType.hasIssueDate && (
-                      <td className="px-4 py-3.5 whitespace-nowrap text-[13px] text-slate-700 tabular-nums">
-                        {doc.issuedAt ? String(doc.issuedAt).slice(0, 10) : "—"}
-                      </td>
-                    )}
-
-                    {/* Expiry Date */}
-                    {activeDocType.hasExpiryDate && (
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <ExpiryCell date={doc.expiresAt} ar={ar} />
-                      </td>
-                    )}
-
-                    {/* Issuing Office */}
-                    {activeDocType.hasIssuedBy && (
-                      <td className="px-4 py-3.5 text-[13px] text-slate-700">
-                        {doc.issuedBy || "—"}
-                      </td>
-                    )}
-
-                    {/* File Preview (supports multiple delivered files for Visas/Letters/Tickets) */}
-                    <td className="px-4 py-3.5 whitespace-nowrap">
-                      {doc.fileRefs.length > 0 ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          {doc.fileRefs.map((ref, idx) => (
-                            <FileThumb
-                              key={`${ref}-${idx}`}
-                              fileId={ref}
-                              label={
-                                doc.fileRefs.length > 1 ? `${docLabel} #${idx + 1}` : docLabel
-                              }
-                              testid={`dir-${activeDocType.code.toLowerCase()}-${sid}-${idx}`}
-                            />
-                          ))}
-                        </div>
-                      ) : (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] border-red-200 bg-red-50/70 text-red-600"
-                        >
-                          {ar ? "غير مرفوع" : "Missing"}
-                        </Badge>
+                      {englishName && englishName !== arabicName && (
+                        <div className="text-xs text-slate-500 truncate">{englishName}</div>
                       )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+                      <div
+                        dir="ltr"
+                        className="mt-1 inline-block text-xs font-mono font-medium text-slate-600 tabular-nums"
+                      >
+                        {univId}
+                      </div>
+                    </div>
+                    {isResidency && doc.residencyType && (
+                      <StatusBadge
+                        status={doc.residencyType === "STUDENT_VISA" ? "student_visa" : "iqomah"}
+                      />
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 text-xs border-t border-slate-100 pt-2.5">
+                    {activeDocType.hasNumber && (
+                      <div>
+                        <span className="text-[11px] text-slate-500 block">
+                          {numberColumnLabel}
+                        </span>
+                        <span
+                          dir="ltr"
+                          className="inline-block font-medium text-slate-800 tabular-nums mt-0.5"
+                        >
+                          {doc.number || "—"}
+                        </span>
+                      </div>
+                    )}
+                    {activeDocType.hasIssueDate && (
+                      <div>
+                        <span className="text-[11px] text-slate-500 block">
+                          {t("doc_issue_date")}
+                        </span>
+                        <span
+                          dir="ltr"
+                          className="inline-block font-medium text-slate-800 tabular-nums mt-0.5"
+                        >
+                          {doc.issuedAt ? String(doc.issuedAt).slice(0, 10) : "—"}
+                        </span>
+                      </div>
+                    )}
+                    {activeDocType.hasExpiryDate && (
+                      <div>
+                        <span className="text-[11px] text-slate-500 block">
+                          {t("doc_expiry_date")}
+                        </span>
+                        <div className="mt-0.5">
+                          <ExpiryCell date={doc.expiresAt} t={t} />
+                        </div>
+                      </div>
+                    )}
+                    {activeDocType.hasIssuedBy && (
+                      <div>
+                        <span className="text-[11px] text-slate-500 block">
+                          {t("issuing_office")}
+                        </span>
+                        <span className="font-medium text-slate-800 mt-0.5 block">
+                          {doc.issuedBy || "—"}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                    <span className="text-[11px] font-medium text-slate-500">
+                      {t("doc_dir_file_col")}
+                    </span>
+                    {doc.fileRefs.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {doc.fileRefs.map((ref, idx) => (
+                          <FileThumb
+                            key={`${ref}-${idx}`}
+                            fileId={ref}
+                            label={
+                              doc.fileRefs.length > 1 ? `${docLabel} #${idx + 1}` : docLabel
+                            }
+                            testid={`dir-mobile-${activeDocType.code.toLowerCase()}-${sid}-${idx}`}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <StatusBadge tone="destructive" label={t("doc_dir_not_uploaded")} />
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table (>= md) */}
+          <Card className="hidden md:block overflow-hidden">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("doc_dir_student_id")}</TableHead>
+                  <TableHead>{t("student")}</TableHead>
+                  {activeDocType.hasNumber && <TableHead>{numberColumnLabel}</TableHead>}
+                  {isResidency && <TableHead>{t("doc_dir_type_col")}</TableHead>}
+                  {activeDocType.hasIssueDate && <TableHead>{t("doc_issue_date")}</TableHead>}
+                  {activeDocType.hasExpiryDate && <TableHead>{t("doc_expiry_date")}</TableHead>}
+                  {activeDocType.hasIssuedBy && <TableHead>{t("issuing_office")}</TableHead>}
+                  <TableHead>{t("doc_dir_file_col")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visibleRows.map(({ student: s, doc }) => {
+                  const sid = s.id || s.user_id || "";
+                  const arabicName = s.arabicName || s.full_name || "—";
+                  const englishName = s.englishName || "";
+                  const univId = s.universityId || s.university_id || "—";
+
+                  return (
+                    <TableRow key={sid}>
+                      <TableCell className="whitespace-nowrap font-medium text-slate-800 text-[13px]">
+                        <span dir="ltr" className="inline-block tabular-nums">
+                          {univId}
+                        </span>
+                      </TableCell>
+
+                      <TableCell>
+                        <div className="leading-snug">
+                          <div className="font-medium text-slate-900 text-[13px]">{arabicName}</div>
+                          {englishName && englishName !== arabicName && (
+                            <div className="text-xs text-slate-500 mt-0.5">{englishName}</div>
+                          )}
+                        </div>
+                      </TableCell>
+
+                      {activeDocType.hasNumber && (
+                        <TableCell className="whitespace-nowrap text-[13px] text-slate-700">
+                          <span dir="ltr" className="inline-block tabular-nums">
+                            {doc.number || "—"}
+                          </span>
+                        </TableCell>
+                      )}
+
+                      {isResidency && (
+                        <TableCell className="whitespace-nowrap">
+                          {doc.residencyType ? (
+                            <StatusBadge
+                              status={
+                                doc.residencyType === "STUDENT_VISA" ? "student_visa" : "iqomah"
+                              }
+                            />
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </TableCell>
+                      )}
+
+                      {activeDocType.hasIssueDate && (
+                        <TableCell className="whitespace-nowrap text-[13px] text-slate-700">
+                          <span dir="ltr" className="inline-block tabular-nums">
+                            {doc.issuedAt ? String(doc.issuedAt).slice(0, 10) : "—"}
+                          </span>
+                        </TableCell>
+                      )}
+
+                      {activeDocType.hasExpiryDate && (
+                        <TableCell className="whitespace-nowrap">
+                          <ExpiryCell date={doc.expiresAt} t={t} />
+                        </TableCell>
+                      )}
+
+                      {activeDocType.hasIssuedBy && (
+                        <TableCell className="text-[13px] text-slate-700">
+                          {doc.issuedBy || "—"}
+                        </TableCell>
+                      )}
+
+                      <TableCell className="whitespace-nowrap">
+                        {doc.fileRefs.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {doc.fileRefs.map((ref, idx) => (
+                              <FileThumb
+                                key={`${ref}-${idx}`}
+                                fileId={ref}
+                                label={
+                                  doc.fileRefs.length > 1 ? `${docLabel} #${idx + 1}` : docLabel
+                                }
+                                testid={`dir-${activeDocType.code.toLowerCase()}-${sid}-${idx}`}
+                              />
+                            ))}
+                          </div>
+                        ) : (
+                          <StatusBadge tone="destructive" label={t("doc_dir_not_uploaded")} />
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </Card>
+        </>
+      )}
     </div>
   );
 }

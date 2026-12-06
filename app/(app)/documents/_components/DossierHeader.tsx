@@ -1,40 +1,51 @@
 "use client";
 
 import { fileDownloadUrl } from "@/components/shared/FileUpload";
+import { DEFAULT_SYSTEM_SETTINGS } from "@/lib/print-settings";
 import { DocumentsPageState } from "../_lib/useDocumentsPage";
 
 export function DossierHeader({ state }: { state: DocumentsPageState }) {
-  const { systemSettings } = state;
+  const { systemSettings, t } = state;
   return (
-    <>
+    <div className="print-avoid-break">
       {systemSettings.print_layout_style === "custom_image" &&
       systemSettings.print_letterhead_url ? (
         <div className="border-b-2 border-slate-900 pb-3 mb-6">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={fileDownloadUrl(systemSettings.print_letterhead_url)}
-            alt="University Letterhead"
+            alt={t("print_letterhead_image")}
             className="w-full max-h-28 object-contain mx-auto"
           />
           <div className="text-center mt-2">
-            <h2 className="text-base font-extrabold uppercase tracking-wide underline decoration-1 underline-offset-4">
-              استمارة طلب وثيقة وبيانات الإقامة والجوازات
+            <h2
+              dir="rtl"
+              className="text-base font-extrabold tracking-wide underline decoration-1 underline-offset-4 font-arabic"
+            >
+              {t("dossier_title_ar")}
             </h2>
-            <div className="text-[11px] font-bold text-slate-700 uppercase tracking-widest mt-0.5">
-              Official Document & Immigration Request Dossier
+            <div
+              dir="ltr"
+              className="text-[11px] font-bold text-slate-700 uppercase tracking-widest mt-0.5"
+            >
+              {t("dossier_title_en")}
             </div>
           </div>
         </div>
       ) : (
         <div className="border-b-2 border-slate-900 pb-4 mb-6">
-          <div className="flex items-center justify-between gap-4">
-            {/* Arabic Header */}
-            <div className="text-right space-y-0.5 max-w-[40%]">
+          {/* Fixed bilingual letterhead layout: Arabic right, Logo center, English left */}
+          <div dir="rtl" className="flex items-center justify-between gap-4">
+            {/* Arabic Header (explicit dir="rtl") */}
+            <div dir="rtl" className="text-right space-y-0.5 max-w-[40%]">
               <div className="text-sm font-bold font-arabic">
-                {systemSettings.print_header_title_ar || "المملكة العربية السعودية"}
+                {systemSettings.print_header_title_ar ||
+                  DEFAULT_SYSTEM_SETTINGS.print_header_title_ar}
               </div>
               {(
                 systemSettings.print_header_subtitle_ar ||
-                "وزارة التعليم\nجامعة حائل\nعمادة شؤون الطلاب · إدارة الإسكان الطلابي"
+                DEFAULT_SYSTEM_SETTINGS.print_header_subtitle_ar ||
+                ""
               )
                 .split("\n")
                 .filter(Boolean)
@@ -45,12 +56,13 @@ export function DossierHeader({ state }: { state: DocumentsPageState }) {
                 ))}
             </div>
 
-            {/* Center Seal / Logo Placeholder */}
+            {/* Center Seal / Logo */}
             <div className="text-center px-4 shrink-0">
               {systemSettings.print_logo_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={fileDownloadUrl(systemSettings.print_logo_url)}
-                  alt="University Logo"
+                  alt={t("print_logo_label")}
                   className="w-16 h-16 object-contain mx-auto"
                 />
               ) : (
@@ -58,19 +70,24 @@ export function DossierHeader({ state }: { state: DocumentsPageState }) {
                   UoH
                 </div>
               )}
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-700 mt-1">
+              <div
+                dir="ltr"
+                className="text-[10px] font-bold uppercase tracking-wider text-slate-700 mt-1"
+              >
                 University of Hail
               </div>
             </div>
 
-            {/* English Header */}
-            <div className="text-left space-y-0.5 max-w-[40%]">
+            {/* English Header (explicit dir="ltr") */}
+            <div dir="ltr" className="text-left space-y-0.5 max-w-[40%]">
               <div className="text-sm font-bold">
-                {systemSettings.print_header_title_en || "Kingdom of Saudi Arabia"}
+                {systemSettings.print_header_title_en ||
+                  DEFAULT_SYSTEM_SETTINGS.print_header_title_en}
               </div>
               {(
                 systemSettings.print_header_subtitle_en ||
-                "Ministry of Education\nUniversity of Hail\nDeanship of Student Affairs · Housing Admin"
+                DEFAULT_SYSTEM_SETTINGS.print_header_subtitle_en ||
+                ""
               )
                 .split("\n")
                 .filter(Boolean)
@@ -83,15 +100,21 @@ export function DossierHeader({ state }: { state: DocumentsPageState }) {
           </div>
 
           <div className="text-center mt-4">
-            <h2 className="text-base font-extrabold uppercase tracking-wide underline decoration-1 underline-offset-4">
-              استمارة طلب وثيقة وبيانات الإقامة والجوازات
+            <h2
+              dir="rtl"
+              className="text-base font-extrabold tracking-wide underline decoration-1 underline-offset-4 font-arabic"
+            >
+              {t("dossier_title_ar")}
             </h2>
-            <div className="text-[11px] font-bold text-slate-700 uppercase tracking-widest mt-0.5">
-              Official Document & Immigration Request Dossier
+            <div
+              dir="ltr"
+              className="text-[11px] font-bold text-slate-700 uppercase tracking-widest mt-0.5"
+            >
+              {t("dossier_title_en")}
             </div>
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }

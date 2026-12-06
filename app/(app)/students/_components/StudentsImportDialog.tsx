@@ -46,8 +46,7 @@ type ServerSkip = {
  * again and skips any that are already registered.
  */
 export function StudentsImportDialog({ state }: { state: StudentsPageState }) {
-  const { lang, load } = state;
-  const ar = lang === "ar";
+  const { t, load } = state;
   const fileInput = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [fileName, setFileName] = useState("");
@@ -72,11 +71,7 @@ export function StudentsImportDialog({ state }: { state: StudentsPageState }) {
     if (!file) return;
     setFileName(file.name);
     if (!/\.csv$/i.test(file.name)) {
-      setFileError(
-        ar
-          ? "يرجى اختيار ملف CSV (احفظ ملف Excel بصيغة CSV UTF-8)."
-          : "Choose a .csv file (in Excel: Save As → CSV UTF-8).",
-      );
+      setFileError(t("students_import_invalid_file"));
       return;
     }
     try {
@@ -109,14 +104,9 @@ export function StudentsImportDialog({ state }: { state: StudentsPageState }) {
       }
       setDone({ created, skipped });
       if (created) {
-        toast.success(
-          ar ? `تمت إضافة ${created} طالب` : `${created} students imported`,
-          {
-            description: ar
-              ? "كلمة المرور الأولية هي الرقم الجامعي (بدون حرف S) ويجب تغييرها عند أول تسجيل دخول."
-              : "Initial password is each student's University ID (digits without 'S') and must be changed on first sign-in.",
-          },
-        );
+        toast.success(t("students_import_success_toast").replace("{count}", String(created)), {
+          description: t("students_import_success_desc"),
+        });
         load();
       }
     } catch (e) {
@@ -125,11 +115,7 @@ export function StudentsImportDialog({ state }: { state: StudentsPageState }) {
         setDone({ created, skipped });
         load();
       }
-      toast.error(
-        formatApiError(
-          axios.isAxiosError(e) ? e.response?.data?.detail : undefined,
-        ),
-      );
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {
       setImporting(false);
     }
@@ -149,29 +135,23 @@ export function StudentsImportDialog({ state }: { state: StudentsPageState }) {
   return (
     <>
       <Button
-        variant="outline"
-        className="h-9 rounded-lg bg-white border-slate-200 text-xs font-medium gap-1.5"
+        variant="pillSecondary"
+        className="gap-1.5"
         onClick={() => {
           reset();
           setOpen(true);
         }}
         data-testid="import-students-btn"
       >
-        <FileUp className="h-3.5 w-3.5" />
-        {ar ? "استيراد CSV" : "Import CSV"}
+        <FileUp className="h-3.5 w-3.5 text-slate-500" />
+        <span>{t("students_import_csv")}</span>
       </Button>
 
       <Dialog open={open} onOpenChange={(o) => !importing && setOpen(o)}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>
-              {ar ? "استيراد الطلاب من CSV" : "Import students from CSV"}
-            </DialogTitle>
-            <DialogDescription>
-              {ar
-                ? "الأعمدة المطلوبة: الاسم بالعربي، الاسم بالإنجليزية، رقم الجواز، الجنسية، رقم الجوال، الرقم الجامعي، رقم الإقامة. اختياري: تاريخ الوصول، رقم الغرفة. كلمة المرور الأولية هي الرقم الجامعي (الأرقام بدون حرف S) ويجب تغييرها عند أول دخول."
-                : "Required columns: Arabic name, English name, passport number, nationality, phone, university ID, residency number. Optional: arrival date, room number. The initial password is the University ID (digits without 'S') and must be changed at first sign-in."}
-            </DialogDescription>
+            <DialogTitle>{t("students_import_title")}</DialogTitle>
+            <DialogDescription>{t("students_import_desc")}</DialogDescription>
           </DialogHeader>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -185,120 +165,122 @@ export function StudentsImportDialog({ state }: { state: StudentsPageState }) {
             />
             <Button
               type="button"
+              variant="pillPrimary"
               onClick={() => fileInput.current?.click()}
               disabled={importing}
               className="gap-2"
             >
-              <Upload className="h-4 w-4" />
-              {ar ? "اختيار ملف" : "Choose file"}
+              <Upload className="h-3.5 w-3.5" />
+              <span>{t("choose_file")}</span>
             </Button>
             <Button
               type="button"
-              variant="ghost"
+              variant="pillSecondary"
               onClick={downloadTemplate}
               className="gap-2"
             >
-              <Download className="h-4 w-4" />
-              {ar ? "تنزيل القالب" : "Download template"}
+              <Download className="h-3.5 w-3.5" />
+              <span>{t("students_import_download_template")}</span>
             </Button>
             {fileName && (
-              <span className="text-xs text-muted-foreground truncate">
+              <span className="text-xs text-slate-500 truncate max-w-full" dir="ltr">
                 {fileName}
               </span>
             )}
           </div>
 
           {fileError && (
-            <p className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+            <p className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-700">
               <XCircle className="h-4 w-4 mt-0.5 shrink-0" />
-              {fileError}
+              <span>{fileError}</span>
             </p>
           )}
 
           {parsed && !done && (
             <div className="space-y-3 text-sm">
-              <p className="flex items-center gap-2 font-medium">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                {ar
-                  ? `${parsed.rows.length} صف جاهز للاستيراد`
-                  : `${parsed.rows.length} row(s) ready to import`}
+              <p className="flex items-center gap-2 font-medium text-slate-900 tabular-nums">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                <span>
+                  {t("students_import_rows_ready").replace("{count}", String(parsed.rows.length))}
+                </span>
               </p>
               {parsed.ignoredColumns.length > 0 && (
-                <p className="text-xs text-muted-foreground">
-                  {ar ? "أعمدة متجاهلة: " : "Ignored columns: "}
-                  {parsed.ignoredColumns.join(", ")}
+                <p className="text-xs text-slate-500">
+                  {t("students_import_ignored_columns")} {parsed.ignoredColumns.join(", ")}
                 </p>
               )}
               <IssueList
-                title={
-                  ar
-                    ? `${parsed.skipped.length} صف سيتم تخطيه`
-                    : `${parsed.skipped.length} row(s) will be skipped`
-                }
+                title={t("students_import_rows_skipped").replace(
+                  "{count}",
+                  String(parsed.skipped.length),
+                )}
                 issues={parsed.skipped}
                 tone="error"
-                lineLabel={ar ? "سطر" : "Line"}
+                lineLabel={t("students_import_line_label")}
               />
               <IssueList
-                title={
-                  ar
-                    ? `${parsed.warnings.length} تنبيه`
-                    : `${parsed.warnings.length} warning(s)`
-                }
+                title={t("students_import_warnings").replace(
+                  "{count}",
+                  String(parsed.warnings.length),
+                )}
                 issues={parsed.warnings}
                 tone="warning"
-                lineLabel={ar ? "سطر" : "Line"}
+                lineLabel={t("students_import_line_label")}
               />
             </div>
           )}
 
           {done && (
             <div className="space-y-3 text-sm">
-              <p className="flex items-center gap-2 font-medium">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                {ar
-                  ? `تمت إضافة ${done.created} طالب`
-                  : `${done.created} student(s) created`}
+              <p className="flex items-center gap-2 font-medium text-slate-900 tabular-nums">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                <span>
+                  {t("students_import_created_count").replace("{count}", String(done.created))}
+                </span>
               </p>
               {done.created > 0 && (
-                <p className="rounded-md border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs text-blue-900">
-                  {ar
-                    ? "كلمة المرور الأولية لكل طالب هي رقمه الجامعي (الأرقام بدون حرف S)، وسيُطلب منه تغييرها فور أول تسجيل دخول."
-                    : "Each student's initial password is their University ID (digits without 'S'), and they will be required to change it on first sign-in."}
+                <p className="rounded-2xl border border-sky-200 bg-sky-50/80 px-3.5 py-2.5 text-xs text-sky-900">
+                  {t("students_import_initial_password_note")}
                 </p>
               )}
               <IssueList
-                title={
-                  ar
-                    ? `${done.skipped.length} صف رفضه الخادم`
-                    : `${done.skipped.length} row(s) rejected by the server`
-                }
+                title={t("students_import_server_rejected").replace(
+                  "{count}",
+                  String(done.skipped.length),
+                )}
                 issues={done.skipped}
                 tone="error"
-                lineLabel={ar ? "سطر" : "Line"}
+                lineLabel={t("students_import_line_label")}
               />
             </div>
           )}
 
-          <DialogFooter>
+          <DialogFooter className="pt-2">
             <Button
-              variant="outline"
+              type="button"
+              variant="pillSecondary"
               onClick={() => setOpen(false)}
               disabled={importing}
+              className="w-full sm:w-auto"
             >
-              {done ? (ar ? "إغلاق" : "Close") : ar ? "إلغاء" : "Cancel"}
+              {done ? t("close") : t("cancel")}
             </Button>
             {!done && (
               <Button
+                type="button"
+                variant="pillPrimary"
                 onClick={runImport}
                 disabled={importing || !parsed?.rows.length}
+                className="w-full sm:w-auto gap-1.5 tabular-nums"
                 data-testid="import-students-submit"
               >
-                {importing
-                  ? <Loader2 className="h-4 w-4 animate-spin" />
-                  : ar
-                    ? `استيراد ${parsed?.rows.length ?? 0} طالب`
-                    : `Import ${parsed?.rows.length ?? 0} student(s)`}
+                {importing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>
+                  {t("students_import_submit").replace(
+                    "{count}",
+                    String(parsed?.rows.length ?? 0),
+                  )}
+                </span>
               </Button>
             )}
           </DialogFooter>
@@ -321,24 +303,28 @@ function IssueList({
 }) {
   if (!issues.length) return null;
   const Icon = tone === "error" ? XCircle : AlertTriangle;
-  const color = tone === "error" ? "text-destructive" : "text-amber-600";
+  const color = tone === "error" ? "text-rose-600" : "text-amber-600";
   return (
     <div className="space-y-1.5">
-      <p className={`flex items-center gap-2 font-medium ${color}`}>
-        <Icon className="h-4 w-4" />
-        {title}
+      <p className={`flex items-center gap-2 font-medium tabular-nums ${color}`}>
+        <Icon className="h-4 w-4 shrink-0" />
+        <span>{title}</span>
       </p>
-      <ul className="max-h-48 overflow-y-auto rounded-md border divide-y text-xs">
+      <ul className="max-h-48 overflow-y-auto rounded-2xl border border-border-subtle divide-y divide-slate-100 text-xs">
         {issues.map((issue) => (
-          <li key={`${issue.line}-${issue.reasons[0]}`} className="px-3 py-2">
-            <span className="font-medium">
+          <li key={`${issue.line}-${issue.reasons[0]}`} className="px-3.5 py-2">
+            <span className="font-medium tabular-nums">
               {lineLabel} {issue.line}
-              {issue.universityId ? ` · ${issue.universityId}` : ""}
+              {issue.universityId ? (
+                <>
+                  {" · "}
+                  <span dir="ltr" className="inline-block font-mono">
+                    {issue.universityId}
+                  </span>
+                </>
+              ) : null}
             </span>
-            <span className="text-muted-foreground">
-              {" "}
-              — {issue.reasons.join("; ")}
-            </span>
+            <span className="text-slate-500"> — {issue.reasons.join("; ")}</span>
           </li>
         ))}
       </ul>

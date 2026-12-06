@@ -1,5 +1,6 @@
 "use client";
 
+import { ErrorState } from "@/components/shared/ErrorState";
 import { useComplaintsPage } from "./_lib/useComplaintsPage";
 import { ComplaintsHeader } from "./_components/ComplaintsHeader";
 import { ComplaintsFilters } from "./_components/ComplaintsFilters";
@@ -13,6 +14,9 @@ export default function ComplaintsPage() {
   const state = useComplaintsPage();
   if (!state.loaded) return <ComplaintsPageSkeleton />;
   const {
+    loadError,
+    retrying,
+    retryLoad,
     selectedTicket,
     staffList,
     setSelectedTicket,
@@ -22,16 +26,23 @@ export default function ComplaintsPage() {
     setOpenCategoriesModal,
     load,
   } = state;
+
   return (
-    <div className="space-y-6" data-testid="complaints-page">
+    <div className="mx-auto max-w-[1200px] space-y-5" data-testid="complaints-page">
       {/* Header */}
       <ComplaintsHeader state={state} />
 
-      {/* Filter & Search Toolbar */}
-      <ComplaintsFilters state={state} />
+      {loadError ? (
+        <ErrorState message={loadError} onRetry={retryLoad} retrying={retrying} />
+      ) : (
+        <>
+          {/* Filter & Search Toolbar */}
+          <ComplaintsFilters state={state} />
 
-      {/* Main Content Area */}
-      <ComplaintsTable state={state} />
+          {/* Main Content Area */}
+          <ComplaintsTable state={state} />
+        </>
+      )}
 
       {/* New Ticket Modal */}
       <NewTicketDialog state={state} />

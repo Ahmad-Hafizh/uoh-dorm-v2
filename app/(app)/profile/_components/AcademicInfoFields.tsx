@@ -23,35 +23,35 @@ export function AcademicInfoFields({ state }: { state: ProfilePageState }) {
 
   return (
     <div className="space-y-3">
-      <h4 className="text-xs font-semibold uppercase tracking-wider text-primary border-b border-slate-100 pb-1">
-        {lang === "ar" ? "المعلومات الأكاديمية" : t("academic_info")}
+      <h4 className="border-b border-slate-100 pb-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
+        {t("academic_info")}
       </h4>
       <div className="grid gap-3 sm:grid-cols-2">
         {showUniversityId && (
           <EditField
-            label={lang === "ar" ? "الرقم الجامعي" : t("university_id")}
+            label={t("university_id")}
+            dir="ltr"
             value={editForm.universityId}
             onChange={(v) => setEditForm({ ...editForm, universityId: v })}
           />
         )}
         {showArrivalDate && (
           <EditField
-            label={lang === "ar" ? "تاريخ الوصول" : t("arrival_date")}
+            label={t("arrival_date")}
             type="date"
+            dir="ltr"
             value={editForm.arrivalDate}
             onChange={(v) => setEditForm({ ...editForm, arrivalDate: v })}
           />
         )}
         {showProgram && (
-          <div className="space-y-1">
-            <Label className="text-xs font-semibold">
-              {lang === "ar" ? "البرنامج الأكاديمي" : t("program")}
-            </Label>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium text-slate-700">{t("program")}</Label>
             <Select
               value={editForm.programStudy}
               onValueChange={(v) => setEditForm({ ...editForm, programStudy: v })}
             >
-              <SelectTrigger className="w-full text-xs bg-white" data-testid="profile-program-select">
+              <SelectTrigger className="w-full bg-white" data-testid="profile-program-select">
                 <SelectValue placeholder={t("select_program")}>
                   {editForm.programStudy
                     ? (() => {
@@ -77,7 +77,7 @@ export function AcademicInfoFields({ state }: { state: ProfilePageState }) {
                     <SelectItem key={p.id} value={p.nameEn}>
                       <span>{primary}</span>
                       {secondary && secondary !== primary && (
-                        <span className="text-muted-foreground text-[11px] ms-1.5 opacity-70">
+                        <span className="ms-1.5 text-[11px] text-slate-500 opacity-80">
                           ({secondary})
                         </span>
                       )}
@@ -96,7 +96,8 @@ export function AcademicInfoFields({ state }: { state: ProfilePageState }) {
         )}
         {showAcademicYear && (
           <EditField
-            label={lang === "ar" ? "السنة الدراسية" : t("academic_year")}
+            label={t("academic_year")}
+            dir="ltr"
             value={editForm.academicYear}
             onChange={(v) => setEditForm({ ...editForm, academicYear: v })}
           />

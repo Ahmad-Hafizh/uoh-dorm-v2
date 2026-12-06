@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import axios from "axios";
@@ -12,14 +13,30 @@ import { DEFAULT_RADIUS, MAX_RADIUS, MIN_RADIUS } from "@/lib/forms/geo";
 import { formStatus } from "@/lib/forms/schedule";
 import type { AdminFormDto } from "../_lib/types";
 import { toDatetimeLocal } from "../_lib/utils";
-import { MapPicker, type LatLng } from "./MapPicker";
+import type { LatLng } from "@/components/shared/MapPicker";
+import { Skeleton } from "@/components/ui/skeleton";
+
+const MapPicker = dynamic(
+  () => import("@/components/shared/MapPicker").then((m) => m.MapPicker),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="h-44 w-full rounded-xl" />,
+  },
+);
 import { LocationDialog } from "./LocationDialog";
 import { FieldBuilder } from "./FieldBuilder";
 import { FormPreviewCard } from "./FormPreviewCard";
 import { ShareQrDialog } from "./ShareQrDialog";
-import { FormStatusBadge } from "./FormPrimitives";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -28,7 +45,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  ArrowLeft,
   Clock,
   Eye,
   Loader2,
@@ -51,7 +67,7 @@ const ANNOUNCE_CATEGORIES: AnnounceCategory[] = [
 
 export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
   const router = useRouter();
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const isNew = !initial;
   const [form, setForm] = useState<AdminFormDto | null>(initial);
   const locked = Boolean(form && !form.draft);
@@ -105,7 +121,11 @@ export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
       return false;
     }
     if (!Number.isInteger(radius) || radius < MIN_RADIUS || radius > MAX_RADIUS) {
-      toast.error(`Radius must be between ${MIN_RADIUS} and ${MAX_RADIUS} m`);
+      toast.error(
+        t("form_radius_invalid")
+          .replace("{min}", String(MIN_RADIUS))
+          .replace("{max}", String(MAX_RADIUS)),
+      );
       return false;
     }
     if (timeEnabled && opensAt && closesAt && new Date(closesAt) <= new Date(opensAt)) {
@@ -115,11 +135,7 @@ export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
     if (maxResponsesEnabled) {
       const parsedMax = Number(maxResponsesInput);
       if (!Number.isInteger(parsedMax) || parsedMax < 1 || parsedMax > 100_000) {
-        toast.error(
-          lang === "ar"
-            ? "الحد الأقصى للردود يجب أن يكون رقماً صحيحاً أكبر من 0"
-            : "Response limit must be a whole number of at least 1",
-        );
+        toast.error(t("form_max_responses_invalid"));
         return false;
       }
     }
@@ -293,7 +309,10 @@ export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
     if (!form) return;
     setDuplicating(true);
     try {
-      const { data } = await api.post<AdminFormDto>(`/forms/${encodeURIComponent(form.id)}/duplicate`, {});
+      const { data } = await api.post<AdminFormDto>(
+        `/forms/${encodeURIComponent(form.id)}/duplicate`,
+        {},
+      );
       toast.success(t("form_duplicated_toast"));
       router.push(`/forms/${data.id}`);
     } catch (err) {
@@ -304,137 +323,106 @@ export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Back arrow + Title + Inline pill actions */}
-      <div className="space-y-3">
-        <Link
-          href="/forms"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#242427] shadow-[0_1px_2px_rgba(0,0,0,.06)] hover:bg-slate-50"
-          aria-label={t("form_back_to_forms")}
-        >
-          <ArrowLeft className="h-4 w-4 rtl-flip" />
-        </Link>
+    <div className="mx-auto max-w-[1200px] space-y-5">
+      <PageHeader
+        backHref="/forms"
+        backLabel={t("form_back_to_forms")}
+        title={isNew ? t("new_form") : (form?.title ?? t("new_form"))}
+        meta={form ? <StatusBadge status={status} /> : undefined}
+        actions={
+          form ? (
+            <>
+              <Button asChild variant="pillSecondary">
+                <Link href={`/forms/${form.id}/responses`}>
+                  <span>{t("view_responses")}</span>
+                  <span dir="ltr" className="tabular-nums">
+                    ({form.submissionCount})
+                  </span>
+                </Link>
+              </Button>
+              <Button
+                type="button"
+                variant="pillPrimary"
+                disabled={status === "closed"}
+                onClick={() => setShareOpen(true)}
+              >
+                {t("form_share_native")}
+              </Button>
+            </>
+          ) : undefined
+        }
+      />
 
-        <h1 className="text-[28px] font-bold tracking-[-0.02em] text-[#242427]">
-          {isNew ? t("new_form") : form?.title}
-        </h1>
-
-        {form && (
-          <div className="flex flex-wrap items-center gap-2.5">
-            <FormStatusBadge status={status} />
-            <Link
-              href={`/forms/${form.id}/responses`}
-              className="inline-flex min-h-8 items-center rounded-full border border-[#0864fc] px-4 text-[13px] font-medium text-[#0864fc] hover:bg-[#0864fc]/5"
-            >
-              {t("view_responses")} ({form.submissionCount})
-            </Link>
-            <button
-              type="button"
-              disabled={status === "closed"}
-              onClick={() => setShareOpen(true)}
-              className="inline-flex min-h-8 items-center rounded-full bg-[#0864fc] px-4 text-[13px] font-medium text-white hover:bg-[#0864fc]/90 disabled:bg-[#0864fc]/25 disabled:cursor-not-allowed"
-            >
-              {t("form_share_native")}
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Published / Closed Banner matching UOH Form */}
+      {/* Published / Closed Status Banner */}
       {locked && form && (
         <section
-          className={`grid gap-4 rounded-[18px] p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center ${
-            status === "closed" ? "bg-[#fff0f0]" : "bg-[#eaf2ff]"
+          className={`grid gap-4 rounded-2xl border p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center ${
+            status === "closed"
+              ? "border-rose-200 bg-rose-50/80 text-rose-900"
+              : "border-blue-200 bg-blue-50/80 text-blue-900"
           }`}
         >
           <div className="space-y-1">
-            <strong
-              className={`text-sm font-bold block ${
-                status === "closed" ? "text-[#a83340]" : "text-[#003b9e]"
-              }`}
-            >
+            <strong className="block text-sm font-bold">
               {status === "closed" ? t("form_closed_banner_title") : t("form_locked_title")}
             </strong>
-            <p
-              className={`text-[13px] m-0 max-w-[68ch] ${
-                status === "closed" ? "text-[#a83340]/80" : "text-[#003b9e]/80"
-              }`}
-            >
+            <p className="m-0 max-w-[68ch] text-xs opacity-85 leading-relaxed">
               {status === "closed" ? t("form_closed_banner_desc") : t("form_locked_desc")}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {status === "closed" ? (
-              <button
+              <Button
                 type="button"
+                variant="pillPrimary"
                 disabled={togglingClose}
                 onClick={() => toggleClosed(false)}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0864fc] px-5 text-sm font-semibold text-white hover:bg-[#0864fc]/90 disabled:opacity-50"
               >
-                {togglingClose && <Loader2 className="h-4 w-4 animate-spin" />}
-                {t("form_reopen")}
-              </button>
+                {togglingClose && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>{t("form_reopen")}</span>
+              </Button>
             ) : (
-              <button
+              <Button
                 type="button"
+                variant="pillSecondary"
                 disabled={togglingClose}
                 onClick={() => toggleClosed(true)}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white px-5 text-sm font-semibold text-[#d25561] hover:bg-[#fff0f0] disabled:opacity-50"
+                className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
               >
-                {togglingClose && <Loader2 className="h-4 w-4 animate-spin" />}
-                {t("form_close_now")}
-              </button>
+                {togglingClose && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>{t("form_close_now")}</span>
+              </Button>
             )}
-            <button
+            <Button
               type="button"
+              variant="pillSecondary"
               disabled={duplicating}
               onClick={duplicateForm}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border-2 border-[#003b9e] bg-white px-5 text-sm font-semibold text-[#003b9e] hover:bg-[#003b9e]/5 disabled:opacity-50"
             >
-              {duplicating && <Loader2 className="h-4 w-4 animate-spin" />}
-              {t("form_duplicate")}
-            </button>
+              {duplicating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>{t("form_duplicate")}</span>
+            </Button>
           </div>
         </section>
       )}
 
       {/* Build / Preview Tab Switcher */}
-      <div
-        role="tablist"
-        aria-label={t("forms")}
-        className="inline-flex items-center gap-1 rounded-full bg-[#efeff0] p-1"
+      <Tabs
+        value={editorTab}
+        onValueChange={(v) => setEditorTab(v as "build" | "preview")}
+        className="w-fit max-w-full"
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={editorTab === "build"}
-          onClick={() => setEditorTab("build")}
-          data-testid="form-editor-tab-build"
-          className={`inline-flex h-8 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-all ${
-            editorTab === "build"
-              ? "bg-white text-[#242427] shadow-[0_1px_3px_rgba(0,0,0,.08)]"
-              : "text-[#77777f] hover:text-[#242427]"
-          }`}
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          <span>{t("form_tab_build")}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={editorTab === "preview"}
-          onClick={() => setEditorTab("preview")}
-          data-testid="form-editor-tab-preview"
-          className={`inline-flex h-8 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-all ${
-            editorTab === "preview"
-              ? "bg-white text-[#242427] shadow-[0_1px_3px_rgba(0,0,0,.08)]"
-              : "text-[#77777f] hover:text-[#242427]"
-          }`}
-        >
-          <Eye className="h-3.5 w-3.5" />
-          <span>{t("form_tab_preview")}</span>
-        </button>
-      </div>
+        <TabsList variant="pill">
+          <TabsTrigger value="build" data-testid="form-editor-tab-build">
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span>{t("form_tab_build")}</span>
+          </TabsTrigger>
+          <TabsTrigger value="preview" data-testid="form-editor-tab-preview">
+            <Eye className="h-3.5 w-3.5" />
+            <span>{t("form_tab_preview")}</span>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {editorTab === "preview" ? (
         <FormPreviewCard
@@ -444,361 +432,375 @@ export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
           useLocation={useLocation}
           radius={radius}
           maxResponses={
-            maxResponsesEnabled && Number.isInteger(Number(maxResponsesInput)) && Number(maxResponsesInput) > 0
+            maxResponsesEnabled &&
+            Number.isInteger(Number(maxResponsesInput)) &&
+            Number(maxResponsesInput) > 0
               ? Number(maxResponsesInput)
               : null
           }
         />
       ) : (
-      /* 2-Column Layout matching UOH Form desktop */
-      <form
-        onSubmit={onSaveClick}
-        className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-10"
-      >
-        {/* Main Column: Title, Description, Questions, Save/Publish */}
-        <div className="space-y-6 min-w-0">
-          <div className="grid gap-2">
-            <label htmlFor="form-title" className="text-[13px] font-semibold text-[#737373]">
-              {t("form_title")}
-            </label>
-            <input
-              id="form-title"
-              required
-              disabled={locked}
-              maxLength={120}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={
-                lang === "ar"
-                  ? "مثال: حضور اللقاء الأسبوعي للسكن"
-                  : "e.g. Weekly Dorm Assembly Attendance"
-              }
-              className="w-full min-h-12 rounded-xl border-[1.5px] border-transparent bg-white px-4 text-base font-medium text-[#242427] shadow-[0_1px_2px_rgba(0,0,0,.04)] focus:border-[#0864fc] focus:outline-none disabled:opacity-75"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <label htmlFor="form-desc" className="text-[13px] font-semibold text-[#737373]">
-              {t("form_description")}
-            </label>
-            <textarea
-              id="form-desc"
-              disabled={locked}
-              rows={2}
-              maxLength={1000}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-xl border-[1.5px] border-transparent bg-white px-4 py-3 text-sm font-medium text-[#242427] shadow-[0_1px_2px_rgba(0,0,0,.04)] focus:border-[#0864fc] focus:outline-none disabled:opacity-75"
-            />
-          </div>
-
-          <FieldBuilder fields={fields} onChange={setFields} locked={locked} />
-
-          {!locked && (
-            <div className="grid gap-3 pt-2">
-              <button
-                type="submit"
-                disabled={saving || publishing}
-                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-[#003b9e] bg-transparent text-[15px] font-semibold text-[#003b9e] hover:bg-[#003b9e]/5 disabled:opacity-50"
-              >
-                {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                {lang === "ar" ? "حفظ كمسودة" : "Save as a draft"}
-              </button>
-              <button
-                type="button"
-                disabled={saving || publishing}
-                onClick={() => {
-                  if (validateDraft()) setConfirmPublish(true);
-                }}
-                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0864fc] text-[15px] font-semibold text-white hover:bg-[#0864fc]/90 disabled:opacity-50"
-              >
-                {publishing && <Loader2 className="h-4 w-4 animate-spin" />}
-                {t("form_publish")}
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Verification Column (400px) */}
-        <div className="space-y-4">
-          <div className="text-[13px] font-semibold text-[#737373]">
-            {lang === "ar" ? "التحقق" : "Verification"}
-          </div>
-
-          {/* 1. Location Verification Card */}
-          <div className="rounded-[18px] bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,.06)] space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <MapPin className="h-5 w-5 text-[#242427] shrink-0" />
-                <span className="text-[15px] font-semibold text-[#242427]">
-                  {t("form_location_check")}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-xs font-medium text-[#242427]">
-                <span className={useLocation ? "" : "text-[#77777f]"}>
-                  {useLocation ? t("form_active") : lang === "ar" ? "غير مفعّل" : "Inactive"}
-                </span>
-                <Switch
-                  checked={useLocation}
-                  disabled={savingLocation}
-                  onCheckedChange={handleLocationToggle}
+        <form
+          onSubmit={onSaveClick}
+          className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-8"
+        >
+          {/* Main Column: Title, Description, Questions, Save/Publish */}
+          <div className="min-w-0 space-y-5">
+            <Card className="space-y-4 p-4 sm:p-5">
+              <div className="grid gap-1.5">
+                <Label htmlFor="form-title" className="text-xs font-semibold text-slate-700">
+                  {t("form_title")}
+                </Label>
+                <Input
+                  id="form-title"
+                  required
+                  disabled={locked}
+                  maxLength={120}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={t("form_title_placeholder")}
+                  className="bg-slate-50/70 font-medium text-slate-900"
                 />
               </div>
+
+              <div className="grid gap-1.5">
+                <Label htmlFor="form-desc" className="text-xs font-semibold text-slate-700">
+                  {t("form_description")}
+                </Label>
+                <Textarea
+                  id="form-desc"
+                  disabled={locked}
+                  rows={2}
+                  maxLength={1000}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  className="bg-slate-50/70 text-slate-900"
+                />
+              </div>
+            </Card>
+
+            <FieldBuilder fields={fields} onChange={setFields} locked={locked} />
+
+            {!locked && (
+              <div className="flex flex-col gap-2.5 pt-1 sm:flex-row">
+                <Button
+                  type="submit"
+                  variant="pillSecondary"
+                  disabled={saving || publishing}
+                  className="min-h-11 w-full sm:flex-1 text-sm"
+                >
+                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>{t("form_save_draft")}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="pillPrimary"
+                  disabled={saving || publishing}
+                  onClick={() => {
+                    if (validateDraft()) setConfirmPublish(true);
+                  }}
+                  className="min-h-11 w-full sm:flex-1 text-sm"
+                >
+                  {publishing && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>{t("form_publish")}</span>
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {/* Verification Column */}
+          <div className="space-y-4">
+            <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              {t("form_verification")}
             </div>
 
-            {useLocation ? (
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  {point ? (
-                    <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-[13px] m-0">
-                      <dt className="text-[#77777f]">{t("latitude")}</dt>
-                      <dd dir="ltr" className="font-medium tabular-nums text-[#242427] m-0">
-                        {point.latitude.toFixed(6)}
-                      </dd>
-                      <dt className="text-[#77777f]">{t("longitude")}</dt>
-                      <dd dir="ltr" className="font-medium tabular-nums text-[#242427] m-0">
-                        {point.longitude.toFixed(6)}
-                      </dd>
-                      <dt className="text-[#77777f]">{t("radius_meters")}</dt>
-                      <dd className="font-medium tabular-nums text-[#242427] m-0">
-                        {radius} {lang === "ar" ? "م" : "m"}
-                      </dd>
-                    </dl>
-                  ) : (
-                    <p className="text-xs text-[#77777f] m-0">{t("form_need_point")}</p>
-                  )}
-
-                  <button
-                    type="button"
+            {/* 1. Location Verification Card */}
+            <Card className="space-y-4 p-4 sm:p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <MapPin className="h-4 w-4 shrink-0 text-primary" />
+                  <span className="text-sm font-semibold text-slate-900">
+                    {t("form_location_check")}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                  <span className={useLocation ? "text-slate-900" : "text-slate-400"}>
+                    {useLocation ? t("form_active") : t("form_inactive")}
+                  </span>
+                  <Switch
+                    checked={useLocation}
                     disabled={savingLocation}
-                    onClick={() => setLocationDialog("menu")}
-                    className="inline-flex min-h-8 shrink-0 items-center justify-center rounded-full bg-[#0864fc] px-4 text-[13px] font-medium text-white hover:bg-[#0864fc]/90 disabled:opacity-50"
+                    onCheckedChange={handleLocationToggle}
+                  />
+                </div>
+              </div>
+
+              {useLocation ? (
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    {point ? (
+                      <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
+                        <dt className="text-slate-500">{t("latitude")}</dt>
+                        <dd dir="ltr" className="m-0 font-mono font-medium tabular-nums text-slate-900">
+                          {point.latitude.toFixed(6)}
+                        </dd>
+                        <dt className="text-slate-500">{t("longitude")}</dt>
+                        <dd dir="ltr" className="m-0 font-mono font-medium tabular-nums text-slate-900">
+                          {point.longitude.toFixed(6)}
+                        </dd>
+                        <dt className="text-slate-500">{t("radius_meters")}</dt>
+                        <dd dir="ltr" className="m-0 font-medium tabular-nums text-slate-900">
+                          {radius} {t("form_meter_unit")}
+                        </dd>
+                      </dl>
+                    ) : (
+                      <p className="m-0 text-xs text-slate-500">{t("form_need_point")}</p>
+                    )}
+
+                    <Button
+                      type="button"
+                      variant="pillPrimary"
+                      size="sm"
+                      disabled={savingLocation}
+                      onClick={() => setLocationDialog("menu")}
+                      className="shrink-0"
+                    >
+                      {point ? t("edit") : t("form_set_location")}
+                    </Button>
+                  </div>
+
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setLocationDialog("map")}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setLocationDialog("map");
+                      }
+                    }}
+                    className="cursor-pointer overflow-hidden rounded-xl border border-border-subtle"
                   >
-                    {point ? t("edit") : lang === "ar" ? "تحديد" : "Set"}
-                  </button>
+                    <MapPicker point={point} radius={radius} interactive={false} className="h-44" />
+                  </div>
+
+                  {locked && (
+                    <p className="m-0 text-[11px] font-medium text-primary">
+                      {t("form_location_live_note")}
+                    </p>
+                  )}
                 </div>
+              ) : (
+                <p className="m-0 text-xs text-slate-500">{t("form_location_off_desc")}</p>
+              )}
+            </Card>
 
-                <div
-                  onClick={() => setLocationDialog("map")}
-                  className="cursor-pointer rounded-xl overflow-hidden"
-                >
-                  <MapPicker point={point} radius={radius} interactive={false} className="h-44" />
+            {/* 2. Time Check Card */}
+            <Card className="space-y-3 p-4 sm:p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <Clock className="h-4 w-4 shrink-0 text-primary" />
+                  <span className="text-sm font-semibold text-slate-900">
+                    {t("form_time_check")}
+                  </span>
                 </div>
-
-                {locked && (
-                  <p className="text-[11px] text-[#0864fc] m-0">
-                    {lang === "ar"
-                      ? "يمكن تغيير التحقق من الموقع والنطاق ونقطة الخريطة حتى بعد النشر."
-                      : "Location check, radius, and map point can still be adjusted live after publishing."}
-                  </p>
-                )}
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                  <span className={timeEnabled ? "text-slate-900" : "text-slate-400"}>
+                    {timeEnabled ? t("form_active") : t("form_inactive")}
+                  </span>
+                  <Switch
+                    disabled={locked}
+                    checked={timeEnabled}
+                    onCheckedChange={(on) => {
+                      setTimeEnabled(on);
+                      if (!on) {
+                        setOpensAt("");
+                        setClosesAt("");
+                      }
+                    }}
+                  />
+                </div>
               </div>
-            ) : (
-              <p className="text-xs text-[#77777f] m-0">{t("form_location_off_desc")}</p>
-            )}
-          </div>
 
-          {/* 2. Time Check Card */}
-          <div className="rounded-[18px] bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,.06)] space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <Clock className="h-5 w-5 text-[#242427] shrink-0" />
-                <span className="text-[15px] font-semibold text-[#242427]">
-                  {lang === "ar" ? "التحقق بالوقت" : "Time check"}
-                </span>
+              {timeEnabled ? (
+                <div className="grid gap-3 pt-1">
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="form-opens-at" className="text-xs font-semibold text-slate-600">
+                      {t("form_opens_at")}
+                    </Label>
+                    <Input
+                      id="form-opens-at"
+                      type="datetime-local"
+                      dir="ltr"
+                      disabled={locked}
+                      value={opensAt}
+                      onChange={(e) => setOpensAt(e.target.value)}
+                      className="bg-slate-50/70 text-start tabular-nums"
+                    />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="form-closes-at" className="text-xs font-semibold text-slate-600">
+                      {t("form_closes_at")}
+                    </Label>
+                    <Input
+                      id="form-closes-at"
+                      type="datetime-local"
+                      dir="ltr"
+                      disabled={locked}
+                      value={closesAt}
+                      onChange={(e) => setClosesAt(e.target.value)}
+                      className="bg-slate-50/70 text-start tabular-nums"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <p className="m-0 text-xs text-slate-500">{t("form_anytime_desc")}</p>
+              )}
+            </Card>
+
+            {/* 3. One Per Device Card */}
+            <Card className="space-y-2 p-4 sm:p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <Smartphone className="h-4 w-4 shrink-0 text-primary" />
+                  <span className="text-sm font-semibold text-slate-900">
+                    {t("form_one_per_device")}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                  <span className={onePerDevice ? "text-slate-900" : "text-slate-400"}>
+                    {onePerDevice ? t("form_active") : t("form_inactive")}
+                  </span>
+                  <Switch
+                    disabled={locked}
+                    checked={onePerDevice}
+                    onCheckedChange={setOnePerDevice}
+                  />
+                </div>
               </div>
-              <div className="flex items-center gap-2 text-xs font-medium text-[#242427]">
-                <span className={timeEnabled ? "" : "text-[#77777f]"}>
-                  {timeEnabled ? t("form_active") : lang === "ar" ? "غير مفعّل" : "Inactive"}
-                </span>
-                <Switch
+              <p className="m-0 text-xs text-slate-500">{t("form_one_per_device_desc")}</p>
+            </Card>
+
+            {/* 4. Max Responses Quota Card */}
+            <Card className="space-y-3 p-4 sm:p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <Users className="h-4 w-4 shrink-0 text-primary" />
+                  <span className="text-sm font-semibold text-slate-900">
+                    {t("form_max_responses")}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                  <span className={maxResponsesEnabled ? "text-slate-900" : "text-slate-400"}>
+                    {maxResponsesEnabled ? t("form_active") : t("form_inactive")}
+                  </span>
+                  <Switch
+                    disabled={locked}
+                    checked={maxResponsesEnabled}
+                    onCheckedChange={(on) => {
+                      setMaxResponsesEnabled(on);
+                      if (!on) setMaxResponsesInput("");
+                      else if (!maxResponsesInput) setMaxResponsesInput("50");
+                    }}
+                  />
+                </div>
+              </div>
+              {maxResponsesEnabled ? (
+                <Input
+                  type="number"
+                  dir="ltr"
+                  min={1}
+                  max={100000}
+                  step={1}
                   disabled={locked}
-                  checked={timeEnabled}
-                  onCheckedChange={(on) => {
-                    setTimeEnabled(on);
-                    if (!on) {
-                      setOpensAt("");
-                      setClosesAt("");
-                    }
-                  }}
+                  value={maxResponsesInput}
+                  onChange={(e) => setMaxResponsesInput(e.target.value)}
+                  placeholder={t("form_max_responses_placeholder")}
+                  data-testid="form-max-responses-input"
+                  className="bg-slate-50/70 text-start font-mono tabular-nums"
                 />
-              </div>
-            </div>
+              ) : (
+                <p className="m-0 text-xs text-slate-500">{t("form_max_responses_desc")}</p>
+              )}
+            </Card>
 
-            {timeEnabled ? (
-              <div className="grid gap-3 pt-1">
-                <label className="grid gap-1 text-xs font-semibold text-[#737373]">
-                  {t("form_opens_at")}
-                  <input
-                    type="datetime-local"
+            {/* 5. Auto-Announce on Publish Card */}
+            <Card className="space-y-3 p-4 sm:p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <Megaphone className="h-4 w-4 shrink-0 text-primary" />
+                  <span className="text-sm font-semibold text-slate-900">
+                    {t("form_auto_announce")}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                  <span className={autoAnnounce ? "text-slate-900" : "text-slate-400"}>
+                    {autoAnnounce ? t("form_active") : t("form_inactive")}
+                  </span>
+                  <Switch
                     disabled={locked}
-                    value={opensAt}
-                    onChange={(e) => setOpensAt(e.target.value)}
-                    className="min-h-10 rounded-xl bg-[#f7f7f7] px-3 text-xs text-[#242427] border border-transparent focus:border-[#0864fc] focus:outline-none disabled:opacity-70"
+                    checked={autoAnnounce}
+                    onCheckedChange={setAutoAnnounce}
                   />
-                </label>
-                <label className="grid gap-1 text-xs font-semibold text-[#737373]">
-                  {t("form_closes_at")}
-                  <input
-                    type="datetime-local"
-                    disabled={locked}
-                    value={closesAt}
-                    onChange={(e) => setClosesAt(e.target.value)}
-                    className="min-h-10 rounded-xl bg-[#f7f7f7] px-3 text-xs text-[#242427] border border-transparent focus:border-[#0864fc] focus:outline-none disabled:opacity-70"
-                  />
-                </label>
+                </div>
               </div>
-            ) : (
-              <p className="text-xs text-[#77777f] m-0">
-                {lang === "ar" ? "يمكن التسجيل في أي وقت." : "Submissions are accepted at any time."}
+              <p className="m-0 text-xs text-slate-500">{t("form_auto_announce_desc")}</p>
+              {autoAnnounce && (
+                <div className="grid gap-1.5 pt-0.5">
+                  <span className="text-xs font-semibold text-slate-600">
+                    {t("form_announce_category")}
+                  </span>
+                  <Select
+                    disabled={locked}
+                    value={announceCategory}
+                    onValueChange={(v) => setAnnounceCategory(v as AnnounceCategory)}
+                  >
+                    <SelectTrigger className="bg-slate-50/70">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ANNOUNCE_CATEGORIES.map((cat) => (
+                        <SelectItem key={cat} value={cat}>
+                          {t(`cat_${cat.toLowerCase()}`)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+            </Card>
+
+            {/* 6. Allow Edit Response Card (forced off in GPS / attendance mode) */}
+            <Card className="space-y-2 p-4 sm:p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <Pencil className="h-4 w-4 shrink-0 text-primary" />
+                  <span className="text-sm font-semibold text-slate-900">
+                    {t("form_allow_edit_response")}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                  <span
+                    className={!useLocation && allowEditResponse ? "text-slate-900" : "text-slate-400"}
+                  >
+                    {!useLocation && allowEditResponse ? t("form_active") : t("form_inactive")}
+                  </span>
+                  <Switch
+                    disabled={locked || useLocation}
+                    checked={!useLocation && allowEditResponse}
+                    onCheckedChange={setAllowEditResponse}
+                    data-testid="form-allow-edit-switch"
+                  />
+                </div>
+              </div>
+              <p className="m-0 text-xs text-slate-500">
+                {useLocation
+                  ? t("form_allow_edit_location_locked")
+                  : t("form_allow_edit_response_desc")}
               </p>
-            )}
+            </Card>
           </div>
-
-          {/* 3. One Per Device Card */}
-          <div className="rounded-[18px] bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,.06)] space-y-2">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <Smartphone className="h-5 w-5 text-[#242427] shrink-0" />
-                <span className="text-[15px] font-semibold text-[#242427]">
-                  {t("form_one_per_device")}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-xs font-medium text-[#242427]">
-                <span className={onePerDevice ? "" : "text-[#77777f]"}>
-                  {onePerDevice ? t("form_active") : lang === "ar" ? "غير مفعّل" : "Inactive"}
-                </span>
-                <Switch
-                  disabled={locked}
-                  checked={onePerDevice}
-                  onCheckedChange={setOnePerDevice}
-                />
-              </div>
-            </div>
-            <p className="text-xs text-[#77777f] m-0">{t("form_one_per_device_desc")}</p>
-          </div>
-
-          {/* 4. Max Responses Quota Card */}
-          <div className="rounded-[18px] bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,.06)] space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <Users className="h-5 w-5 text-[#242427] shrink-0" />
-                <span className="text-[15px] font-semibold text-[#242427]">
-                  {t("form_max_responses")}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-xs font-medium text-[#242427]">
-                <span className={maxResponsesEnabled ? "" : "text-[#77777f]"}>
-                  {maxResponsesEnabled ? t("form_active") : lang === "ar" ? "غير مفعّل" : "Inactive"}
-                </span>
-                <Switch
-                  disabled={locked}
-                  checked={maxResponsesEnabled}
-                  onCheckedChange={(on) => {
-                    setMaxResponsesEnabled(on);
-                    if (!on) setMaxResponsesInput("");
-                    else if (!maxResponsesInput) setMaxResponsesInput("50");
-                  }}
-                />
-              </div>
-            </div>
-            {maxResponsesEnabled ? (
-              <input
-                type="number"
-                min={1}
-                max={100000}
-                step={1}
-                disabled={locked}
-                value={maxResponsesInput}
-                onChange={(e) => setMaxResponsesInput(e.target.value)}
-                placeholder={t("form_max_responses_placeholder")}
-                data-testid="form-max-responses-input"
-                className="w-full min-h-10 rounded-xl bg-[#f7f7f7] px-3 text-sm font-mono text-[#242427] border border-transparent focus:border-[#0864fc] focus:outline-none disabled:opacity-70"
-              />
-            ) : (
-              <p className="text-xs text-[#77777f] m-0">{t("form_max_responses_desc")}</p>
-            )}
-          </div>
-
-          {/* 5. Auto-Announce on Publish Card */}
-          <div className="rounded-[18px] bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,.06)] space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <Megaphone className="h-5 w-5 text-[#242427] shrink-0" />
-                <span className="text-[15px] font-semibold text-[#242427]">
-                  {t("form_auto_announce")}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-xs font-medium text-[#242427]">
-                <span className={autoAnnounce ? "" : "text-[#77777f]"}>
-                  {autoAnnounce ? t("form_active") : lang === "ar" ? "غير مفعّل" : "Inactive"}
-                </span>
-                <Switch
-                  disabled={locked}
-                  checked={autoAnnounce}
-                  onCheckedChange={setAutoAnnounce}
-                />
-              </div>
-            </div>
-            <p className="text-xs text-[#77777f] m-0">{t("form_auto_announce_desc")}</p>
-            {autoAnnounce && (
-              <div className="grid gap-1 pt-0.5">
-                <span className="text-xs font-semibold text-[#737373]">
-                  {t("form_announce_category")}
-                </span>
-                <Select
-                  disabled={locked}
-                  value={announceCategory}
-                  onValueChange={(v) => setAnnounceCategory(v as AnnounceCategory)}
-                >
-                  <SelectTrigger className="min-h-10 rounded-xl border-0 bg-[#f7f7f7] text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ANNOUNCE_CATEGORIES.map((cat) => (
-                      <SelectItem key={cat} value={cat}>
-                        {t(`cat_${cat.toLowerCase()}`)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-          </div>
-
-          {/* 6. Allow Edit Response Card (forced off in GPS / attendance mode) */}
-          <div className="rounded-[18px] bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,.06)] space-y-2">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <Pencil className="h-5 w-5 text-[#242427] shrink-0" />
-                <span className="text-[15px] font-semibold text-[#242427]">
-                  {t("form_allow_edit_response")}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-xs font-medium text-[#242427]">
-                <span className={!useLocation && allowEditResponse ? "" : "text-[#77777f]"}>
-                  {!useLocation && allowEditResponse
-                    ? t("form_active")
-                    : lang === "ar"
-                      ? "غير مفعّل"
-                      : "Inactive"}
-                </span>
-                <Switch
-                  disabled={locked || useLocation}
-                  checked={!useLocation && allowEditResponse}
-                  onCheckedChange={setAllowEditResponse}
-                  data-testid="form-allow-edit-switch"
-                />
-              </div>
-            </div>
-            <p className="text-xs text-[#77777f] m-0">
-              {useLocation
-                ? t("form_allow_edit_location_locked")
-                : t("form_allow_edit_response_desc")}
-            </p>
-          </div>
-        </div>
-      </form>
+        </form>
       )}
 
       {locationDialog && (

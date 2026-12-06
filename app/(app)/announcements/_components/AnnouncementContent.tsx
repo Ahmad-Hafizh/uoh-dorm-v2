@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { RichTextContent } from "@/components/shared/RichTextContent";
 import { Announcement } from "../_lib/types";
@@ -21,27 +22,32 @@ export function AnnouncementContent({
   const { toggleExpand, t } = state;
   return (
     <div className="mt-2">
-      <div className={!isExpanded && isLong ? "line-clamp-3 overflow-hidden relative" : ""}>
+      <div className={!isExpanded && isLong ? "relative line-clamp-3 overflow-hidden" : ""}>
         <RichTextContent text={body} />
       </div>
       {isLong && (
-        <button
+        <Button
           type="button"
-          onClick={() => toggleExpand(a.id)}
-          className="text-xs text-primary font-medium hover:underline mt-1.5 inline-flex items-center gap-0.5 cursor-pointer"
+          variant="link"
+          size="sm"
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleExpand(a.id);
+          }}
+          className="mt-1.5 h-auto min-h-0 gap-1 p-0 text-xs font-medium text-primary"
         >
           {isExpanded ? (
             <>
               <span>{t("show_less")}</span>
-              <ChevronUp className="h-3 w-3" />
+              <ChevronUp className="h-3.5 w-3.5" />
             </>
           ) : (
             <>
               <span>{t("read_more")}</span>
-              <ChevronDown className="h-3 w-3" />
+              <ChevronDown className="h-3.5 w-3.5" />
             </>
           )}
-        </button>
+        </Button>
       )}
     </div>
   );

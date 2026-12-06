@@ -2,24 +2,37 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Loader2, Phone, Search } from "lucide-react";
+import { ArrowUpRight, Inbox, Loader2, Phone, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { getCountryLabel } from "@/constants/countries";
 import { DashboardData } from "../_lib/adminDashboard";
 import { AdminDashboardState } from "../_lib/useAdminDashboard";
 
 type InboxTab = "permissions" | "documents" | "complaints" | "iqomah";
 
-function formatRelativeTime(iso: string, lang: "en" | "ar"): string {
+function formatRelativeTime(iso: string, t: (key: string) => string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
   if (Number.isNaN(diffMs) || diffMs < 60_000) {
-    return lang === "ar" ? "الآن" : "Just now";
+    return t("rel_just_now");
   }
   const mins = Math.floor(diffMs / 60_000);
-  if (mins < 60) return lang === "ar" ? `منذ ${mins} د` : `${mins}m ago`;
+  if (mins < 60) return t("rel_minutes_ago").replace("{count}", String(mins));
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return lang === "ar" ? `منذ ${hrs} س` : `${hrs}h ago`;
+  if (hrs < 24) return t("rel_hours_ago").replace("{count}", String(hrs));
   const days = Math.floor(hrs / 24);
-  return lang === "ar" ? `منذ ${days} ي` : `${days}d ago`;
+  return t("rel_days_ago").replace("{count}", String(days));
 }
 
 function isDepartingSoon(startDateIso: string): boolean {
@@ -174,98 +187,100 @@ export function NeedsActionInboxCard({
 
   return (
     <section
-      className="rounded-[20px] border border-[#EAEFF5] bg-white p-5 sm:p-6 shadow-[0_2px_12px_rgba(15,23,42,0.04)]"
+      className="rounded-card border border-border-subtle bg-white p-4 sm:p-6 shadow-card"
       data-testid="needs-action-inbox"
     >
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 sm:gap-4 min-w-0">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4 min-w-0 max-w-full">
           <h2 className="text-base font-bold text-slate-900 tracking-tight">
             {t("dash_needs_action")}
           </h2>
 
-          <div
-            role="tablist"
-            aria-label={t("dash_needs_action")}
-            className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-slate-100 p-[3px]"
+          <Tabs
+            value={activeTab}
+            onValueChange={(value) => setActiveTab(value as InboxTab)}
+            className="max-w-full"
           >
-            {tabs.map((tab) => {
-              const isActive = activeTab === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setActiveTab(tab.key)}
-                  data-testid={`inbox-tab-${tab.key}`}
-                  className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs transition-all ${
-                    isActive
-                      ? "bg-white font-semibold text-slate-900 shadow-[0_1px_3px_rgba(15,23,42,0.08)]"
-                      : "font-normal text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span
-                    className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10.5px] font-semibold tabular-nums ${
-                      tab.urgent
-                        ? "bg-rose-50 text-rose-600"
-                        : isActive
-                          ? "bg-slate-100 text-slate-700"
-                          : "bg-slate-200/80 text-slate-600"
-                    }`}
+            <TabsList
+              variant="pill"
+              aria-label={t("dash_needs_action")}
+              className="max-w-full overflow-x-auto"
+            >
+              {tabs.map((tab) => {
+                const isActive = activeTab === tab.key;
+                return (
+                  <TabsTrigger
+                    key={tab.key}
+                    value={tab.key}
+                    data-testid={`inbox-tab-${tab.key}`}
+                    className="h-9 sm:h-7"
                   >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                    <span>{tab.label}</span>
+                    <span
+                      className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10.5px] font-semibold tabular-nums ${
+                        tab.urgent
+                          ? "bg-rose-50 text-rose-600"
+                          : isActive
+                            ? "bg-slate-100 text-slate-700"
+                            : "bg-slate-200/80 text-slate-600"
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </TabsTrigger>
+                );
+              })}
+            </TabsList>
+          </Tabs>
         </div>
 
         {/* Search Pill */}
-        <div className="relative w-full sm:w-[220px]">
-          <Search className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-          <input
+        <div className="relative w-full sm:w-60">
+          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("dash_search_placeholder")}
             data-testid="inbox-search-input"
-            className="h-[34px] w-full rounded-full bg-slate-100/90 ps-8.5 pe-3.5 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-200"
+            className="rounded-full border-transparent bg-slate-100/90 ps-9 pe-3.5 shadow-none focus-visible:bg-slate-100"
           />
         </div>
       </div>
 
       {/* Table */}
-      <div className="mt-4 overflow-x-auto">
+      <div className="mt-4">
         {isEmpty ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200/80 bg-slate-50/50 py-10 text-center">
-            <p className="text-sm text-slate-500">{t("dash_all_caught_up")}</p>
-            <Link
-              href={activeTabMeta.href}
-              className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline"
-            >
-              <span>{t("dash_view_all")}</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
+          <EmptyState
+            icon={Inbox}
+            title={t("dash_all_caught_up")}
+            action={
+              <Button
+                asChild
+                variant="pillSecondary"
+                size="sm"
+                className="gap-1.5 text-primary hover:text-primary-hover"
+              >
+                <Link href={activeTabMeta.href}>
+                  <span>{t("dash_view_all")}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 rtl-flip" />
+                </Link>
+              </Button>
+            }
+          />
         ) : (
-          <table className="w-full min-w-[680px] text-sm">
-            <thead>
-              <tr className="bg-[#F8FAFC] text-xs font-medium text-slate-500">
-                <th className="rounded-s-xl px-4 py-2.5 text-start font-medium">
-                  {t("dash_col_student_room")}
-                </th>
-                <th className="px-4 py-2.5 text-start font-medium">{t("dash_col_details")}</th>
-                <th className="px-4 py-2.5 text-start font-medium">{t("dash_col_status")}</th>
-                <th className="px-4 py-2.5 text-start font-medium">{t("dash_col_updated")}</th>
-                <th className="rounded-e-xl px-4 py-2.5 text-end font-medium">
-                  {t("dash_col_action")}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
+          <Table className="min-w-[680px]">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="rounded-s-lg">{t("dash_col_student_room")}</TableHead>
+                <TableHead>{t("dash_col_details")}</TableHead>
+                <TableHead>{t("dash_col_status")}</TableHead>
+                <TableHead>{t("dash_col_updated")}</TableHead>
+                <TableHead className="rounded-e-lg text-end">{t("dash_col_action")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {/* TAB 1: PERMISSIONS (Overstays + Pending) */}
               {activeTab === "permissions" &&
                 filteredPermissions.slice(0, 8).map((item) => {
@@ -273,103 +288,113 @@ export function NeedsActionInboxCard({
                   const departsSoon =
                     item.kind === "pending" && isDepartingSoon(item.startDate);
                   return (
-                    <tr
+                    <TableRow
                       key={`${item.kind}-${item.id}`}
                       data-testid={
                         item.kind === "overstay"
                           ? `overstay-row-${item.id}`
                           : `dash-perm-${item.id}`
                       }
-                      className="transition-colors hover:bg-slate-50/70"
                     >
-                      <td className="px-4 py-3.5">
-                        <div className="font-semibold text-slate-900 text-[13px]">
+                      <TableCell>
+                        <div className="text-[13px] font-semibold text-slate-900">
                           {item.studentName}
                         </div>
                         {item.roomNumber && (
-                          <div className="mt-0.5 text-xs text-slate-400">
-                            {t("room")} {item.roomNumber}
+                          <div className="mt-0.5 text-xs text-slate-500">
+                            {t("room")}{" "}
+                            <span dir="ltr" className="inline-block tabular-nums">
+                              {item.roomNumber}
+                            </span>
                           </div>
                         )}
-                      </td>
-                      <td className="px-4 py-3.5 text-[13px] text-slate-600">
+                      </TableCell>
+                      <TableCell className="text-[13px] text-slate-600">
                         <span>{t(item.permissionType) || item.permissionType}</span>
                         {item.destination && (
                           <span className="text-slate-400"> · {item.destination}</span>
                         )}
                         {item.kind === "pending" && (
-                          <span className="text-slate-400 tabular-nums">
+                          <span className="text-slate-400">
                             {" "}
-                            · {item.startDate}
-                            {item.endDate ? ` – ${item.endDate}` : ""}
+                            ·{" "}
+                            <span dir="ltr" className="inline-block tabular-nums">
+                              {item.startDate}
+                              {item.endDate ? ` – ${item.endDate}` : ""}
+                            </span>
                           </span>
                         )}
-                      </td>
-                      <td className="px-4 py-3.5">
+                      </TableCell>
+                      <TableCell>
                         {item.kind === "overstay" ? (
-                          <span className="inline-flex items-center rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-600 tabular-nums">
-                            {t("overstay_badge")} +{item.daysOverdue}d
-                          </span>
+                          <StatusBadge
+                            status="overstay"
+                            label={`${t("overstay_badge")} +${item.daysOverdue}d`}
+                            className="tabular-nums"
+                          />
                         ) : departsSoon ? (
-                          <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
-                            {t("dash_departs_soon")}
-                          </span>
+                          <StatusBadge tone="warning" label={t("dash_departs_soon")} />
                         ) : (
-                          <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-600">
-                            {t("pending")}
-                          </span>
+                          <StatusBadge status="pending" />
                         )}
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-400 tabular-nums">
+                      </TableCell>
+                      <TableCell className="text-xs text-slate-500 tabular-nums">
                         {item.kind === "overstay"
                           ? t("dash_overdue")
-                          : formatRelativeTime(item.createdAt, lang)}
-                      </td>
-                      <td className="px-4 py-3.5">
+                          : formatRelativeTime(item.createdAt, t)}
+                      </TableCell>
+                      <TableCell>
                         <div className="flex items-center justify-end gap-2">
                           {item.kind === "overstay" ? (
                             <>
                               {item.phone && (
-                                <a
-                                  href={`tel:${item.phone}`}
-                                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                                <Button
+                                  asChild
+                                  variant="pillSecondary"
+                                  size="sm"
+                                  className="gap-1.5"
                                 >
-                                  <Phone className="h-3 w-3 text-slate-400" />
-                                  {t("dash_call")}
-                                </a>
+                                  <a href={`tel:${item.phone}`}>
+                                    <Phone className="h-3.5 w-3.5 text-slate-400" />
+                                    <span>{t("dash_call")}</span>
+                                  </a>
+                                </Button>
                               )}
-                              <button
+                              <Button
                                 type="button"
+                                variant="secondary"
+                                shape="pill"
+                                size="sm"
                                 disabled={isBusy}
                                 onClick={() => void resolveOverstay(item.id)}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
+                                className="gap-1.5 font-semibold"
                               >
-                                {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
-                                {t("dash_resolve")}
-                              </button>
+                                {isBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                                <span>{t("dash_resolve")}</span>
+                              </Button>
                             </>
                           ) : (
                             <>
-                              <Link
-                                href="/permissions"
-                                className="inline-flex h-8 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
-                              >
-                                {t("review")}
-                              </Link>
-                              <button
+                              <Button asChild variant="pillSecondary" size="sm">
+                                <Link href="/permissions">{t("review")}</Link>
+                              </Button>
+                              <Button
                                 type="button"
+                                variant="secondary"
+                                shape="pill"
+                                size="sm"
                                 disabled={isBusy}
                                 onClick={() => void approvePermission(item.id)}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
+                                className="gap-1.5 font-semibold"
                               >
-                                {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
-                                {t("approve")}
-                              </button>
+                                {isBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                                <span>{t("approve")}</span>
+                              </Button>
                             </>
                           )}
                         </div>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
 
@@ -383,63 +408,54 @@ export function NeedsActionInboxCard({
                       : doc.document_name_en;
                   const isPending = doc.status === "PENDING";
                   return (
-                    <tr
-                      key={doc.id}
-                      data-testid={`dash-doc-${doc.id}`}
-                      className="transition-colors hover:bg-slate-50/70"
-                    >
-                      <td className="px-4 py-3.5">
-                        <div className="font-semibold text-slate-900 text-[13px]">
+                    <TableRow key={doc.id} data-testid={`dash-doc-${doc.id}`}>
+                      <TableCell>
+                        <div className="text-[13px] font-semibold text-slate-900">
                           {doc.user_name}
                         </div>
                         {doc.room_number && (
-                          <div className="mt-0.5 text-xs text-slate-400">
-                            {t("room")} {doc.room_number}
+                          <div className="mt-0.5 text-xs text-slate-500">
+                            {t("room")}{" "}
+                            <span dir="ltr" className="inline-block tabular-nums">
+                              {doc.room_number}
+                            </span>
                           </div>
                         )}
-                      </td>
-                      <td className="px-4 py-3.5 text-[13px] text-slate-600">
+                      </TableCell>
+                      <TableCell className="text-[13px] text-slate-600">
                         <span className="font-medium text-slate-700">{docTitle}</span>
                         {doc.notes && (
                           <span className="text-slate-400"> · {doc.notes.slice(0, 60)}</span>
                         )}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${
-                            isPending
-                              ? "bg-blue-50 text-blue-600"
-                              : "bg-indigo-50 text-indigo-600"
-                          }`}
-                        >
-                          {t(doc.status.toLowerCase()) || doc.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-400 tabular-nums">
-                        {formatRelativeTime(doc.updated_at || doc.created_at, lang)}
-                      </td>
-                      <td className="px-4 py-3.5">
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge status={doc.status} />
+                      </TableCell>
+                      <TableCell className="text-xs text-slate-500 tabular-nums">
+                        {formatRelativeTime(doc.updated_at || doc.created_at, t)}
+                      </TableCell>
+                      <TableCell>
                         <div className="flex items-center justify-end gap-2">
-                          <Link
-                            href="/documents"
-                            className="inline-flex h-8 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
-                          >
-                            {t("review")}
-                          </Link>
+                          <Button asChild variant="pillSecondary" size="sm">
+                            <Link href="/documents">{t("review")}</Link>
+                          </Button>
                           {isPending && (
-                            <button
+                            <Button
                               type="button"
+                              variant="secondary"
+                              shape="pill"
+                              size="sm"
                               disabled={isBusy}
                               onClick={() => void approveDocumentRequest(doc.id)}
-                              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
+                              className="gap-1.5 font-semibold"
                             >
-                              {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
-                              {t("approve")}
-                            </button>
+                              {isBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                              <span>{t("approve")}</span>
+                            </Button>
                           )}
                         </div>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
 
@@ -447,67 +463,60 @@ export function NeedsActionInboxCard({
               {activeTab === "complaints" &&
                 filteredComplaints.slice(0, 8).map((c) => {
                   const isBusy = busyId === c.id;
-                  const isUrgent = c.priority === "URGENT";
-                  const isHigh = c.priority === "HIGH";
                   return (
-                    <tr
-                      key={c.id}
-                      data-testid={`dash-complaint-${c.id}`}
-                      className="transition-colors hover:bg-slate-50/70"
-                    >
-                      <td className="px-4 py-3.5">
-                        <div className="font-semibold text-slate-900 text-[13px]">
+                    <TableRow key={c.id} data-testid={`dash-complaint-${c.id}`}>
+                      <TableCell>
+                        <div className="text-[13px] font-semibold text-slate-900">
                           {c.user_name}
                         </div>
                         {c.room_number && (
-                          <div className="mt-0.5 text-xs text-slate-400">
-                            {t("room")} {c.room_number}
+                          <div className="mt-0.5 text-xs text-slate-500">
+                            {t("room")}{" "}
+                            <span dir="ltr" className="inline-block tabular-nums">
+                              {c.room_number}
+                            </span>
                           </div>
                         )}
-                      </td>
-                      <td className="px-4 py-3.5 text-[13px] text-slate-600">
+                      </TableCell>
+                      <TableCell className="text-[13px] text-slate-600">
                         <span className="font-medium text-slate-700">{c.title}</span>
                         <span className="text-slate-400">
                           {" "}
-                          · {c.category_name} · {c.ticket_number}
+                          · {c.category_name} ·{" "}
+                          <span dir="ltr" className="inline-block tabular-nums">
+                            {c.ticket_number}
+                          </span>
                         </span>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${
-                            isUrgent
-                              ? "bg-rose-50 text-rose-600"
-                              : isHigh
-                                ? "bg-amber-50 text-amber-700"
-                                : "bg-blue-50 text-blue-600"
-                          }`}
-                        >
-                          {c.priority} · {t(c.status.toLowerCase()) || c.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-400 tabular-nums">
-                        {formatRelativeTime(c.updated_at || c.created_at, lang)}
-                      </td>
-                      <td className="px-4 py-3.5">
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <StatusBadge status={c.priority} />
+                          <StatusBadge status={c.status} />
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-xs text-slate-500 tabular-nums">
+                        {formatRelativeTime(c.updated_at || c.created_at, t)}
+                      </TableCell>
+                      <TableCell>
                         <div className="flex items-center justify-end gap-2">
-                          <Link
-                            href="/complaints"
-                            className="inline-flex h-8 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
-                          >
-                            {t("review")}
-                          </Link>
-                          <button
+                          <Button asChild variant="pillSecondary" size="sm">
+                            <Link href="/complaints">{t("review")}</Link>
+                          </Button>
+                          <Button
                             type="button"
+                            variant="secondary"
+                            shape="pill"
+                            size="sm"
                             disabled={isBusy}
                             onClick={() => void resolveComplaint(c.id)}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
+                            className="gap-1.5 font-semibold"
                           >
-                            {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
-                            {t("dash_resolve")}
-                          </button>
+                            {isBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                            <span>{t("dash_resolve")}</span>
+                          </Button>
                         </div>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
 
@@ -517,70 +526,77 @@ export function NeedsActionInboxCard({
                   const expired = s.days_left < 0;
                   const urgent = s.days_left <= 14;
                   return (
-                    <tr
-                      key={s.id}
-                      data-testid={`expiring-row-${s.id}`}
-                      className="transition-colors hover:bg-slate-50/70"
-                    >
-                      <td className="px-4 py-3.5">
-                        <div className="font-semibold text-slate-900 text-[13px]">
+                    <TableRow key={s.id} data-testid={`expiring-row-${s.id}`}>
+                      <TableCell>
+                        <div className="text-[13px] font-semibold text-slate-900">
                           {s.full_name}
                         </div>
-                        <div className="mt-0.5 text-xs text-slate-400">
-                          {s.room_number ? `${t("room")} ${s.room_number}` : getCountryLabel(s.nationality, lang)}
+                        <div className="mt-0.5 text-xs text-slate-500">
+                          {s.room_number ? (
+                            <>
+                              {t("room")}{" "}
+                              <span dir="ltr" className="inline-block tabular-nums">
+                                {s.room_number}
+                              </span>
+                            </>
+                          ) : (
+                            getCountryLabel(s.nationality, lang)
+                          )}
                         </div>
-                      </td>
-                      <td className="px-4 py-3.5 text-[13px] text-slate-600 tabular-nums">
-                        <span>{s.iqomah_number || "—"}</span>
+                      </TableCell>
+                      <TableCell className="text-[13px] text-slate-600">
+                        <span dir="ltr" className="inline-block tabular-nums">
+                          {s.iqomah_number || "—"}
+                        </span>
                         {s.nationality && (
                           <span className="text-slate-400">
                             {" "}
                             · {getCountryLabel(s.nationality, lang)}
                           </span>
                         )}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge
+                          tone={expired ? "destructive" : urgent ? "warning" : "neutral"}
+                          label={
                             expired
-                              ? "bg-rose-50 text-rose-600"
-                              : urgent
-                                ? "bg-amber-50 text-amber-700"
-                                : "bg-slate-100 text-slate-600"
-                          }`}
-                        >
-                          {expired
-                            ? `${t("dash_expired")} (${Math.abs(s.days_left)}d)`
-                            : `${s.days_left} ${t("days_left")}`}
+                              ? `${t("dash_expired")} (${Math.abs(s.days_left)}d)`
+                              : `${s.days_left} ${t("days_left")}`
+                          }
+                          className="tabular-nums"
+                        />
+                      </TableCell>
+                      <TableCell className="text-xs text-slate-500">
+                        <span dir="ltr" className="inline-block tabular-nums">
+                          {s.iqomah_expiry}
                         </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-400 tabular-nums">
-                        {s.iqomah_expiry}
-                      </td>
-                      <td className="px-4 py-3.5">
+                      </TableCell>
+                      <TableCell>
                         <div className="flex items-center justify-end gap-2">
                           {s.phone && (
-                            <a
-                              href={`tel:${s.phone}`}
-                              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
-                            >
-                              <Phone className="h-3 w-3 text-slate-400" />
-                              {t("dash_call")}
-                            </a>
+                            <Button asChild variant="pillSecondary" size="sm" className="gap-1.5">
+                              <a href={`tel:${s.phone}`}>
+                                <Phone className="h-3.5 w-3.5 text-slate-400" />
+                                <span>{t("dash_call")}</span>
+                              </a>
+                            </Button>
                           )}
-                          <Link
-                            href="/students"
-                            className="inline-flex h-8 items-center rounded-full bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE]"
+                          <Button
+                            asChild
+                            variant="secondary"
+                            shape="pill"
+                            size="sm"
+                            className="font-semibold"
                           >
-                            {t("review")}
-                          </Link>
+                            <Link href="/students">{t("review")}</Link>
+                          </Button>
                         </div>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
       </div>
 
@@ -589,12 +605,12 @@ export function NeedsActionInboxCard({
         <div className="mt-3 flex justify-end border-t border-slate-100 pt-3">
           <Link
             href={activeTabMeta.href}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 transition-colors hover:text-[#2563EB]"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 transition-colors hover:text-primary"
           >
             <span>
               {t("dash_view_all")} · {activeTabMeta.label}
             </span>
-            <ArrowUpRight className="h-3.5 w-3.5" />
+            <ArrowUpRight className="h-3.5 w-3.5 rtl-flip" />
           </Link>
         </div>
       )}

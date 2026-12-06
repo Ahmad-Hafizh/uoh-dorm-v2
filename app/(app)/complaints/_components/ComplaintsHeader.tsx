@@ -1,52 +1,56 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Plus, Layers } from "lucide-react";
 import { ComplaintsPageState } from "../_lib/useComplaintsPage";
 
 export function ComplaintsHeader({ state }: { state: ComplaintsPageState }) {
   const { t, rows, isAdmin, setOpenCategoriesModal, setForm, categories, setOpenNew } = state;
+
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t("complaints")}</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
+    <PageHeader
+      title={t("complaints")}
+      subtitle={
+        <span className="tabular-nums">
           {rows.length} {t("tickets").toLowerCase()}
-        </p>
-      </div>
+        </span>
+      }
+      actions={
+        <>
+          {isAdmin && (
+            <Button
+              variant="pillSecondary"
+              onClick={() => setOpenCategoriesModal(true)}
+              className="w-full sm:w-auto gap-1.5"
+              data-testid="manage-categories-btn"
+            >
+              <Layers className="h-3.5 w-3.5 text-primary" />
+              <span>{t("manage_categories")}</span>
+            </Button>
+          )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        {isAdmin && (
           <Button
-            variant="outline"
-            onClick={() => setOpenCategoriesModal(true)}
-            className="gap-2"
-            data-testid="manage-categories-btn"
+            variant="pillPrimary"
+            onClick={() => {
+              setForm({
+                category_id: categories.find((c) => c.is_active)?.id || categories[0]?.id || "",
+                title: "",
+                description: "",
+                location_details: "",
+                priority: "MEDIUM",
+                attachments: [],
+              });
+              setOpenNew(true);
+            }}
+            className="w-full sm:w-auto gap-1.5"
+            data-testid="new-complaint-btn"
           >
-            <Layers className="h-4 w-4 text-primary" />
-            {t("manage_categories")}
+            <Plus className="h-3.5 w-3.5" />
+            <span>{t("new_ticket")}</span>
           </Button>
-        )}
-
-        <Button
-          onClick={() => {
-            setForm({
-              category_id: categories.find((c) => c.is_active)?.id || categories[0]?.id || "",
-              title: "",
-              description: "",
-              location_details: "",
-              priority: "MEDIUM",
-              attachments: [],
-            });
-            setOpenNew(true);
-          }}
-          className="gap-2"
-          data-testid="new-complaint-btn"
-        >
-          <Plus className="h-4 w-4" />
-          {t("new_ticket")}
-        </Button>
-      </div>
-    </div>
+        </>
+      }
+    />
   );
 }

@@ -2,64 +2,66 @@
 
 import { useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ActivityBucket, ActivityCategory, DashboardData } from "../_lib/adminDashboard";
 import { AdminDashboardState } from "../_lib/useAdminDashboard";
 
 const CATEGORY_META: Record<
   ActivityCategory,
   {
-    dot?: string;
-    activeGradient: string;
-    inactiveBg: string;
+    dotClass?: string;
+    activeBarClass: string;
+    inactiveBarClass: string;
     valueText: string;
     deltaBg: string;
     deltaText: string;
   }
 > = {
   all: {
-    activeGradient: "linear-gradient(180deg, #5B7BFF 0%, #3B63F6 100%)",
-    inactiveBg: "#EDF1FA",
-    valueText: "text-[#2563EB]",
-    deltaBg: "bg-[#EFF6FF]",
-    deltaText: "text-[#2563EB]",
+    activeBarClass: "bg-gradient-to-b from-blue-400 to-primary",
+    inactiveBarClass: "bg-slate-200/80",
+    valueText: "text-primary",
+    deltaBg: "bg-blue-50",
+    deltaText: "text-primary",
   },
   permissions: {
-    dot: "#2563EB",
-    activeGradient: "linear-gradient(180deg, #4B8BFF 0%, #2563EB 100%)",
-    inactiveBg: "#EBF2FF",
-    valueText: "text-[#2563EB]",
-    deltaBg: "bg-[#EFF6FF]",
-    deltaText: "text-[#2563EB]",
+    dotClass: "bg-primary",
+    activeBarClass: "bg-gradient-to-b from-blue-400 to-primary",
+    inactiveBarClass: "bg-blue-100/80",
+    valueText: "text-primary",
+    deltaBg: "bg-blue-50",
+    deltaText: "text-primary",
   },
   documents: {
-    dot: "#6366F1",
-    activeGradient: "linear-gradient(180deg, #818CF8 0%, #6366F1 100%)",
-    inactiveBg: "#EEF0FF",
-    valueText: "text-[#4F46E5]",
-    deltaBg: "bg-[#EEF2FF]",
-    deltaText: "text-[#4F46E5]",
+    dotClass: "bg-sky-500",
+    activeBarClass: "bg-gradient-to-b from-sky-400 to-sky-600",
+    inactiveBarClass: "bg-sky-100/80",
+    valueText: "text-sky-600",
+    deltaBg: "bg-sky-50",
+    deltaText: "text-sky-700",
   },
   complaints: {
-    dot: "#F59E0B",
-    activeGradient: "linear-gradient(180deg, #FBBF24 0%, #F59E0B 100%)",
-    inactiveBg: "#FEF4DD",
-    valueText: "text-[#D97706]",
-    deltaBg: "bg-[#FFFBEB]",
-    deltaText: "text-[#D97706]",
+    dotClass: "bg-amber-500",
+    activeBarClass: "bg-gradient-to-b from-amber-400 to-amber-500",
+    inactiveBarClass: "bg-amber-100/80",
+    valueText: "text-amber-600",
+    deltaBg: "bg-amber-50",
+    deltaText: "text-amber-700",
   },
   forms: {
-    dot: "#14B8A6",
-    activeGradient: "linear-gradient(180deg, #2DD4BF 0%, #14B8A6 100%)",
-    inactiveBg: "#E6FAF7",
-    valueText: "text-[#0D9488]",
-    deltaBg: "bg-[#F0FDFA]",
-    deltaText: "text-[#0D9488]",
+    dotClass: "bg-emerald-500",
+    activeBarClass: "bg-gradient-to-b from-emerald-400 to-emerald-600",
+    inactiveBarClass: "bg-emerald-100/80",
+    valueText: "text-emerald-600",
+    deltaBg: "bg-emerald-50",
+    deltaText: "text-emerald-700",
   },
 };
 
@@ -109,12 +111,12 @@ export function ActivityOverviewCard({
 
   const meta = CATEGORY_META[category];
 
-  const tabs: { key: ActivityCategory; label: string; dot?: string }[] = [
+  const tabs: { key: ActivityCategory; label: string; dotClass?: string }[] = [
     { key: "all", label: t("dash_all") },
-    { key: "permissions", label: t("permissions"), dot: CATEGORY_META.permissions.dot },
-    { key: "documents", label: t("documents"), dot: CATEGORY_META.documents.dot },
-    { key: "complaints", label: t("complaints"), dot: CATEGORY_META.complaints.dot },
-    { key: "forms", label: t("forms"), dot: CATEGORY_META.forms.dot },
+    { key: "permissions", label: t("permissions"), dotClass: CATEGORY_META.permissions.dotClass },
+    { key: "documents", label: t("documents"), dotClass: CATEGORY_META.documents.dotClass },
+    { key: "complaints", label: t("complaints"), dotClass: CATEGORY_META.complaints.dotClass },
+    { key: "forms", label: t("forms"), dotClass: CATEGORY_META.forms.dotClass },
   ];
 
   const maxBarValue = useMemo(() => {
@@ -161,66 +163,66 @@ export function ActivityOverviewCard({
 
   return (
     <section
-      className="rounded-[20px] border border-[#EAEFF5] bg-white p-5 sm:p-6 shadow-[0_2px_12px_rgba(15,23,42,0.04)]"
+      className="rounded-card border border-border-subtle bg-white p-4 sm:p-6 shadow-card"
       data-testid="activity-overview-card"
     >
       {/* Toolbar: Title + Segmented Category Switch + Range Picker */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 sm:gap-4 min-w-0">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4 min-w-0 max-w-full">
           <h2 className="text-base font-bold text-slate-900 tracking-tight">
             {t("dash_activity_overview")}
           </h2>
 
-          <div
-            role="tablist"
-            aria-label={t("dash_activity_overview")}
-            className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-slate-100 p-[3px]"
+          <Tabs
+            value={category}
+            onValueChange={(value) => setCategory(value as ActivityCategory)}
+            className="max-w-full"
           >
-            {tabs.map((tab) => {
-              const isActive = category === tab.key;
-              return (
-                <button
+            <TabsList variant="pill" aria-label={t("dash_activity_overview")}>
+              {tabs.map((tab) => (
+                <TabsTrigger
                   key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setCategory(tab.key)}
+                  value={tab.key}
                   data-testid={`activity-tab-${tab.key}`}
-                  className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full text-xs transition-all ${
-                    isActive
-                      ? "bg-white px-3.5 font-semibold text-slate-900 shadow-[0_1px_3px_rgba(15,23,42,0.08)]"
-                      : "px-3 font-normal text-slate-500 hover:text-slate-800"
-                  }`}
+                  className="min-h-9 sm:h-7"
                 >
-                  {tab.dot && (
-                    <span
-                      className="h-1.5 w-1.5 rounded-full shrink-0"
-                      style={{ backgroundColor: tab.dot }}
-                    />
+                  {tab.dotClass && (
+                    <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${tab.dotClass}`} />
                   )}
                   <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
         </div>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button
+            <Button
               type="button"
+              variant="pillSecondary"
               data-testid="activity-range-trigger"
-              className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50/80 px-3.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+              className="gap-1.5 bg-slate-50/80 hover:bg-slate-100"
             >
               <span>{range === "7d" ? t("dash_this_week") : t("dash_last_30_days")}</span>
               <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-            </button>
+            </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40 rounded-xl">
-            <DropdownMenuItem onClick={() => { setSelectedIndex(null); setRange("7d"); }}>
+          <DropdownMenuContent align="end" className="w-40 rounded-2xl">
+            <DropdownMenuItem
+              onClick={() => {
+                setSelectedIndex(null);
+                setRange("7d");
+              }}
+            >
               {t("dash_this_week")}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => { setSelectedIndex(null); setRange("30d"); }}>
+            <DropdownMenuItem
+              onClick={() => {
+                setSelectedIndex(null);
+                setRange("30d");
+              }}
+            >
               {t("dash_last_30_days")}
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -232,106 +234,131 @@ export function ActivityOverviewCard({
         {/* Left Summary Panel */}
         <div className="flex flex-col justify-between py-1">
           <div>
-            <p className="text-[13px] font-normal text-slate-500">{activeCategoryLabel}</p>
+            <p className="text-[13px] font-medium text-slate-500">{activeCategoryLabel}</p>
             <div className="mt-1.5 flex items-center gap-2.5">
               <span
-                className="text-[36px] font-bold leading-none tracking-tight text-slate-900 tabular-nums"
+                className="text-[28px] sm:text-[34px] font-bold leading-none tracking-tight text-slate-900 tabular-nums"
                 data-testid="activity-total-value"
               >
                 {totalForCategory}
               </span>
               <span
+                dir="ltr"
                 className={`inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold tabular-nums ${meta.deltaBg} ${meta.deltaText}`}
               >
                 {deltaDisplay}
               </span>
             </div>
-            <p className="mt-2 text-xs text-slate-400">{breakdownSummaryText}</p>
+            <p className="mt-2 text-xs text-slate-500">{breakdownSummaryText}</p>
           </div>
 
           {/* Quiet 2x2 Breakdown for Selected Day */}
-          <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-slate-100 pt-3.5">
+          <div className="mt-5 grid grid-cols-2 gap-x-2 gap-y-1.5 border-t border-slate-100 pt-3.5">
             {(
               [
-                ["permissions", t("permissions"), CATEGORY_META.permissions.dot!, breakdownCounts.permissions],
-                ["documents", t("documents"), CATEGORY_META.documents.dot!, breakdownCounts.documents],
-                ["complaints", t("complaints"), CATEGORY_META.complaints.dot!, breakdownCounts.complaints],
-                ["forms", t("forms"), CATEGORY_META.forms.dot!, breakdownCounts.forms],
+                [
+                  "permissions",
+                  t("permissions"),
+                  CATEGORY_META.permissions.dotClass!,
+                  breakdownCounts.permissions,
+                ],
+                [
+                  "documents",
+                  t("documents"),
+                  CATEGORY_META.documents.dotClass!,
+                  breakdownCounts.documents,
+                ],
+                [
+                  "complaints",
+                  t("complaints"),
+                  CATEGORY_META.complaints.dotClass!,
+                  breakdownCounts.complaints,
+                ],
+                ["forms", t("forms"), CATEGORY_META.forms.dotClass!, breakdownCounts.forms],
               ] as const
-            ).map(([key, label, dot, count]) => (
-              <button
+            ).map(([key, label, dotClass, count]) => (
+              <Button
                 key={key}
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => setCategory(category === key ? "all" : key)}
-                className={`flex items-center justify-between gap-2 rounded-lg px-1 py-0.5 text-start transition-colors hover:bg-slate-50 ${
-                  category === key ? "bg-slate-50" : ""
+                className={`justify-between gap-2 px-2 py-1 text-start font-normal hover:bg-slate-50 ${
+                  category === key ? "bg-slate-100/80" : ""
                 }`}
               >
                 <span className="flex items-center gap-1.5 min-w-0">
-                  <span
-                    className="h-1.5 w-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: dot }}
-                  />
-                  <span className="truncate text-xs text-slate-500">{label}</span>
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
+                  <span className="truncate text-xs text-slate-600">{label}</span>
                 </span>
                 <span className="text-xs font-semibold text-slate-900 tabular-nums">{count}</span>
-              </button>
+              </Button>
             ))}
           </div>
         </div>
 
         {/* Right Nested Stadium Bar Chart Well */}
-        <div className="flex min-h-[204px] flex-col justify-end rounded-[18px] border border-slate-100 bg-[#FAFBFD] px-3 pt-6 pb-4 sm:px-6">
-          <div className="grid grid-cols-7 items-end gap-2 sm:gap-4">
+        <div className="flex flex-col justify-end rounded-2xl border border-border-subtle bg-slate-50/40 p-4 sm:px-6 sm:py-5">
+          <div className="grid grid-cols-7 items-end gap-1.5 sm:gap-3">
             {buckets.map((bucket, idx) => {
               const val = getBucketValue(bucket, category);
               const isSelected = idx === activeIdx;
               const label = formatBucketLabel(bucket, range, lang, t("dash_today"));
-              // True stadium capsule proportions: min height 44px (pill/circle) up to 124px
-              const heightPx =
-                val <= 0
-                  ? 44
-                  : Math.round(44 + (val / maxBarValue) * 80);
+              const heightPct = val > 0 ? Math.min(100, Math.round(30 + (val / maxBarValue) * 70)) : 0;
 
               return (
-                <button
+                <Button
                   key={bucket.date}
                   type="button"
+                  variant="ghost"
                   onClick={() => setSelectedIndex(idx)}
                   aria-label={`${label}: ${val}`}
                   data-testid={`activity-bar-${idx}`}
-                  className="group flex flex-col items-center focus-visible:outline-none"
+                  className="group flex h-auto min-h-0 sm:h-auto w-full min-w-0 flex-col items-center justify-end gap-1.5 rounded-lg p-0 px-0 py-0 hover:bg-transparent focus-visible:ring-2"
                 >
                   <span
-                    className={`mb-2 h-4 text-[11.5px] font-bold tabular-nums transition-opacity ${
-                      isSelected
-                        ? `opacity-100 ${meta.valueText}`
-                        : "opacity-0 text-slate-500 group-hover:opacity-100"
+                    className={`flex h-4 items-center justify-center text-[11px] font-semibold leading-none tabular-nums transition-opacity ${
+                      val > 0 || isSelected
+                        ? isSelected
+                          ? `opacity-100 ${meta.valueText}`
+                          : "opacity-100 text-slate-500"
+                        : "opacity-0 text-slate-400 group-hover:opacity-100"
                     }`}
                   >
                     {val}
                   </span>
 
-                  <div className="flex h-[126px] w-full items-end justify-center">
-                    <div
-                      className="w-9 sm:w-[48px] md:w-[52px] rounded-full transition-all duration-300 group-hover:brightness-95"
-                      style={{
-                        height: `${heightPx}px`,
-                        background: isSelected ? meta.activeGradient : meta.inactiveBg,
-                      }}
-                    />
+                  <div className="flex h-[120px] sm:h-[140px] w-full items-end justify-center">
+                    {val <= 0 ? (
+                      <div
+                        className={`h-8 w-8 sm:h-9 sm:w-9 rounded-full transition-all duration-300 group-hover:brightness-95 ${
+                          isSelected ? meta.activeBarClass : "bg-slate-100"
+                        }`}
+                      />
+                    ) : (
+                      <div
+                        className={`w-6 sm:w-8 md:w-10 rounded-full transition-all duration-300 group-hover:brightness-95 ${
+                          isSelected ? meta.activeBarClass : meta.inactiveBarClass
+                        }`}
+                        style={{
+                          height: `${heightPct}%`,
+                          minHeight: "36px",
+                          maxHeight: "100%",
+                        }}
+                      />
+                    )}
                   </div>
 
                   <span
-                    className={`mt-2.5 text-xs transition-colors ${
+                    className={`max-w-full truncate text-[11px] leading-tight transition-colors ${
                       isSelected
-                        ? "font-bold text-slate-900"
-                        : "font-normal text-slate-500 group-hover:text-slate-700"
+                        ? "font-semibold text-slate-900"
+                        : "font-medium text-slate-500 group-hover:text-slate-700"
                     }`}
                   >
                     {label}
                   </span>
-                </button>
+                </Button>
               );
             })}
           </div>

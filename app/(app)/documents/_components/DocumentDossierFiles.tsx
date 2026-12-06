@@ -14,7 +14,16 @@ export function DocumentDossierFiles({
   r: DocumentRequest;
   student: StudentProfile | null;
 }) {
-  const { t, lang } = state;
+  const { t } = state;
+  const isStudentVisa = (student?.residency_type || student?.residencyType) === "STUDENT_VISA";
+  const hasNewPassportFile =
+    r.request_type === "update_passport" && Boolean(r.dynamic_data?.passport_file);
+  const passportNo =
+    r.request_type === "update_passport" && r.dynamic_data?.new_passport_number
+      ? r.dynamic_data.new_passport_number
+      : student?.passport_number || student?.passportNumber || "—";
+  const residencyNo = student?.residency_number || student?.residencyNumber || "—";
+
   return (
     <div className="space-y-2">
       <div className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
@@ -26,33 +35,19 @@ export function DocumentDossierFiles({
         {/* 1. Passport Preview Card */}
         <DocumentPreviewCard
           fileId={
-            r.request_type === "update_passport" && r.dynamic_data?.passport_file
-              ? r.dynamic_data.passport_file
-              : student?.passport_file_id || null
+            hasNewPassportFile ? r.dynamic_data!.passport_file! : student?.passport_file_id || null
           }
-          title={
-            r.request_type === "update_passport" && r.dynamic_data?.passport_file
-              ? "صورة جواز السفر الجديد (New Passport)"
-              : t("passport_scan")
-          }
-          subtitle={`No: ${
-            r.request_type === "update_passport" && r.dynamic_data?.new_passport_number
-              ? r.dynamic_data.new_passport_number
-              : student?.passport_number || student?.passportNumber || "—"
-          }`}
+          title={hasNewPassportFile ? t("doc_new_passport_scan") : t("passport_scan")}
+          subtitle={`${t("doc_no_prefix")} ${passportNo}`}
+          subtitleLtrValue={passportNo}
         />
 
         {/* 2. Residency Document Preview Card */}
         <DocumentPreviewCard
           fileId={student?.residency_file_id || student?.iqomah_file_id || null}
-          title={
-            (student?.residency_type || student?.residencyType) === "STUDENT_VISA"
-              ? lang === "ar"
-                ? "صورة تأشيرة الطالب"
-                : "Student Visa Scan"
-              : t("residency_scan")
-          }
-          subtitle={`No: ${student?.residency_number || student?.residencyNumber || "—"}`}
+          title={isStudentVisa ? t("doc_student_visa_scan") : t("residency_scan")}
+          subtitle={`${t("doc_no_prefix")} ${residencyNo}`}
+          subtitleLtrValue={residencyNo}
         />
       </div>
     </div>

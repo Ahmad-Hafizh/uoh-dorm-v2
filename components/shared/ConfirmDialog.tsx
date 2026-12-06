@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle, HelpCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -40,11 +40,19 @@ export function ConfirmDialog({
       <DialogContent className="max-w-md rounded-2xl" data-testid="confirm-dialog">
         <DialogHeader className="space-y-3">
           <div className="flex items-start gap-3">
-            {variant === "destructive" && (
-              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-red-50 text-red-600">
+            <div
+              className={
+                variant === "destructive"
+                  ? "grid h-10 w-10 shrink-0 place-items-center rounded-full bg-rose-50 text-rose-600"
+                  : "grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-50 text-primary"
+              }
+            >
+              {variant === "destructive" ? (
                 <AlertTriangle className="h-5 w-5" />
-              </div>
-            )}
+              ) : (
+                <HelpCircle className="h-5 w-5" />
+              )}
+            </div>
             <div className="space-y-1 text-start">
               <DialogTitle className="text-base font-semibold text-slate-900">
                 {title}
@@ -68,7 +76,7 @@ export function ConfirmDialog({
             variant="outline"
             onClick={() => onOpenChange(false)}
             disabled={loading}
-            className="rounded-lg"
+            className="w-full sm:w-auto"
             data-testid="confirm-dialog-cancel"
           >
             {cancelLabel}
@@ -78,7 +86,7 @@ export function ConfirmDialog({
             variant={variant === "destructive" ? "destructive" : "default"}
             onClick={onConfirm}
             disabled={loading}
-            className="rounded-lg"
+            className="w-full sm:w-auto"
             data-testid="confirm-dialog-confirm"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : confirmLabel}

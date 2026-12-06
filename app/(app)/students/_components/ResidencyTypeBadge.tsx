@@ -1,31 +1,28 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
+import { useI18n } from "@/context/I18nContext";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 
-/** Badge component for residency type inline indicator */
+/** Pill badge indicator for residency type inferred from the identity number prefix. */
 export function ResidencyTypeBadge({ number }: { number?: string }) {
+  const { t } = useI18n();
   if (!number) return null;
+
   if (number.startsWith("2")) {
     return (
-      <Badge
-        variant="outline"
-        className="border-blue-400 bg-blue-50 text-blue-700 font-medium text-xs mt-1 inline-flex items-center gap-1"
-        data-testid="badge-iqomah"
-      >
-        Hawiyyah Muqim (Iqomah)
-      </Badge>
+      <span className="mt-1 inline-block" data-testid="badge-iqomah">
+        <StatusBadge tone="info" label={t("students_residency_badge_iqomah")} />
+      </span>
     );
   }
+
   if (number.startsWith("3") || number.startsWith("4")) {
     return (
-      <Badge
-        variant="outline"
-        className="border-emerald-400 bg-emerald-50 text-emerald-700 font-medium text-xs mt-1 inline-flex items-center gap-1"
-        data-testid="badge-student-visa"
-      >
-        Visa Ta&apos;limiyyah (Zair)
-      </Badge>
+      <span className="mt-1 inline-block" data-testid="badge-student-visa">
+        <StatusBadge tone="success" label={t("students_residency_badge_visa")} />
+      </span>
     );
   }
+
   return null;
 }

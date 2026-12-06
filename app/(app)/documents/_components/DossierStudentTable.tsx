@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
 import { DocumentRequest, StudentProfile } from "../_lib/types";
 import { DocumentsPageState } from "../_lib/useDocumentsPage";
 
@@ -10,88 +11,125 @@ export function DossierStudentTable({
   state: DocumentsPageState;
   printableDoc: { doc: DocumentRequest; student: StudentProfile | null };
 }) {
+  const { t } = state;
+  const passportNo =
+    printableDoc.doc.request_type === "update_passport" &&
+    printableDoc.doc.dynamic_data?.new_passport_number
+      ? printableDoc.doc.dynamic_data.new_passport_number
+      : printableDoc.student?.passport_number || printableDoc.student?.passportNumber || "—";
+  const residencyNo =
+    printableDoc.student?.residency_number || printableDoc.student?.residencyNumber || "—";
+  const universityId =
+    printableDoc.student?.universityId || printableDoc.student?.university_id || "—";
+  const isStudentVisa =
+    (printableDoc.student?.residency_type || printableDoc.student?.residencyType) ===
+    "STUDENT_VISA";
+
   return (
     <tbody>
       <tr className="border-b border-slate-300">
-        <td className="p-2 bg-slate-50 font-semibold w-1/4 border-r border-slate-300">
-          الاسم الكامل (Full Name)
+        <td className="p-2 bg-slate-50 font-semibold w-1/4 border-e border-slate-300">
+          {t("full_name")}
         </td>
-        <td className="p-2 w-1/4 border-r border-slate-300">
+        <td className="p-2 w-1/4 border-e border-slate-300">
           {printableDoc.student?.arabicName ||
             printableDoc.student?.englishName ||
             printableDoc.student?.full_name ||
             printableDoc.doc.user_name}
         </td>
-        <td className="p-2 bg-slate-50 font-semibold w-1/4 border-r border-slate-300">
-          الرقم الجامعي (University ID)
+        <td className="p-2 bg-slate-50 font-semibold w-1/4 border-e border-slate-300">
+          {t("doc_dir_student_id")}
         </td>
-        <td className="p-2 w-1/4 font-mono">
-          {printableDoc.student?.universityId || printableDoc.student?.university_id || "—"}
+        <td className="p-2 w-1/4">
+          <span dir="ltr" className="inline-block font-mono tabular-nums">
+            {universityId}
+          </span>
         </td>
       </tr>
 
       <tr className="border-b border-slate-300">
-        <td className="p-2 bg-slate-50 font-semibold border-r border-slate-300">
-          الجنسية (Nationality)
+        <td className="p-2 bg-slate-50 font-semibold border-e border-slate-300">
+          {t("dossier_nationality")}
         </td>
-        <td className="p-2 border-r border-slate-300">
+        <td className="p-2 border-e border-slate-300">
           {printableDoc.student?.nationality || "—"}
         </td>
-        <td className="p-2 bg-slate-50 font-semibold border-r border-slate-300">
-          رقم جواز السفر (Passport No)
+        <td className="p-2 bg-slate-50 font-semibold border-e border-slate-300">
+          {t("passport_number")}
         </td>
-        <td className="p-2 font-mono">
-          {printableDoc.doc.request_type === "update_passport" &&
-          printableDoc.doc.dynamic_data?.new_passport_number
-            ? printableDoc.doc.dynamic_data.new_passport_number
-            : printableDoc.student?.passport_number ||
-              printableDoc.student?.passportNumber ||
-              "—"}{" "}
+        <td className="p-2">
+          <span dir="ltr" className="inline-block font-mono tabular-nums">
+            {passportNo}
+          </span>
           {printableDoc.student?.passport_expiry && (
             <span className="text-[10px] text-slate-600 block">
-              Exp: {printableDoc.student.passport_expiry}
+              {t("dossier_exp_short")}:{" "}
+              <span dir="ltr" className="inline-block font-mono tabular-nums">
+                {printableDoc.student.passport_expiry}
+              </span>
             </span>
           )}
         </td>
       </tr>
 
       <tr className="border-b border-slate-300">
-        <td className="p-2 bg-slate-50 font-semibold border-r border-slate-300">
-          نوع الهوية (Residency Type)
+        <td className="p-2 bg-slate-50 font-semibold border-e border-slate-300">
+          {t("residency_type_label")}
         </td>
-        <td className="p-2 border-r border-slate-300 font-bold">
-          {(printableDoc.student?.residency_type || printableDoc.student?.residencyType) ===
-          "STUDENT_VISA"
-            ? "Student Visa (تأشيرة طالب)"
-            : "Iqomah (إقامة نظامية)"}
+        <td className="p-2 border-e border-slate-300 font-bold">
+          {isStudentVisa ? t("residency_student_visa") : t("residency_iqomah")}
         </td>
-        <td className="p-2 bg-slate-50 font-semibold border-r border-slate-300">
-          رقم الهوية (Identity Number)
+        <td className="p-2 bg-slate-50 font-semibold border-e border-slate-300">
+          {t("residency_number_label")}
         </td>
-        <td className="p-2 font-mono">
-          {printableDoc.student?.residency_number || printableDoc.student?.residencyNumber || "—"}{" "}
+        <td className="p-2">
+          <span dir="ltr" className="inline-block font-mono tabular-nums">
+            {residencyNo}
+          </span>
           {printableDoc.student?.residency_expiry && (
             <span className="text-[10px] text-slate-600 block">
-              Exp: {printableDoc.student.residency_expiry}
+              {t("dossier_exp_short")}:{" "}
+              <span dir="ltr" className="inline-block font-mono tabular-nums">
+                {printableDoc.student.residency_expiry}
+              </span>
             </span>
           )}
         </td>
       </tr>
+
+      {printableDoc.student?.phone && (
+        <tr className="border-b border-slate-300">
+          <td className="p-2 bg-slate-50 font-semibold border-e border-slate-300">
+            {t("phone")}
+          </td>
+          <td colSpan={3} className="p-2">
+            <span dir="ltr" className="inline-block font-mono tabular-nums">
+              {printableDoc.student.phone}
+            </span>
+          </td>
+        </tr>
+      )}
 
       {/* Additional row for Update Passport details */}
       {printableDoc.doc.request_type === "update_passport" && printableDoc.doc.dynamic_data && (
         <tr className="border-b border-slate-300 bg-amber-50/40">
-          <td className="p-2 font-semibold border-r border-slate-300">
-            بيانات الجواز المحدث (New Passport Details)
+          <td className="p-2 font-semibold border-e border-slate-300">
+            {t("dossier_new_passport_details")}
           </td>
           <td colSpan={3} className="p-2">
-            <span className="font-bold">Passport:</span>{" "}
-            <span className="font-mono">{printableDoc.doc.dynamic_data.new_passport_number}</span> |{" "}
-            <span className="font-bold">Issue:</span>{" "}
-            <span className="font-mono">{printableDoc.doc.dynamic_data.date_of_issue}</span> |{" "}
-            <span className="font-bold">Expiry:</span>{" "}
-            <span className="font-mono">{printableDoc.doc.dynamic_data.date_of_expiry}</span> |{" "}
-            <span className="font-bold">Office:</span>{" "}
+            <span className="font-bold">{t("dossier_passport_short")}:</span>{" "}
+            <span dir="ltr" className="inline-block font-mono tabular-nums">
+              {printableDoc.doc.dynamic_data.new_passport_number}
+            </span>{" "}
+            | <span className="font-bold">{t("dossier_issue_short")}:</span>{" "}
+            <span dir="ltr" className="inline-block font-mono tabular-nums">
+              {printableDoc.doc.dynamic_data.date_of_issue}
+            </span>{" "}
+            | <span className="font-bold">{t("dossier_expiry_short")}:</span>{" "}
+            <span dir="ltr" className="inline-block font-mono tabular-nums">
+              {printableDoc.doc.dynamic_data.date_of_expiry}
+            </span>{" "}
+            | <span className="font-bold">{t("dossier_office_short")}:</span>{" "}
             <span>{printableDoc.doc.dynamic_data.issuing_office}</span>
           </td>
         </tr>
@@ -100,23 +138,32 @@ export function DossierStudentTable({
       {/* Flight Ticket Details */}
       {printableDoc.doc.dynamic_data?.destination && (
         <tr className="border-b border-slate-300 bg-sky-50/40">
-          <td className="p-2 font-semibold border-r border-slate-300">
-            بيانات التذكرة (Flight Ticket)
+          <td className="p-2 font-semibold border-e border-slate-300">
+            {t("dossier_flight_ticket")}
           </td>
           <td colSpan={3} className="p-2">
-            <span className="font-bold">Route:</span> Hail (HAS) ➔{" "}
-            {printableDoc.doc.dynamic_data.destination} | <span className="font-bold">Type:</span>{" "}
+            <span className="font-bold">{t("route")}:</span>{" "}
+            <span dir="ltr" className="inline-flex items-center gap-1 tabular-nums">
+              <span>Hail (HAS)</span>
+              <ArrowRight className="h-3 w-3 shrink-0" />
+              <span>{printableDoc.doc.dynamic_data.destination}</span>
+            </span>{" "}
+            | <span className="font-bold">{t("dossier_type_short")}:</span>{" "}
             {printableDoc.doc.dynamic_data.trip_type === "round_trip"
-              ? "Round Trip (ذهاب وعودة)"
-              : "One Way (ذهاب فقط)"}{" "}
-            | <span className="font-bold">Departure:</span>{" "}
-            <span className="font-mono">{printableDoc.doc.dynamic_data.departure_date}</span>
+              ? t("round_trip")
+              : t("one_way")}{" "}
+            | <span className="font-bold">{t("dossier_departure_short")}:</span>{" "}
+            <span dir="ltr" className="inline-block font-mono tabular-nums">
+              {printableDoc.doc.dynamic_data.departure_date}
+            </span>
             {printableDoc.doc.dynamic_data.trip_type === "round_trip" &&
               printableDoc.doc.dynamic_data.return_date && (
                 <>
                   {" "}
-                  | <span className="font-bold">Return:</span>{" "}
-                  <span className="font-mono">{printableDoc.doc.dynamic_data.return_date}</span>
+                  | <span className="font-bold">{t("dossier_return_short")}:</span>{" "}
+                  <span dir="ltr" className="inline-block font-mono tabular-nums">
+                    {printableDoc.doc.dynamic_data.return_date}
+                  </span>
                 </>
               )}
           </td>
@@ -127,25 +174,23 @@ export function DossierStudentTable({
       {printableDoc.doc.request_type === "exit_reentry_visa" &&
         printableDoc.doc.dynamic_data?.visa_validity_type && (
           <tr className="border-b border-slate-300 bg-purple-50/40">
-            <td className="p-2 font-semibold border-r border-slate-300">
-              صلاحية التأشيرة (Visa Validity)
-            </td>
+            <td className="p-2 font-semibold border-e border-slate-300">{t("visa_validity")}</td>
             <td colSpan={3} className="p-2">
-              <span className="font-bold">Type:</span>{" "}
+              <span className="font-bold">{t("dossier_type_short")}:</span>{" "}
               {printableDoc.doc.dynamic_data.visa_validity_type === "return_before"
-                ? "Return To KSA Before (العودة للمملكة قبل)"
-                : "Duration in Days (المدة بالأيام)"}{" "}
-              | <span className="font-bold">Value:</span>{" "}
-              <span className="font-mono font-bold">
+                ? t("return_to_ksa_before")
+                : t("duration_in_days")}{" "}
+              | <span className="font-bold">{t("dossier_value_short")}:</span>{" "}
+              <span dir="ltr" className="inline-block font-mono font-bold tabular-nums">
                 {printableDoc.doc.dynamic_data.visa_validity_type === "return_before"
                   ? printableDoc.doc.dynamic_data.return_to_ksa_before
-                  : `${printableDoc.doc.dynamic_data.duration_days} Days`}
+                  : `${printableDoc.doc.dynamic_data.duration_days} ${t("days")}`}
               </span>
               {printableDoc.doc.dynamic_data.resident_id_expiry && (
                 <>
                   {" "}
-                  | <span className="font-bold">Iqomah Expiry Ref:</span>{" "}
-                  <span className="font-mono">
+                  | <span className="font-bold">{t("dossier_iqomah_expiry_ref")}:</span>{" "}
+                  <span dir="ltr" className="inline-block font-mono tabular-nums">
                     {printableDoc.doc.dynamic_data.resident_id_expiry}
                   </span>
                 </>
@@ -158,27 +203,27 @@ export function DossierStudentTable({
       {printableDoc.doc.request_type === "letter_of_enrollment" &&
         printableDoc.doc.dynamic_data?.addressed_to && (
           <tr className="border-b border-slate-300 bg-emerald-50/40">
-            <td className="p-2 font-semibold border-r border-slate-300">
-              بيانات خطاب القيد (Letter Details)
+            <td className="p-2 font-semibold border-e border-slate-300">
+              {t("dossier_letter_details")}
             </td>
             <td colSpan={3} className="p-2">
-              <span className="font-bold">جهة التوجيه (Addressed To):</span>{" "}
+              <span className="font-bold">{t("addressed_to")}:</span>{" "}
               <span className="font-medium">
                 {printableDoc.doc.dynamic_data.addressed_to === "Other"
-                  ? printableDoc.doc.dynamic_data.addressed_to_other || "Other"
+                  ? printableDoc.doc.dynamic_data.addressed_to_other || t("other")
                   : printableDoc.doc.dynamic_data.addressed_to}
               </span>{" "}
-              | <span className="font-bold">اللغة (Language):</span>{" "}
+              | <span className="font-bold">{t("dossier_language_short")}:</span>{" "}
               <span>
                 {printableDoc.doc.dynamic_data.letter_language === "ar"
-                  ? "العربية (Arabic)"
-                  : "الإنجليزية (English)"}
+                  ? t("arabic_lang")
+                  : t("english_lang")}
               </span>{" "}
-              | <span className="font-bold">طريقة الاستلام (Delivery):</span>{" "}
+              | <span className="font-bold">{t("dossier_delivery_short")}:</span>{" "}
               <span>
                 {printableDoc.doc.dynamic_data.delivery_method === "softcopy"
-                  ? "نسخة إلكترونية (Softcopy PDF)"
-                  : "نسخة ورقية مختومة (Hardcopy Pick up)"}
+                  ? t("softcopy")
+                  : t("hardcopy")}
               </span>
             </td>
           </tr>
@@ -186,9 +231,7 @@ export function DossierStudentTable({
 
       {printableDoc.doc.notes && (
         <tr>
-          <td className="p-2 bg-slate-50 font-semibold border-r border-slate-300">
-            الملاحظات (Notes)
-          </td>
+          <td className="p-2 bg-slate-50 font-semibold border-e border-slate-300">{t("notes")}</td>
           <td colSpan={3} className="p-2">
             {printableDoc.doc.notes}
           </td>

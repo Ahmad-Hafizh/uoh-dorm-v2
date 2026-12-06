@@ -14,7 +14,6 @@ export function TicketConversation({ state }: { state: TicketDetailModalState })
     t,
     onRefresh,
     ticket,
-    lang,
     user,
     handleSendMessage,
     message,
@@ -26,29 +25,31 @@ export function TicketConversation({ state }: { state: TicketDetailModalState })
     setIsInternalNote,
     sending,
   } = state;
+
   return (
     <div className="space-y-3 pt-3">
       <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+        <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700">
           <MessageSquare className="h-3.5 w-3.5 text-primary" />
-          {t("conversation_thread")}
+          <span>{t("conversation_thread")}</span>
         </h4>
         <Button
+          type="button"
           variant="ghost"
-          size="sm"
+          size="icon"
           onClick={() => void onRefresh()}
-          className="h-6 w-6 p-0 text-slate-400 hover:text-slate-600"
+          aria-label={t("complaints_refresh_messages")}
+          title={t("complaints_refresh_messages")}
+          className="h-9 w-9 sm:h-8 sm:w-8 text-slate-400 hover:text-slate-700"
         >
-          <RefreshCw className="h-3 w-3" />
+          <RefreshCw className="h-3.5 w-3.5" />
         </Button>
       </div>
 
-      <div className="space-y-3 max-h-[35vh] overflow-y-auto pe-1">
+      <div className="max-h-[35vh] space-y-3 overflow-y-auto pe-1">
         {(!ticket.messages || ticket.messages.length === 0) && (
           <div className="py-6 text-center text-xs text-muted-foreground">
-            {lang === "ar"
-              ? "لا توجد رسائل سابقة. يمكنك كتابة رد أدناه."
-              : "No messages yet. Send a reply below."}
+            {t("complaints_no_messages")}
           </div>
         )}
 
@@ -60,32 +61,34 @@ export function TicketConversation({ state }: { state: TicketDetailModalState })
             return (
               <div
                 key={msg.id}
-                className="bg-amber-50/90 border border-amber-200 rounded-lg p-3 text-xs space-y-1.5"
+                className="space-y-1.5 rounded-2xl border border-amber-200 bg-amber-50/90 p-3 text-xs"
                 data-testid={`internal-note-${msg.id}`}
               >
-                <div className="flex items-center justify-between text-amber-800 font-semibold">
+                <div className="flex items-center justify-between font-semibold text-amber-800">
                   <span className="flex items-center gap-1">
                     <Lock className="h-3 w-3 text-amber-600" />
-                    {t("internal_note_badge")} · {msg.sender_name}
+                    <span>
+                      {t("internal_note_badge")} · {msg.sender_name}
+                    </span>
                   </span>
-                  <span className="text-[10px] text-amber-600 tabular-nums">
+                  <span dir="ltr" className="text-[10px] text-amber-600 tabular-nums">
                     {new Date(msg.created_at).toLocaleTimeString([], {
                       hour: "2-digit",
                       minute: "2-digit",
                     })}
                   </span>
                 </div>
-                <p className="text-slate-800 leading-relaxed whitespace-pre-wrap">{msg.message}</p>
+                <p className="whitespace-pre-wrap leading-relaxed text-slate-800">{msg.message}</p>
                 {msg.attachments && msg.attachments.length > 0 && (
-                  <div className="pt-1.5 border-t border-amber-200/80 flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 border-t border-amber-200/80 pt-1.5">
                     {msg.attachments.map((fileId, i) => (
                       <FileViewButton
                         key={i}
                         fileId={fileId}
-                        className="text-[11px] underline flex items-center gap-1 text-amber-900"
+                        className="flex items-center gap-1 text-[11px] text-amber-900 underline"
                       >
-                        <ExternalLink className="h-3 w-3" />
-                        {lang === "ar" ? "مرفق" : "Attachment"}
+                        <ExternalLink className="h-3 w-3 rtl-flip" />
+                        <span>{t("complaints_attachment_label")}</span>
                       </FileViewButton>
                     ))}
                   </div>
@@ -97,37 +100,37 @@ export function TicketConversation({ state }: { state: TicketDetailModalState })
           return (
             <div key={msg.id} className={`flex flex-col ${isMine ? "items-end" : "items-start"}`}>
               <div
-                className={`max-w-[85%] rounded-xl p-3 text-xs space-y-1 ${
+                className={`max-w-[85%] space-y-1 rounded-2xl p-3 text-xs ${
                   isMine
-                    ? "bg-primary text-primary-foreground rounded-ee-xs"
-                    : "bg-slate-100 text-slate-900 rounded-es-xs border border-slate-200"
+                    ? "rounded-ee-sm bg-primary text-primary-foreground"
+                    : "rounded-es-sm border border-border-subtle bg-slate-100 text-slate-900"
                 }`}
               >
-                <div className="flex items-center justify-between gap-3 text-[10px] opacity-80 pb-0.5">
+                <div className="flex items-center justify-between gap-3 pb-0.5 text-[10px] opacity-80">
                   <span className="font-semibold">
                     {msg.sender_name} ({msg.sender_role})
                   </span>
-                  <span className="tabular-nums">
+                  <span dir="ltr" className="tabular-nums">
                     {new Date(msg.created_at).toLocaleTimeString([], {
                       hour: "2-digit",
                       minute: "2-digit",
                     })}
                   </span>
                 </div>
-                <p className="leading-relaxed whitespace-pre-wrap">{msg.message}</p>
+                <p className="whitespace-pre-wrap leading-relaxed">{msg.message}</p>
 
                 {msg.attachments && msg.attachments.length > 0 && (
-                  <div className="pt-1.5 border-t border-white/20 flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 border-t border-white/20 pt-1.5">
                     {msg.attachments.map((fileId, i) => (
                       <FileViewButton
                         key={i}
                         fileId={fileId}
-                        className={`text-[11px] underline flex items-center gap-1 ${
+                        className={`flex items-center gap-1 text-[11px] underline ${
                           isMine ? "text-white" : "text-primary"
                         }`}
                       >
-                        <ExternalLink className="h-3 w-3" />
-                        {lang === "ar" ? "مرفق" : "Attachment"}
+                        <ExternalLink className="h-3 w-3 rtl-flip" />
+                        <span>{t("complaints_attachment_label")}</span>
                       </FileViewButton>
                     ))}
                   </div>
@@ -139,19 +142,18 @@ export function TicketConversation({ state }: { state: TicketDetailModalState })
       </div>
 
       {/* Reply Form */}
-      <form onSubmit={handleSendMessage} className="space-y-3 pt-2 border-t border-slate-100">
+      <form onSubmit={handleSendMessage} className="space-y-3 border-t border-slate-100 pt-2">
         <Textarea
           rows={2}
           placeholder={t("reply_placeholder")}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
-          className="text-xs"
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {/* File attachment */}
-            <div className="max-w-[140px]">
+            <div className="max-w-[160px]">
               <FileUpload
                 kind="complaint"
                 value={attachment}
@@ -161,7 +163,7 @@ export function TicketConversation({ state }: { state: TicketDetailModalState })
 
             {/* Staff Internal Note Switch */}
             {isStaff && (
-              <div className="flex items-center gap-1.5 ps-2 border-s border-slate-200">
+              <div className="flex items-center gap-1.5 border-s border-slate-200 ps-2">
                 <Switch
                   id="internal-note"
                   checked={isInternalNote}
@@ -169,7 +171,7 @@ export function TicketConversation({ state }: { state: TicketDetailModalState })
                 />
                 <Label
                   htmlFor="internal-note"
-                  className="text-xs cursor-pointer text-slate-700 font-medium"
+                  className="cursor-pointer text-xs font-medium text-slate-700"
                 >
                   {t("internal_note")}
                 </Label>
@@ -177,9 +179,18 @@ export function TicketConversation({ state }: { state: TicketDetailModalState })
             )}
           </div>
 
-          <Button type="submit" size="sm" disabled={sending || !message.trim()} className="gap-1.5">
-            <Send className="h-3.5 w-3.5" />
-            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : t("send_reply")}
+          <Button
+            type="submit"
+            size="sm"
+            disabled={sending || !message.trim()}
+            className="w-full sm:w-auto gap-1.5"
+          >
+            {sending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Send className="h-3.5 w-3.5 rtl-flip" />
+            )}
+            <span>{t("send_reply")}</span>
           </Button>
         </div>
       </form>

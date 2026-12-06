@@ -1,47 +1,46 @@
 "use client";
 
 import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { UserCircle2 } from "lucide-react";
 import { ProfilePageState } from "../_lib/useProfilePage";
 
 export function AccountCard({ state }: { state: ProfilePageState }) {
-  const { displayName, currentUser, isViewingStudent, academicStatus, lang, t } = state;
+  const { displayName, displayEmail, displayRole, isViewingStudent, profile, academicStatus, t } =
+    state;
+
   return (
-    <Card className="p-6 border-slate-200">
+    <Card className="p-4 sm:p-6">
       <div className="flex items-center gap-4">
-        <div className="grid h-16 w-16 place-items-center rounded-full bg-primary/10 text-primary shrink-0">
-          <UserCircle2 className="h-9 w-9" />
+        <div className="grid h-14 w-14 sm:h-16 sm:w-16 place-items-center rounded-full bg-primary/10 text-primary shrink-0">
+          <UserCircle2 className="h-8 w-8 sm:h-9 sm:w-9" />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-lg font-semibold truncate">{displayName}</div>
-          <div className="text-sm text-muted-foreground truncate">{currentUser?.email}</div>
+          <div className="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">
+            {displayName}
+          </div>
+          {displayEmail && (
+            <div className="mt-0.5 text-sm text-slate-500 truncate">
+              <span dir="ltr" className="inline-block tabular-nums">
+                {displayEmail}
+              </span>
+            </div>
+          )}
 
           {/* Badges below user's email */}
-          <div className="flex items-center gap-2 mt-2 flex-wrap">
-            <Badge className="bg-primary/10 text-primary hover:bg-primary/15 uppercase text-[10px]">
-              {currentUser?.role}
-            </Badge>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            {displayRole && <StatusBadge status={displayRole} />}
 
             {/* Show Academic Status badge ONLY when viewing student profile */}
-            {isViewingStudent &&
-              (academicStatus === "ACTIVE" ? (
-                <Badge
-                  variant="default"
-                  className="text-[11px] font-medium"
-                  data-testid="academic-status-badge"
-                >
-                  {lang === "ar" ? "منتظم" : t("status_active")}
-                </Badge>
-              ) : (
-                <Badge
-                  variant="destructive"
-                  className="text-[11px] font-medium bg-amber-600 hover:bg-amber-700 text-white border-transparent"
-                  data-testid="academic-status-badge"
-                >
-                  {lang === "ar" ? "مجاز / مؤجل" : t("status_on_leave")}
-                </Badge>
-              ))}
+            {isViewingStudent && profile && (
+              <span data-testid="academic-status-badge">
+                <StatusBadge
+                  status={academicStatus === "ACTIVE" ? "active" : "on_leave"}
+                  label={academicStatus === "ACTIVE" ? t("status_active") : t("status_on_leave")}
+                  dot
+                />
+              </span>
+            )}
           </div>
         </div>
       </div>

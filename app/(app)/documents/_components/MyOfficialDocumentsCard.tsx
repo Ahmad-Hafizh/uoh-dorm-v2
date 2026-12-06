@@ -102,67 +102,66 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
   return (
     <div className="space-y-4 print:hidden" data-testid="my-documents-section">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold text-slate-900">
-            {ar ? "المستندات الرسمية والشخصية" : "Official & Personal Documents"}
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-bold tracking-tight text-slate-900">
+            {t("doc_official_personal_heading")}
           </h2>
           {!policy.allowDocumentsUpload && (
             <Badge
               variant="outline"
-              className="text-[10px] text-amber-700 bg-amber-50 border-amber-200 gap-1"
+              className="rounded-full text-[11px] text-amber-700 bg-amber-50 border-amber-200 gap-1"
             >
-              <Lock className="h-2.5 w-2.5" />
-              {ar ? "رفع الملفات مقفل من الإدارة" : t("locked_by_admin")}
+              <Lock className="h-3 w-3" />
+              <span>{t("doc_upload_locked_admin")}</span>
             </Badge>
           )}
         </div>
 
         {policy.allowDocumentsUpload && (
           <Button
-            size="sm"
-            variant="outline"
+            variant="pillSecondary"
             onClick={() => setAddOpen(true)}
-            className="h-9 rounded-lg bg-white border-slate-200 text-xs font-medium gap-1.5"
+            className="w-full sm:w-auto gap-1.5"
             data-testid="add-student-doc-btn"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>{ar ? "إضافة مستند" : "Add Document"}</span>
+            <span>{t("doc_add_document")}</span>
           </Button>
         )}
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
         {/* ── 1. Passport Card ── */}
-        <Card className="rounded-xl border-slate-200/80 bg-white p-5 shadow-xs space-y-3.5">
+        <Card className="p-4 sm:p-5 space-y-3.5">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
             <BookOpen className="h-4 w-4 text-primary" />
-            <span>{ar ? "جواز السفر" : t("passport")}</span>
+            <span>{t("passport")}</span>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">
-                {ar ? "رقم الجواز" : t("passport")}
-              </Label>
-              <div className="text-sm font-medium text-slate-900 tabular-nums">
+              <Label className="text-xs text-muted-foreground">{t("passport_number")}</Label>
+              <div dir="ltr" className="text-sm font-medium text-slate-900 tabular-nums text-start">
                 {passportNumber}
               </div>
             </div>
 
             <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">
-                {ar ? "انتهاء الجواز" : t("passport_expiry")}
-              </Label>
+              <Label className="text-xs text-muted-foreground">{t("passport_expiry")}</Label>
               {policy.allowPassportInfo ? (
                 <Input
+                  dir="ltr"
                   type="date"
                   value={passportExpiry}
                   onChange={(e) => patchStudentDocument("passport_expiry", e.target.value || null)}
-                  className="h-8 text-xs bg-white"
+                  className="bg-white text-start tabular-nums"
                   data-testid="my-passport-expiry"
                 />
               ) : (
-                <div className="text-sm font-medium text-slate-900 tabular-nums">
+                <div
+                  dir="ltr"
+                  className="text-sm font-medium text-slate-900 tabular-nums text-start"
+                >
                   {passportExpiry || "—"}
                 </div>
               )}
@@ -178,9 +177,7 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
                 if (policy.allowDocumentsUpload) {
                   patchStudentDocument("passport_file_id", id);
                 } else {
-                  toast.error(
-                    ar ? "رفع الوثائق مغلق حالياً من قبل الإدارة" : t("locked_by_admin"),
-                  );
+                  toast.error(t("doc_upload_locked_admin"));
                 }
               }}
               label={t("upload_passport_now")}
@@ -189,58 +186,44 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
         </Card>
 
         {/* ── 2. Iqomah / Student Visa Card ── */}
-        <Card className="rounded-xl border-slate-200/80 bg-white p-5 shadow-xs space-y-3.5">
+        <Card className="p-4 sm:p-5 space-y-3.5">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
             <CreditCard className="h-4 w-4 text-primary" />
             <span>
-              {isVisa
-                ? ar
-                  ? "فيزا الطالب"
-                  : "Student Visa"
-                : ar
-                  ? "الإقامة"
-                  : "Iqomah / Residency"}
+              {isVisa ? t("residency_student_visa") : t("doc_iqomah_residency_title")}
             </span>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">
-                {isVisa
-                  ? ar
-                    ? "رقم فيزا الطالب"
-                    : "Visa Number"
-                  : ar
-                    ? "رقم الإقامة"
-                    : "Iqomah Number"}
+              <Label className="text-xs text-muted-foreground">
+                {isVisa ? t("doc_visa_number") : t("iqomah_number")}
               </Label>
-              <div className="text-sm font-medium text-slate-900 tabular-nums">
+              <div dir="ltr" className="text-sm font-medium text-slate-900 tabular-nums text-start">
                 {residencyNumber}
               </div>
             </div>
 
             <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">
-                {isVisa
-                  ? ar
-                    ? "انتهاء فيزا الطالب"
-                    : "Visa Expiry"
-                  : ar
-                    ? "انتهاء الإقامة"
-                    : t("iqomah_expiry")}
+              <Label className="text-xs text-muted-foreground">
+                {isVisa ? t("doc_visa_expiry") : t("iqomah_expiry")}
               </Label>
               {policy.allowIqamahInfo ? (
                 <Input
+                  dir="ltr"
                   type="date"
                   value={residencyExpiry}
                   onChange={(e) =>
                     patchStudentDocument("residency_expiry", e.target.value || null)
                   }
-                  className="h-8 text-xs bg-white"
+                  className="bg-white text-start tabular-nums"
                   data-testid="my-residency-expiry"
                 />
               ) : (
-                <div className="text-sm font-medium text-slate-900 tabular-nums">
+                <div
+                  dir="ltr"
+                  className="text-sm font-medium text-slate-900 tabular-nums text-start"
+                >
                   {residencyExpiry || "—"}
                 </div>
               )}
@@ -249,7 +232,7 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
 
           <div className="space-y-1.5 pt-1">
             <Label className="text-xs">
-              {isVisa ? (ar ? "صورة فيزا الطالب" : "Student Visa Scan") : t("iqomah_file")}
+              {isVisa ? t("doc_student_visa_scan") : t("iqomah_file")}
             </Label>
             <FileUpload
               kind="iqomah"
@@ -258,9 +241,7 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
                 if (policy.allowDocumentsUpload) {
                   patchStudentDocument("residency_file_id", id);
                 } else {
-                  toast.error(
-                    ar ? "رفع الوثائق مغلق حالياً من قبل الإدارة" : t("locked_by_admin"),
-                  );
+                  toast.error(t("doc_upload_locked_admin"));
                 }
               }}
               label={t("upload_iqomah_now")}
@@ -269,35 +250,29 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
         </Card>
 
         {/* ── 3. University Card ── */}
-        <Card className="rounded-xl border-slate-200/80 bg-white p-5 shadow-xs space-y-3.5">
+        <Card className="p-4 sm:p-5 space-y-3.5">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
             <IdCard className="h-4 w-4 text-primary" />
-            <span>{ar ? "البطاقة الجامعية" : "University Card"}</span>
+            <span>{t("doc_university_card")}</span>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">
-                {ar ? "تاريخ الإصدار" : "Issue Date"}
-              </Label>
-              <div className="text-sm font-medium text-slate-900 tabular-nums">
+              <Label className="text-xs text-muted-foreground">{t("doc_issue_date")}</Label>
+              <div dir="ltr" className="text-sm font-medium text-slate-900 tabular-nums text-start">
                 {universityCardIssue || "—"}
               </div>
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">
-                {ar ? "تاريخ الانتهاء" : "Expiry Date"}
-              </Label>
-              <div className="text-sm font-medium text-slate-900 tabular-nums">
+              <Label className="text-xs text-muted-foreground">{t("doc_expiry_date")}</Label>
+              <div dir="ltr" className="text-sm font-medium text-slate-900 tabular-nums text-start">
                 {universityCardExpiry || "—"}
               </div>
             </div>
           </div>
 
           <div className="space-y-1.5 pt-1">
-            <Label className="text-xs">
-              {ar ? "صورة البطاقة الجامعية" : "University Card Scan"}
-            </Label>
+            <Label className="text-xs">{t("doc_university_card_scan")}</Label>
             <FileUpload
               kind="document"
               value={universityCardFile}
@@ -305,9 +280,7 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
                 if (policy.allowDocumentsUpload) {
                   patchStudentDocument("university_card_url", id);
                 } else {
-                  toast.error(
-                    ar ? "رفع الوثائق مغلق حالياً من قبل الإدارة" : t("locked_by_admin"),
-                  );
+                  toast.error(t("doc_upload_locked_admin"));
                 }
               }}
               label={t("upload")}
@@ -319,82 +292,92 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
         {customDocuments
           .filter((doc) => !(doc.documentType?.hideWhenExpired && isDocExpired(doc.expiresAt)))
           .map((doc) => {
-          const title =
-            (ar
-              ? doc.documentType?.nameAr || doc.documentType?.nameEn
-              : doc.documentType?.nameEn) ||
-            doc.customName ||
-            (ar ? "مستند" : "Document");
-          return (
-            <Card
-              key={doc.id}
-              className="rounded-xl border-slate-200/80 bg-white p-5 shadow-xs space-y-3.5"
-              data-testid={`custom-doc-${doc.id}`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 min-w-0">
-                  <FileText className="h-4 w-4 text-primary shrink-0" />
-                  <span className="truncate">{title}</span>
+            const title =
+              (ar
+                ? doc.documentType?.nameAr || doc.documentType?.nameEn
+                : doc.documentType?.nameEn) ||
+              doc.customName ||
+              t("doc_generic_document");
+            return (
+              <Card
+                key={doc.id}
+                className="p-4 sm:p-5 space-y-3.5"
+                data-testid={`custom-doc-${doc.id}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 min-w-0">
+                    <FileText className="h-4 w-4 text-primary shrink-0" />
+                    <span className="truncate">{title}</span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="text-rose-500 hover:text-rose-600 hover:bg-rose-50 shrink-0"
+                    onClick={() => setDocToDelete(doc)}
+                    title={t("delete")}
+                    aria-label={t("delete")}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
                 </div>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="h-7 w-7 text-red-500 hover:text-red-600 hover:bg-red-50 shrink-0"
-                  onClick={() => setDocToDelete(doc)}
-                  title={t("delete")}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </div>
 
-              {(doc.number || doc.issuedAt || doc.expiresAt) && (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {doc.number && (
-                    <div className="space-y-1 sm:col-span-2">
-                      <Label className="text-[11px] text-muted-foreground">
-                        {ar ? "الرقم" : "Number"}
-                      </Label>
-                      <div className="text-sm font-medium text-slate-900 tabular-nums">
-                        {doc.number}
+                {(doc.number || doc.issuedAt || doc.expiresAt) && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {doc.number && (
+                      <div className="space-y-1 sm:col-span-2">
+                        <Label className="text-xs text-muted-foreground">
+                          {t("doc_number_label")}
+                        </Label>
+                        <div
+                          dir="ltr"
+                          className="text-sm font-medium text-slate-900 tabular-nums text-start"
+                        >
+                          {doc.number}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                  {doc.issuedAt && (
-                    <div className="space-y-1">
-                      <Label className="text-[11px] text-muted-foreground">
-                        {ar ? "تاريخ الإصدار" : "Issue Date"}
-                      </Label>
-                      <div className="text-sm font-medium text-slate-900 tabular-nums">
-                        {formatDateInput(doc.issuedAt)}
+                    )}
+                    {doc.issuedAt && (
+                      <div className="space-y-1">
+                        <Label className="text-xs text-muted-foreground">
+                          {t("doc_issue_date")}
+                        </Label>
+                        <div
+                          dir="ltr"
+                          className="text-sm font-medium text-slate-900 tabular-nums text-start"
+                        >
+                          {formatDateInput(doc.issuedAt)}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                  {doc.expiresAt && (
-                    <div className="space-y-1">
-                      <Label className="text-[11px] text-muted-foreground">
-                        {ar ? "تاريخ الانتهاء" : "Expiry Date"}
-                      </Label>
-                      <div className="text-sm font-medium text-slate-900 tabular-nums">
-                        {formatDateInput(doc.expiresAt)}
+                    )}
+                    {doc.expiresAt && (
+                      <div className="space-y-1">
+                        <Label className="text-xs text-muted-foreground">
+                          {t("doc_expiry_date")}
+                        </Label>
+                        <div
+                          dir="ltr"
+                          className="text-sm font-medium text-slate-900 tabular-nums text-start"
+                        >
+                          {formatDateInput(doc.expiresAt)}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
+                )}
+
+                <div className="space-y-1.5 pt-1">
+                  <Label className="text-xs">{t("doc_attached_file")}</Label>
+                  <FileUpload
+                    kind="document"
+                    value={doc.fileId ?? null}
+                    onChange={(fileId) => state.updateCustomDocumentFile(doc.id, fileId)}
+                    label={t("upload")}
+                  />
                 </div>
-              )}
-
-              <div className="space-y-1.5 pt-1">
-                <Label className="text-xs">{ar ? "الملف المرفق" : "Attached File"}</Label>
-                <FileUpload
-                  kind="document"
-                  value={doc.fileId ?? null}
-                  onChange={(fileId) => state.updateCustomDocumentFile(doc.id, fileId)}
-                  label={t("upload")}
-                />
-              </div>
-            </Card>
-          );
-        })}
+              </Card>
+            );
+          })}
       </div>
 
       <AddStudentDocumentDialog open={addOpen} onOpenChange={setAddOpen} state={state} />
@@ -402,12 +385,8 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
       <ConfirmDialog
         open={!!docToDelete}
         onOpenChange={(open) => !open && setDocToDelete(null)}
-        title={ar ? "حذف المستند" : "Delete document"}
-        description={
-          ar
-            ? "هل أنت متأكد من حذف هذا المستند من ملفك؟"
-            : "Are you sure you want to remove this document from your vault?"
-        }
+        title={t("doc_delete_document_title")}
+        description={t("doc_delete_document_desc")}
         confirmLabel={t("delete")}
         cancelLabel={t("cancel")}
         loading={deleting}

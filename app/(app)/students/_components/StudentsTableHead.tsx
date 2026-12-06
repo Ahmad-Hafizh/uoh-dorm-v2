@@ -1,12 +1,12 @@
 "use client";
 
 import { Checkbox } from "@/components/ui/checkbox";
+import { TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StudentsPageState } from "../_lib/useStudentsPage";
 import { SortHeader } from "./SortHeader";
 
 export function StudentsTableHead({ state }: { state: StudentsPageState }) {
   const {
-    lang,
     t,
     sortField,
     sortOrder,
@@ -16,70 +16,61 @@ export function StudentsTableHead({ state }: { state: StudentsPageState }) {
     someVisibleSelected,
     toggleSelectAllVisible,
   } = state;
+
   return (
-    <thead className="bg-slate-50/80 text-slate-600 text-xs">
-      <tr>
+    <TableHeader>
+      <TableRow className="hover:bg-transparent">
         {isAdminOrStaff && (
-          <th className="w-10 px-3 py-3 text-center">
+          <TableHead className="w-10 px-3 text-center">
             <Checkbox
               checked={
-                allVisibleSelected
-                  ? true
-                  : someVisibleSelected
-                    ? "indeterminate"
-                    : false
+                allVisibleSelected ? true : someVisibleSelected ? "indeterminate" : false
               }
               onCheckedChange={toggleSelectAllVisible}
               aria-label={t("select_all_students")}
               data-testid="select-all-students-checkbox"
             />
-          </th>
+          </TableHead>
         )}
         <SortHeader
-          label={lang === "ar" ? "الرقم الجامعي" : "Student Id"}
+          label={t("students_col_student_id")}
           field="universityId"
           current={sortField}
           order={sortOrder}
           onSort={toggleSort}
         />
         <SortHeader
-          label={lang === "ar" ? "الطالب" : t("student")}
+          label={t("student")}
           field="name"
           current={sortField}
           order={sortOrder}
           onSort={toggleSort}
         />
         <SortHeader
-          label={lang === "ar" ? "رقم الهوية" : "Identity No."}
+          label={t("students_col_identity_no")}
           field="residency_expiry"
           current={sortField}
           order={sortOrder}
           onSort={toggleSort}
         />
-        <th className="text-start px-4 py-3 font-medium whitespace-nowrap">
-          {t("nationality")}
-        </th>
+        <TableHead>{t("nationality")}</TableHead>
         <SortHeader
-          label={lang === "ar" ? "الحالة الأكاديمية" : t("academic_status")}
+          label={t("academic_status")}
           field="academicStatus"
           current={sortField}
           order={sortOrder}
           onSort={toggleSort}
         />
         <SortHeader
-          label={lang === "ar" ? "حالة السكن" : t("residence_status")}
+          label={t("residence_status")}
           field="residenceStatus"
           current={sortField}
           order={sortOrder}
           onSort={toggleSort}
         />
-        <th className="text-start px-4 py-3 font-medium whitespace-nowrap">
-          {lang === "ar" ? "البرنامج" : t("program")}
-        </th>
-        <th className="text-end px-4 py-3 font-medium whitespace-nowrap">
-          {t("actions")}
-        </th>
-      </tr>
-    </thead>
+        <TableHead>{t("program")}</TableHead>
+        <TableHead className="text-end">{t("actions")}</TableHead>
+      </TableRow>
+    </TableHeader>
   );
 }

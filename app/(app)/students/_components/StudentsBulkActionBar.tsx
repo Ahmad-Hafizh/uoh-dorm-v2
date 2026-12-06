@@ -1,15 +1,5 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   Building2,
   ChevronDown,
@@ -21,6 +11,15 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useI18n } from "@/context/I18nContext";
 import { StudentsPageState } from "../_lib/useStudentsPage";
 
@@ -43,14 +42,14 @@ export function StudentsBulkActionBar({ state }: { state: StudentsPageState }) {
 
   return (
     <div
-      className="sticky top-3 z-30 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-white/95 backdrop-blur-sm shadow-md px-4 py-2.5 text-sm print:hidden"
+      className="sticky top-3 z-30 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-white/95 backdrop-blur-sm shadow-shell px-4 py-2.5 text-sm print:hidden"
       data-testid="students-selection-bar"
     >
       <div className="flex items-center gap-2 font-semibold text-primary">
-        <Badge className="bg-primary text-primary-foreground px-2 py-0.5 tabular-nums text-xs">
+        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-2 text-xs font-semibold tabular-nums text-white">
           {selectedIds.size}
-        </Badge>
-        <span>
+        </span>
+        <span className="text-xs sm:text-sm">
           {(selectedIds.size === 1 ? t("selected_count_singular") : t("selected_count")).replace(
             "{count}",
             String(selectedIds.size),
@@ -61,9 +60,9 @@ export function StudentsBulkActionBar({ state }: { state: StudentsPageState }) {
       <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
-          variant="outline"
+          variant="pillSecondary"
           onClick={handleCopyWAGroupList}
-          className="gap-1.5 h-8 text-xs border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+          className="gap-1.5 border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
           data-testid="bulk-copy-wa-list-btn"
         >
           <ClipboardList className="h-3.5 w-3.5" />
@@ -72,22 +71,22 @@ export function StudentsBulkActionBar({ state }: { state: StudentsPageState }) {
 
         <Button
           size="sm"
-          variant="outline"
+          variant="pillSecondary"
           onClick={handleCopySelectedPhones}
-          className="gap-1.5 h-8 text-xs"
+          className="gap-1.5"
           data-testid="bulk-copy-phones-btn"
         >
           <Phone className="h-3.5 w-3.5" />
           <span>{t("copy_numbers")}</span>
         </Button>
 
-        <DropdownMenu dir={isRtl ? "rtl" : "ltr"}>
+        <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
               size="sm"
-              variant="outline"
+              variant="pillSecondary"
               disabled={bulkUpdating}
-              className="gap-1.5 h-8 text-xs"
+              className="gap-1.5"
               data-testid="bulk-update-status-btn"
             >
               {bulkUpdating ? (
@@ -100,7 +99,7 @@ export function StudentsBulkActionBar({ state }: { state: StudentsPageState }) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align={isRtl ? "start" : "end"} className="w-56">
-            <DropdownMenuLabel className="text-xs text-start text-muted-foreground">
+            <DropdownMenuLabel className="text-xs text-start text-slate-500">
               {t("residence_status")}
             </DropdownMenuLabel>
             <DropdownMenuItem
@@ -122,7 +121,7 @@ export function StudentsBulkActionBar({ state }: { state: StudentsPageState }) {
               <span>{t("outside_sakan")}</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-xs text-start text-muted-foreground">
+            <DropdownMenuLabel className="text-xs text-start text-slate-500">
               {t("academic_status")}
             </DropdownMenuLabel>
             <DropdownMenuItem
@@ -148,8 +147,9 @@ export function StudentsBulkActionBar({ state }: { state: StudentsPageState }) {
 
         <Button
           size="sm"
+          variant="pillPrimary"
           onClick={() => openPrintBuilder("selected")}
-          className="gap-1.5 h-8 text-xs"
+          className="gap-1.5"
           data-testid="print-selected-btn"
         >
           <Printer className="h-3.5 w-3.5" />
@@ -160,7 +160,7 @@ export function StudentsBulkActionBar({ state }: { state: StudentsPageState }) {
           size="sm"
           variant="ghost"
           onClick={clearSelection}
-          className="gap-1 h-8 text-xs text-slate-600 hover:text-slate-900"
+          className="gap-1 text-xs text-slate-600 hover:text-slate-900"
           data-testid="clear-selection-btn"
         >
           <X className="h-3.5 w-3.5" />
