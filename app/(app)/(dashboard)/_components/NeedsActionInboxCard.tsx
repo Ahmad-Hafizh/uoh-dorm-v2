@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Loader2, Phone, Search } from "lucide-react";
+import { ArrowRight, Loader2, Phone, Search } from "lucide-react";
 import { getCountryLabel } from "@/constants/countries";
 import { DashboardData } from "../_lib/adminDashboard";
 import { AdminDashboardState } from "../_lib/useAdminDashboard";
@@ -27,6 +27,21 @@ function isDepartingSoon(startDateIso: string): boolean {
   const diffDays = (startMs - Date.now()) / (24 * 60 * 60 * 1000);
   return diffDays >= -1 && diffDays <= 2;
 }
+
+function formatPermissionType(raw: string, t: (k: string) => string): string {
+  const translated = t(raw);
+  if (translated && translated !== raw) return translated;
+  if (raw === "OUT_OF_TOWN") return "Out of Town";
+  if (raw === "OVERNIGHT") return "Overnight";
+  if (raw === "VACATION") return "Vacation";
+  return raw
+    .toLowerCase()
+    .split("_")
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ""))
+    .join(" ");
+}
+
+const MAX_VISIBLE_ROWS = 5;
 
 export function NeedsActionInboxCard({
   state,
@@ -158,7 +173,7 @@ export function NeedsActionInboxCard({
     },
     {
       key: "iqomah",
-      label: t("dash_iqomah_60d"),
+      label: lang === "ar" ? "إقامات ≤60 يوم" : "Iqama ≤60d",
       count: iqomahCount,
       href: "/students",
     },
@@ -166,11 +181,17 @@ export function NeedsActionInboxCard({
 
   const activeTabMeta = tabs.find((tb) => tb.key === activeTab)!;
 
-  const isEmpty =
-    (activeTab === "permissions" && filteredPermissions.length === 0) ||
-    (activeTab === "documents" && filteredDocs.length === 0) ||
-    (activeTab === "complaints" && filteredComplaints.length === 0) ||
-    (activeTab === "iqomah" && filteredIqomah.length === 0);
+  const activeTotalFiltered =
+    activeTab === "permissions"
+      ? filteredPermissions.length
+      : activeTab === "documents"
+        ? filteredDocs.length
+        : activeTab === "complaints"
+          ? filteredComplaints.length
+          : filteredIqomah.length;
+
+  const visibleCount = Math.min(MAX_VISIBLE_ROWS, activeTotalFiltered);
+  const isEmpty = activeTotalFiltered === 0;
 
   return (
     <section
@@ -207,9 +228,9 @@ export function NeedsActionInboxCard({
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10.5px] font-semibold tabular-nums ${
+                    className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums ${
                       tab.urgent
-                        ? "bg-rose-50 text-rose-600"
+                        ? "bg-rose-100 text-rose-600"
                         : isActive
                           ? "bg-slate-100 text-slate-700"
                           : "bg-slate-200/80 text-slate-600"
@@ -237,7 +258,7 @@ export function NeedsActionInboxCard({
         </div>
       </div>
 
-      {/* Table */}
+      {/* Table with dedicated Room column + 16px Student base text + 12px labels + full-pill CTAs */}
       <div className="mt-4 overflow-x-auto">
         {isEmpty ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200/80 bg-slate-50/50 py-10 text-center">
@@ -247,20 +268,21 @@ export function NeedsActionInboxCard({
               className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline"
             >
               <span>{t("dash_view_all")}</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
+              <ArrowRight className="h-3.5 w-3.5 rtl-flip" />
             </Link>
           </div>
         ) : (
-          <table className="w-full min-w-[680px] text-sm">
+          <table className="w-full min-w-[740px] text-xs">
             <thead>
-              <tr className="bg-[#F8FAFC] text-xs font-medium text-slate-500">
-                <th className="rounded-s-xl px-4 py-2.5 text-start font-medium">
-                  {t("dash_col_student_room")}
+              <tr className="bg-[#F8FAFC] text-xs font-semibold text-slate-500">
+                <th className="rounded-s-xl px-4 py-2.5 text-start font-semibold">
+                  {t("student")}
                 </th>
-                <th className="px-4 py-2.5 text-start font-medium">{t("dash_col_details")}</th>
-                <th className="px-4 py-2.5 text-start font-medium">{t("dash_col_status")}</th>
-                <th className="px-4 py-2.5 text-start font-medium">{t("dash_col_updated")}</th>
-                <th className="rounded-e-xl px-4 py-2.5 text-end font-medium">
+                <th className="px-4 py-2.5 text-start font-semibold">{t("room")}</th>
+                <th className="px-4 py-2.5 text-start font-semibold">{t("dash_col_details")}</th>
+                <th className="px-4 py-2.5 text-start font-semibold">{t("dash_col_status")}</th>
+                <th className="px-4 py-2.5 text-start font-semibold">{t("dash_col_updated")}</th>
+                <th className="rounded-e-xl px-4 py-2.5 text-end font-semibold">
                   {t("dash_col_action")}
                 </th>
               </tr>
@@ -268,7 +290,7 @@ export function NeedsActionInboxCard({
             <tbody className="divide-y divide-slate-100">
               {/* TAB 1: PERMISSIONS (Overstays + Pending) */}
               {activeTab === "permissions" &&
-                filteredPermissions.slice(0, 8).map((item) => {
+                filteredPermissions.slice(0, MAX_VISIBLE_ROWS).map((item) => {
                   const isBusy = busyId === item.id;
                   const departsSoon =
                     item.kind === "pending" && isDepartingSoon(item.startDate);
@@ -283,22 +305,25 @@ export function NeedsActionInboxCard({
                       className="transition-colors hover:bg-slate-50/70"
                     >
                       <td className="px-4 py-3.5">
-                        <div className="font-semibold text-slate-900 text-[13px]">
+                        <span className="text-base font-semibold text-slate-900">
                           {item.studentName}
-                        </div>
-                        {item.roomNumber && (
-                          <div className="mt-0.5 text-xs text-slate-400">
-                            {t("room")} {item.roomNumber}
-                          </div>
-                        )}
+                        </span>
                       </td>
-                      <td className="px-4 py-3.5 text-[13px] text-slate-600">
-                        <span>{t(item.permissionType) || item.permissionType}</span>
+                      <td className="px-4 py-3.5 text-xs text-slate-600 tabular-nums">
+                        {item.roomNumber || "—"}
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-slate-600">
+                        <span>{formatPermissionType(item.permissionType, t)}</span>
                         {item.destination && (
-                          <span className="text-slate-400"> · {item.destination}</span>
+                          <span className="text-slate-500"> · {item.destination}</span>
                         )}
-                        {item.kind === "pending" && (
-                          <span className="text-slate-400 tabular-nums">
+                        {item.kind === "overstay" ? (
+                          <span className="text-slate-500">
+                            {" "}
+                            · {lang === "ar" ? "تجاوز وقت العودة (GPS)" : "Missed GPS return"}
+                          </span>
+                        ) : (
+                          <span className="text-slate-500 tabular-nums">
                             {" "}
                             · {item.startDate}
                             {item.endDate ? ` – ${item.endDate}` : ""}
@@ -307,20 +332,23 @@ export function NeedsActionInboxCard({
                       </td>
                       <td className="px-4 py-3.5">
                         {item.kind === "overstay" ? (
-                          <span className="inline-flex items-center rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-600 tabular-nums">
-                            {t("overstay_badge")} +{item.daysOverdue}d
+                          <span className="inline-flex h-6 items-center gap-1.5 rounded-md bg-rose-50 px-2.5 text-xs font-semibold text-rose-600 tabular-nums">
+                            <span className="h-1.5 w-1.5 rounded-full bg-rose-600" />
+                            <span>
+                              {t("overstay_badge")} +{item.daysOverdue}d
+                            </span>
                           </span>
                         ) : departsSoon ? (
-                          <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
+                          <span className="inline-flex h-6 items-center rounded-md bg-amber-50 px-2.5 text-xs font-semibold text-amber-700">
                             {t("dash_departs_soon")}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-600">
+                          <span className="inline-flex h-6 items-center rounded-md bg-blue-50 px-2.5 text-xs font-semibold text-[#2563EB]">
                             {t("pending")}
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-400 tabular-nums">
+                      <td className="px-4 py-3.5 text-xs text-slate-500 tabular-nums">
                         {item.kind === "overstay"
                           ? t("dash_overdue")
                           : formatRelativeTime(item.createdAt, lang)}
@@ -332,9 +360,9 @@ export function NeedsActionInboxCard({
                               {item.phone && (
                                 <a
                                   href={`tel:${item.phone}`}
-                                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                                 >
-                                  <Phone className="h-3 w-3 text-slate-400" />
+                                  <Phone className="h-3 w-3 text-slate-500" />
                                   {t("dash_call")}
                                 </a>
                               )}
@@ -342,17 +370,17 @@ export function NeedsActionInboxCard({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void resolveOverstay(item.id)}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
                               >
                                 {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
-                                {t("dash_resolve")}
+                                {lang === "ar" ? "تسجيل العودة" : "Log Return"}
                               </button>
                             </>
                           ) : (
                             <>
                               <Link
                                 href="/permissions"
-                                className="inline-flex h-8 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                                className="inline-flex h-8 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                               >
                                 {t("review")}
                               </Link>
@@ -360,7 +388,7 @@ export function NeedsActionInboxCard({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void approvePermission(item.id)}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
                               >
                                 {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
                                 {t("approve")}
@@ -375,7 +403,7 @@ export function NeedsActionInboxCard({
 
               {/* TAB 2: DOCUMENTS */}
               {activeTab === "documents" &&
-                filteredDocs.slice(0, 8).map((doc) => {
+                filteredDocs.slice(0, MAX_VISIBLE_ROWS).map((doc) => {
                   const isBusy = busyId === doc.id;
                   const docTitle =
                     lang === "ar" && doc.document_name_ar
@@ -389,40 +417,38 @@ export function NeedsActionInboxCard({
                       className="transition-colors hover:bg-slate-50/70"
                     >
                       <td className="px-4 py-3.5">
-                        <div className="font-semibold text-slate-900 text-[13px]">
+                        <span className="text-base font-semibold text-slate-900">
                           {doc.user_name}
-                        </div>
-                        {doc.room_number && (
-                          <div className="mt-0.5 text-xs text-slate-400">
-                            {t("room")} {doc.room_number}
-                          </div>
-                        )}
+                        </span>
                       </td>
-                      <td className="px-4 py-3.5 text-[13px] text-slate-600">
+                      <td className="px-4 py-3.5 text-xs text-slate-600 tabular-nums">
+                        {doc.room_number || "—"}
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-slate-600">
                         <span className="font-medium text-slate-700">{docTitle}</span>
                         {doc.notes && (
-                          <span className="text-slate-400"> · {doc.notes.slice(0, 60)}</span>
+                          <span className="text-slate-500"> · {doc.notes.slice(0, 60)}</span>
                         )}
                       </td>
                       <td className="px-4 py-3.5">
                         <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${
+                          className={`inline-flex h-6 items-center rounded-md px-2.5 text-xs font-semibold ${
                             isPending
-                              ? "bg-blue-50 text-blue-600"
+                              ? "bg-blue-50 text-[#2563EB]"
                               : "bg-indigo-50 text-indigo-600"
                           }`}
                         >
                           {t(doc.status.toLowerCase()) || doc.status}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-400 tabular-nums">
+                      <td className="px-4 py-3.5 text-xs text-slate-500 tabular-nums">
                         {formatRelativeTime(doc.updated_at || doc.created_at, lang)}
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="flex items-center justify-end gap-2">
                           <Link
                             href="/documents"
-                            className="inline-flex h-8 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                            className="inline-flex h-8 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                           >
                             {t("review")}
                           </Link>
@@ -431,7 +457,7 @@ export function NeedsActionInboxCard({
                               type="button"
                               disabled={isBusy}
                               onClick={() => void approveDocumentRequest(doc.id)}
-                              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
+                              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
                             >
                               {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
                               {t("approve")}
@@ -445,7 +471,7 @@ export function NeedsActionInboxCard({
 
               {/* TAB 3: COMPLAINTS */}
               {activeTab === "complaints" &&
-                filteredComplaints.slice(0, 8).map((c) => {
+                filteredComplaints.slice(0, MAX_VISIBLE_ROWS).map((c) => {
                   const isBusy = busyId === c.id;
                   const isUrgent = c.priority === "URGENT";
                   const isHigh = c.priority === "HIGH";
@@ -456,43 +482,44 @@ export function NeedsActionInboxCard({
                       className="transition-colors hover:bg-slate-50/70"
                     >
                       <td className="px-4 py-3.5">
-                        <div className="font-semibold text-slate-900 text-[13px]">
+                        <span className="text-base font-semibold text-slate-900">
                           {c.user_name}
-                        </div>
-                        {c.room_number && (
-                          <div className="mt-0.5 text-xs text-slate-400">
-                            {t("room")} {c.room_number}
-                          </div>
-                        )}
+                        </span>
                       </td>
-                      <td className="px-4 py-3.5 text-[13px] text-slate-600">
+                      <td className="px-4 py-3.5 text-xs text-slate-600 tabular-nums">
+                        {c.room_number || "—"}
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-slate-600">
                         <span className="font-medium text-slate-700">{c.title}</span>
-                        <span className="text-slate-400">
+                        <span className="text-slate-500">
                           {" "}
                           · {c.category_name} · {c.ticket_number}
                         </span>
                       </td>
                       <td className="px-4 py-3.5">
                         <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${
+                          className={`inline-flex h-6 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold ${
                             isUrgent
                               ? "bg-rose-50 text-rose-600"
                               : isHigh
                                 ? "bg-amber-50 text-amber-700"
-                                : "bg-blue-50 text-blue-600"
+                                : "bg-blue-50 text-[#2563EB]"
                           }`}
                         >
-                          {c.priority} · {t(c.status.toLowerCase()) || c.status}
+                          {isUrgent && <span className="h-1.5 w-1.5 rounded-full bg-rose-600" />}
+                          <span>
+                            {c.priority} · {t(c.status.toLowerCase()) || c.status}
+                          </span>
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-400 tabular-nums">
+                      <td className="px-4 py-3.5 text-xs text-slate-500 tabular-nums">
                         {formatRelativeTime(c.updated_at || c.created_at, lang)}
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="flex items-center justify-end gap-2">
                           <Link
                             href="/complaints"
-                            className="inline-flex h-8 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                            className="inline-flex h-8 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                           >
                             {t("review")}
                           </Link>
@@ -500,7 +527,7 @@ export function NeedsActionInboxCard({
                             type="button"
                             disabled={isBusy}
                             onClick={() => void resolveComplaint(c.id)}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
                           >
                             {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
                             {t("dash_resolve")}
@@ -511,9 +538,9 @@ export function NeedsActionInboxCard({
                   );
                 })}
 
-              {/* TAB 4: IQOMAH EXPIRING <= 60 DAYS */}
+              {/* TAB 4: IQAMA EXPIRING <= 60 DAYS */}
               {activeTab === "iqomah" &&
-                filteredIqomah.slice(0, 8).map((s) => {
+                filteredIqomah.slice(0, MAX_VISIBLE_ROWS).map((s) => {
                   const expired = s.days_left < 0;
                   const urgent = s.days_left <= 14;
                   return (
@@ -523,17 +550,17 @@ export function NeedsActionInboxCard({
                       className="transition-colors hover:bg-slate-50/70"
                     >
                       <td className="px-4 py-3.5">
-                        <div className="font-semibold text-slate-900 text-[13px]">
+                        <span className="text-base font-semibold text-slate-900">
                           {s.full_name}
-                        </div>
-                        <div className="mt-0.5 text-xs text-slate-400">
-                          {s.room_number ? `${t("room")} ${s.room_number}` : getCountryLabel(s.nationality, lang)}
-                        </div>
+                        </span>
                       </td>
-                      <td className="px-4 py-3.5 text-[13px] text-slate-600 tabular-nums">
+                      <td className="px-4 py-3.5 text-xs text-slate-600 tabular-nums">
+                        {s.room_number || "—"}
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-slate-600 tabular-nums">
                         <span>{s.iqomah_number || "—"}</span>
                         {s.nationality && (
-                          <span className="text-slate-400">
+                          <span className="text-slate-500">
                             {" "}
                             · {getCountryLabel(s.nationality, lang)}
                           </span>
@@ -541,7 +568,7 @@ export function NeedsActionInboxCard({
                       </td>
                       <td className="px-4 py-3.5">
                         <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${
+                          className={`inline-flex h-6 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold tabular-nums ${
                             expired
                               ? "bg-rose-50 text-rose-600"
                               : urgent
@@ -549,12 +576,15 @@ export function NeedsActionInboxCard({
                                 : "bg-slate-100 text-slate-600"
                           }`}
                         >
-                          {expired
-                            ? `${t("dash_expired")} (${Math.abs(s.days_left)}d)`
-                            : `${s.days_left} ${t("days_left")}`}
+                          {expired && <span className="h-1.5 w-1.5 rounded-full bg-rose-600" />}
+                          <span>
+                            {expired
+                              ? `${t("dash_expired")} (${Math.abs(s.days_left)}d)`
+                              : `${s.days_left} ${t("days_left")}`}
+                          </span>
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-400 tabular-nums">
+                      <td className="px-4 py-3.5 text-xs text-slate-500 tabular-nums">
                         {s.iqomah_expiry}
                       </td>
                       <td className="px-4 py-3.5">
@@ -562,15 +592,15 @@ export function NeedsActionInboxCard({
                           {s.phone && (
                             <a
                               href={`tel:${s.phone}`}
-                              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                             >
-                              <Phone className="h-3 w-3 text-slate-400" />
+                              <Phone className="h-3 w-3 text-slate-500" />
                               {t("dash_call")}
                             </a>
                           )}
                           <Link
                             href="/students"
-                            className="inline-flex h-8 items-center rounded-full bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE]"
+                            className="inline-flex h-8 items-center rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE]"
                           >
                             {t("review")}
                           </Link>
@@ -584,17 +614,24 @@ export function NeedsActionInboxCard({
         )}
       </div>
 
-      {/* Subtle footer link to full page */}
+      {/* Footer Row: Showing X of Y + View all Y -> */}
       {!isEmpty && (
-        <div className="mt-3 flex justify-end border-t border-slate-100 pt-3">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+          <span className="text-xs text-slate-500 tabular-nums">
+            {lang === "ar"
+              ? `عرض ${visibleCount} من ${activeTabMeta.count} · ${activeTabMeta.label}`
+              : `Showing ${visibleCount} of ${activeTabMeta.count} ${activeTabMeta.label.toLowerCase()}`}
+          </span>
           <Link
             href={activeTabMeta.href}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 transition-colors hover:text-[#2563EB]"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] transition-colors hover:underline"
           >
             <span>
-              {t("dash_view_all")} · {activeTabMeta.label}
+              {lang === "ar"
+                ? `عرض الكل (${activeTabMeta.count})`
+                : `View all ${activeTabMeta.count} ${activeTabMeta.label.toLowerCase()}`}
             </span>
-            <ArrowUpRight className="h-3.5 w-3.5" />
+            <ArrowRight className="h-3.5 w-3.5 rtl-flip" />
           </Link>
         </div>
       )}

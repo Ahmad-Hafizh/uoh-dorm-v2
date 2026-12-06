@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle, ChevronDown, Download, RefreshCw } from "lucide-react";
+import { CardBlock } from "@/components/shared/PageSkeleton";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,6 +12,7 @@ import { useAdminDashboard } from "../_lib/useAdminDashboard";
 import { AdminDashboardSkeleton } from "./AdminDashboardSkeleton";
 import { DashboardKpiRow } from "./DashboardKpiRow";
 import { ActivityOverviewCard } from "./ActivityOverviewCard";
+import { TaskProgressCard } from "./TaskProgressCard";
 import { NeedsActionInboxCard } from "./NeedsActionInboxCard";
 
 export function AdminDashboard() {
@@ -20,7 +22,7 @@ export function AdminDashboard() {
   if (state.error && !data) {
     return (
       <div
-        className="mx-auto max-w-[1200px] flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/60 p-10 text-center"
+        className="w-full flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/60 p-10 text-center"
         data-testid="admin-dashboard-error"
       >
         <AlertTriangle className="mb-3 h-8 w-8 text-rose-500" />
@@ -73,10 +75,10 @@ export function AdminDashboard() {
   };
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-5" data-testid="admin-dashboard">
-      {/* Header Row */}
+    <div className="w-full space-y-5" data-testid="admin-dashboard">
+      {/* Header Row: 24px Title + Single Timeframe Pill + Refresh + Export */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[26px] font-bold tracking-tight text-slate-900">{t("dashboard")}</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">{t("dashboard")}</h1>
 
         <div className="flex items-center gap-2">
           <DropdownMenu>
@@ -86,29 +88,33 @@ export function AdminDashboard() {
                 data-testid="dashboard-range-btn"
                 className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
               >
-                <span>{range === "7d" ? t("dash_last_7_days") : t("dash_last_30_days")}</span>
+                <span>
+                  {range === "1d"
+                    ? t("dash_today")
+                    : range === "7d"
+                      ? t("dash_this_week")
+                      : range === "30d"
+                        ? t("dash_last_30_days")
+                        : t("dash_this_year")}
+                </span>
                 <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-40 rounded-xl">
+              <DropdownMenuItem onClick={() => setRange("1d")}>
+                {t("dash_today")}
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setRange("7d")}>
-                {t("dash_last_7_days")}
+                {t("dash_this_week")}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setRange("30d")}>
                 {t("dash_last_30_days")}
               </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setRange("1y")}>
+                {t("dash_this_year")}
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            data-testid="dashboard-export-btn"
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
-          >
-            <Download className="h-3.5 w-3.5 text-slate-500" />
-            <span>{t("dash_export_csv")}</span>
-          </button>
 
           <button
             type="button"
@@ -120,14 +126,37 @@ export function AdminDashboard() {
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
           </button>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            title={t("dash_export_csv")}
+            aria-label={t("dash_export_csv")}
+            data-testid="dashboard-export-btn"
+            className="grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+          >
+            <Download className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
 
       {/* 4 Calm Student KPI Cards */}
       <DashboardKpiRow state={state} data={data} />
 
-      {/* Switchable Activity Overview Stadium Bar Chart */}
-      <ActivityOverviewCard state={state} data={data} />
+      {/* Middle 2-Card Row: Activity Overview + Half-Circle Task Progress */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px] xl:grid-cols-[1fr_400px]">
+        {state.rangeLoading || refreshing ? (
+          <>
+            <CardBlock className="h-[310px] rounded-[20px]" />
+            <CardBlock className="h-[310px] rounded-[20px]" />
+          </>
+        ) : (
+          <>
+            <ActivityOverviewCard state={state} data={data} />
+            <TaskProgressCard state={state} data={data} />
+          </>
+        )}
+      </div>
 
       {/* Unified Needs Your Action Inbox */}
       <NeedsActionInboxCard state={state} data={data} />

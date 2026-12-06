@@ -13,6 +13,7 @@ export function useAdminDashboard() {
   const [error, setError] = useState(false);
   const [data, setData] = useState<DashboardData | null>(null);
   const [range, setRange] = useState<ActivityRange>("7d");
+  const [rangeLoading, setRangeLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [defaultApprovalNote, setDefaultApprovalNote] = useState<string | null>(null);
@@ -53,6 +54,8 @@ export function useAdminDashboard() {
         setError(false);
       } catch {
         if (active) setError(true);
+      } finally {
+        if (active) setRangeLoading(false);
       }
     };
     void fetchInitial();
@@ -82,9 +85,14 @@ export function useAdminDashboard() {
     };
   }, [load, range]);
 
-  const handleRangeChange = useCallback((next: ActivityRange) => {
-    setRange(next);
-  }, []);
+  const handleRangeChange = useCallback(
+    (next: ActivityRange) => {
+      if (next === range) return;
+      setRangeLoading(true);
+      setRange(next);
+    },
+    [range],
+  );
 
   const runQuickAction = useCallback(
     async (id: string, fn: () => Promise<unknown>, successMessage: string) => {
@@ -160,6 +168,7 @@ export function useAdminDashboard() {
     setData,
     range,
     setRange: handleRangeChange,
+    rangeLoading,
     refreshing,
     reload,
     busyId,
