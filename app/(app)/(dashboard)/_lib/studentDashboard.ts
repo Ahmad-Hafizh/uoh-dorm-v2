@@ -1,4 +1,37 @@
 import type { DynamicData } from "../../documents/_lib/types";
+import type { ScheduleDayOfWeek } from "@/lib/schedule/time";
+
+export interface DashboardScheduleEntry {
+  id: string;
+  crn: string | null;
+  courseCode: string | null;
+  section: string | null;
+  courseName: string;
+  sessionType: string;
+  dayOfWeek: ScheduleDayOfWeek;
+  startMinute: number;
+  endMinute: number;
+  startTime: string;
+  endTime: string;
+  campus: string | null;
+  building: string | null;
+  room: string | null;
+  instructor: string | null;
+}
+
+export interface DashboardScheduleSummary {
+  active_term: {
+    id: string;
+    code: string;
+    name_en: string;
+    name_ar: string;
+    start_date: string | null;
+    end_date: string | null;
+  };
+  has_schedule: boolean;
+  needs_transport: boolean;
+  entries: DashboardScheduleEntry[];
+}
 export interface AnnouncementFormStatus {
   form_id: string;
   title?: string;
@@ -80,4 +113,5 @@ export interface DashboardData {
   document_updates?: DocumentUpdateItem[];
   documents_unread_count?: number;
   pending_forms?: PendingFormItem[];
+  schedule_summary?: DashboardScheduleSummary | null;
 }

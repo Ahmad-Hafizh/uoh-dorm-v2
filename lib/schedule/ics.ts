@@ -1,0 +1,291 @@
+import type { ScheduleDayOfWeek } from "@/lib/schedule/time";
+
+export interface IcsScheduleEntry {
+  id?: string;
+  crn?: string | null;
+  courseCode?: string | null;
+  section?: string | null;
+  courseName: string;
+  sessionType?: string | null;
+  dayOfWeek: ScheduleDayOfWeek;
+  startMinute: number;
+  endMinute: number;
+  campus?: string | null;
+  building?: string | null;
+  room?: string | null;
+  instructor?: string | null;
+}
+
+export interface BuildScheduleIcsParams {
+  termName?: string | null;
+  termCode?: string | null;
+  termStartDate?: string | Date | null;
+  termEndDate?: string | Date | null;
+  entries: readonly IcsScheduleEntry[];
+  reminderMinutes?: number;
+}
+
+const BYDAY_MAP: Record<ScheduleDayOfWeek, string> = {
+  SUNDAY: "SU",
+  MONDAY: "MO",
+  TUESDAY: "TU",
+  WEDNESDAY: "WE",
+  THURSDAY: "TH",
+  FRIDAY: "FR",
+  SATURDAY: "SA",
+};
+
+const JS_DAY_INDEX: Record<ScheduleDayOfWeek, number> = {
+  SUNDAY: 0,
+  MONDAY: 1,
+  TUESDAY: 2,
+  WEDNESDAY: 3,
+  THURSDAY: 4,
+  FRIDAY: 5,
+  SATURDAY: 6,
+};
+
+const CRLF = "\r\n";
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+function escapeIcsText(value: string): string {
+  return value
+    .replace(/\\/g, "\\\\")
+    .replace(/\r\n|\r|\n/g, "\\n")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,");
+}
+
+/**
+ * Folds an iCalendar content line to <= 75 UTF-8 octets per RFC 5545 Section 3.1
+ * without splitting multi-byte UTF-8 characters (such as Arabic script).
+ */
+function foldIcsLine(line: string): string {
+  const encoder = new TextEncoder();
+  if (encoder.encode(line).length <= 75) return line;
+
+  const chunks: string[] = [];
+  let current = "";
+  let currentBytes = 0;
+  let limit = 75;
+
+  for (const char of line) {
+    const charBytes = encoder.encode(char).length;
+    if (currentBytes + charBytes > limit && current.length > 0) {
+      chunks.push(current);
+      current = char;
+      currentBytes = charBytes;
+      limit = 74; // Account for leading single-space continuation octet
+    } else {
+      current += char;
+      currentBytes += charBytes;
+    }
+  }
+  if (current.length > 0) {
+    chunks.push(current);
+  }
+  return chunks.join(`${CRLF} `);
+}
+
+interface CalendarDateParts {
+  year: number;
+  month: number; // 1..12
+  day: number; // 1..31
+}
+
+function getTodayInRiyadh(): CalendarDateParts {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Riyadh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+
+  const year = Number(parts.find((p) => p.type === "year")?.value ?? "2026");
+  const month = Number(parts.find((p) => p.type === "month")?.value ?? "1");
+  const day = Number(parts.find((p) => p.type === "day")?.value ?? "1");
+  return { year, month, day };
+}
+
+function parseDateParts(input: string | Date | null | undefined): CalendarDateParts | null {
+  if (!input) return null;
+  if (input instanceof Date) {
+    if (Number.isNaN(input.getTime())) return null;
+    return {
+      year: input.getUTCFullYear(),
+      month: input.getUTCMonth() + 1,
+      day: input.getUTCDate(),
+    };
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(input.trim());
+  if (match) {
+    return { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
+  }
+  const d = new Date(input);
+  if (Number.isNaN(d.getTime())) return null;
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+}
+
+function addDays(base: CalendarDateParts, deltaDays: number): CalendarDateParts {
+  const d = new Date(Date.UTC(base.year, base.month - 1, base.day + deltaDays));
+  return {
+    year: d.getUTCFullYear(),
+    month: d.getUTCMonth() + 1,
+    day: d.getUTCDate(),
+  };
+}
+
+function formatLocalDateTime(date: CalendarDateParts, minuteOfDay: number): string {
+  const clamped = Math.max(0, Math.min(1440, Math.round(minuteOfDay)));
+  if (clamped === 1440) {
+    const next = addDays(date, 1);
+    return `${next.year}${pad2(next.month)}${pad2(next.day)}T000000`;
+  }
+  const h = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  return `${date.year}${pad2(date.month)}${pad2(date.day)}T${pad2(h)}${pad2(m)}00`;
+}
+
+function formatUtcStamp(date: Date): string {
+  return (
+    `${date.getUTCFullYear()}${pad2(date.getUTCMonth() + 1)}${pad2(date.getUTCDate())}` +
+    `T${pad2(date.getUTCHours())}${pad2(date.getUTCMinutes())}${pad2(date.getUTCSeconds())}Z`
+  );
+}
+
+/** Finds the first calendar date on or after `anchor` matching `targetDay`. */
+function firstOccurrenceOnOrAfter(
+  anchor: CalendarDateParts,
+  targetDay: ScheduleDayOfWeek,
+): CalendarDateParts {
+  const anchorUtc = new Date(Date.UTC(anchor.year, anchor.month - 1, anchor.day));
+  const currentDow = anchorUtc.getUTCDay();
+  const targetDow = JS_DAY_INDEX[targetDay];
+  const offset = (targetDow - currentDow + 7) % 7;
+  return addDays(anchor, offset);
+}
+
+function compareDateParts(a: CalendarDateParts, b: CalendarDateParts): number {
+  if (a.year !== b.year) return a.year - b.year;
+  if (a.month !== b.month) return a.month - b.month;
+  return a.day - b.day;
+}
+
+/**
+ * Generates an RFC 5545 iCalendar (`.ics`) document for a student's class schedule
+ * anchored to `Asia/Riyadh` with weekly `RRULE`s and configurable `VALARM` reminders.
+ */
+export function buildScheduleIcs(params: BuildScheduleIcsParams): string {
+  const reminderMinutes =
+    typeof params.reminderMinutes === "number" &&
+    Number.isFinite(params.reminderMinutes) &&
+    params.reminderMinutes >= 0
+      ? Math.round(params.reminderMinutes)
+      : 15;
+
+  const anchorDate = parseDateParts(params.termStartDate) ?? getTodayInRiyadh();
+  const endDate = parseDateParts(params.termEndDate);
+  const dtstamp = formatUtcStamp(new Date());
+  const calName = params.termName
+    ? `UoH Class Schedule — ${params.termName}`
+    : "UoH Class Schedule";
+  const termSlug = (params.termCode ?? "term").replace(/[^A-Za-z0-9_-]+/g, "");
+
+  const lines: string[] = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//UoH Dormitory//Class Schedule v2//EN",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    `X-WR-CALNAME:${escapeIcsText(calName)}`,
+    "X-WR-TIMEZONE:Asia/Riyadh",
+    "BEGIN:VTIMEZONE",
+    "TZID:Asia/Riyadh",
+    "X-LIC-LOCATION:Asia/Riyadh",
+    "BEGIN:STANDARD",
+    "TZOFFSETFROM:+0300",
+    "TZOFFSETTO:+0300",
+    "TZNAME:AST",
+    "DTSTART:19700101T000000",
+    "END:STANDARD",
+    "END:VTIMEZONE",
+  ];
+
+  params.entries.forEach((entry, idx) => {
+    const firstDate = firstOccurrenceOnOrAfter(anchorDate, entry.dayOfWeek);
+    const dtStart = formatLocalDateTime(firstDate, entry.startMinute);
+    const dtEnd = formatLocalDateTime(firstDate, entry.endMinute);
+    const byDay = BYDAY_MAP[entry.dayOfWeek];
+
+    let rrule = `RRULE:FREQ=WEEKLY;BYDAY=${byDay}`;
+    if (endDate && compareDateParts(endDate, firstDate) >= 0) {
+      // End of day in Asia/Riyadh (+03:00) is 20:59:59 UTC on the same date
+      rrule += `;UNTIL=${endDate.year}${pad2(endDate.month)}${pad2(endDate.day)}T205959Z`;
+    } else {
+      rrule += ";COUNT=16";
+    }
+
+    const summary = entry.courseCode
+      ? `${entry.courseCode} — ${entry.courseName}`
+      : entry.courseName;
+
+    const locationParts = [entry.building, entry.room].filter(
+      (v): v is string => Boolean(v && v.trim()),
+    );
+    const location = locationParts.join(" · ");
+
+    const descLines: string[] = [];
+    if (entry.crn) descLines.push(`CRN: ${entry.crn}`);
+    if (entry.section) descLines.push(`Section: ${entry.section}`);
+    if (entry.sessionType) descLines.push(`Type: ${entry.sessionType}`);
+    if (entry.instructor) descLines.push(`Instructor: ${entry.instructor}`);
+    if (entry.campus) descLines.push(`Campus: ${entry.campus}`);
+
+    const uidSeed = entry.id ? entry.id.replace(/[^A-Za-z0-9_-]+/g, "") : `row-${idx + 1}`;
+    const uid = `uoh-schedule-${termSlug}-${uidSeed}@uoh-dorm.local`;
+
+    lines.push("BEGIN:VEVENT");
+    lines.push(`UID:${uid}`);
+    lines.push(`DTSTAMP:${dtstamp}`);
+    lines.push(`DTSTART;TZID=Asia/Riyadh:${dtStart}`);
+    lines.push(`DTEND;TZID=Asia/Riyadh:${dtEnd}`);
+    lines.push(rrule);
+    lines.push(`SUMMARY:${escapeIcsText(summary)}`);
+    if (location) {
+      lines.push(`LOCATION:${escapeIcsText(location)}`);
+    }
+    if (descLines.length > 0) {
+      lines.push(`DESCRIPTION:${escapeIcsText(descLines.join("\n"))}`);
+    }
+    lines.push("BEGIN:VALARM");
+    lines.push("ACTION:DISPLAY");
+    lines.push(`TRIGGER:-PT${reminderMinutes}M`);
+    lines.push(`DESCRIPTION:${escapeIcsText(`Upcoming class: ${summary}`)}`);
+    lines.push("END:VALARM");
+    lines.push("END:VEVENT");
+  });
+
+  lines.push("END:VCALENDAR");
+
+  return lines.map(foldIcsLine).join(CRLF) + CRLF;
+}
+
+/** Triggers a browser download of the generated `.ics` calendar file. */
+export function downloadScheduleIcs(params: BuildScheduleIcsParams, filename?: string): void {
+  const ics = buildScheduleIcs(params);
+  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const safeCode = (params.termCode ?? "schedule").replace(/[^A-Za-z0-9_-]+/g, "-");
+  const outName = filename ?? `uoh-schedule-${safeCode}.ics`;
+
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = outName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

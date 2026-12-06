@@ -1,6 +1,14 @@
 "use client";
 
-import { AlertTriangle, ArrowRight, FilePlus2, Plus, RefreshCw, Upload } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CalendarDays,
+  FilePlus2,
+  Plus,
+  RefreshCw,
+  Upload,
+} from "lucide-react";
 import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -10,6 +18,7 @@ import { useStudentDashboard } from "../_lib/useStudentDashboard";
 import { StudentDashboardSkeleton } from "./StudentDashboardSkeleton";
 import { IqomahStatusCard } from "./IqomahStatusCard";
 import { StudentHubCard } from "./StudentHubCard";
+import { TodayClassWidget } from "./TodayClassWidget";
 
 export function StudentDashboard() {
   const state = useStudentDashboard();
@@ -36,7 +45,10 @@ export function StudentDashboard() {
   const missingPassport = Boolean(profile && !profile.passport_file_id);
   const missingIqomah = Boolean(profile && !profile.iqomah_file_id);
   const docsIncomplete = missingPassport || missingIqomah;
-  const hasAnyAlert = docsIncomplete || iqomahCritical || passportCritical;
+  const scheduleMissing = Boolean(
+    data.schedule_summary?.active_term && !data.schedule_summary.has_schedule,
+  );
+  const hasAnyAlert = docsIncomplete || iqomahCritical || passportCritical || scheduleMissing;
 
   const firstName = (user || null)?.name?.split(" ")[0];
   const greeting = firstName ? `${t("hello")}, ${firstName}` : t("hello");
@@ -70,6 +82,18 @@ export function StudentDashboard() {
               <Link href="/permissions">
                 <Plus className="h-3.5 w-3.5 text-slate-500" />
                 <span>{t("new_permission")}</span>
+              </Link>
+            </Button>
+
+            <Button
+              asChild
+              variant="pillSecondary"
+              className="gap-1.5"
+              data-testid="quick-schedule-btn"
+            >
+              <Link href="/schedule">
+                <CalendarDays className="h-3.5 w-3.5 text-slate-500" />
+                <span>{t("class_schedule")}</span>
               </Link>
             </Button>
 
@@ -190,11 +214,39 @@ export function StudentDashboard() {
               </div>
             </Alert>
           )}
+          {scheduleMissing && (
+            <Alert variant="warning" size="slim" data-testid="schedule-missing-alert">
+              <CalendarDays className="h-4 w-4" />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 text-xs text-amber-900">
+                  <span className="font-semibold">{t("sched_missing_alert_title")}</span>{" "}
+                  <span className="text-amber-800">{t("sched_missing_alert_desc")}</span>
+                </div>
+                <Button
+                  asChild
+                  size="sm"
+                  variant="pillSecondary"
+                  className="shrink-0 border-amber-300 text-amber-900 hover:bg-amber-100 gap-1.5"
+                  data-testid="upload-schedule-cta"
+                >
+                  <Link href="/schedule">
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>{t("sched_import_or_add_cta")}</span>
+                  </Link>
+                </Button>
+              </div>
+            </Alert>
+          )}
         </div>
       )}
 
       {/* 3. Row 1 — 4 Uniform KPI Cards */}
       <IqomahStatusCard state={state} data={data} />
+
+      {/* 3b. Today's / Next Class Widget (Asia/Riyadh) */}
+      {data.schedule_summary?.has_schedule && (
+        <TodayClassWidget scheduleSummary={data.schedule_summary} />
+      )}
 
       {/* 4. Row 2 — Unified Full-Width Student Hub Card */}
       <StudentHubCard state={state} data={data} />

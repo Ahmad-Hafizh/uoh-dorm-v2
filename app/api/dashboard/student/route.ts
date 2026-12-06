@@ -8,6 +8,7 @@ import {
   parseIsoDateOnly,
   todayInRiyadhIso,
 } from "@/lib/server/permissions";
+import { formatMinuteTo24h, sortScheduleEntries } from "@/lib/schedule/time";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -37,6 +38,7 @@ export const GET = handle(async () => {
     recentAnnouncements,
     recentDocRequests,
     openForms,
+    activeTermWithSchedule,
   ] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
@@ -136,6 +138,16 @@ export const GET = handle(async () => {
         useLocation: true,
         maxResponses: true,
         _count: { select: { submissions: true } },
+      },
+    }),
+    prisma.academicTerm.findFirst({
+      where: { isActive: true },
+      include: {
+        schedules: {
+          where: { studentId: userId },
+          include: { entries: true },
+          take: 1,
+        },
       },
     }),
   ]);
@@ -256,6 +268,44 @@ export const GET = handle(async () => {
 
   const documents_unread_count = document_updates.filter((d) => d.is_unread).length;
 
+  const activeSchedule = activeTermWithSchedule?.schedules[0] ?? null;
+  const sortedScheduleEntries = sortScheduleEntries(activeSchedule?.entries ?? []);
+  const schedule_summary = activeTermWithSchedule
+    ? {
+        active_term: {
+          id: activeTermWithSchedule.id,
+          code: activeTermWithSchedule.code,
+          name_en: activeTermWithSchedule.nameEn,
+          name_ar: activeTermWithSchedule.nameAr,
+          start_date: activeTermWithSchedule.startDate
+            ? activeTermWithSchedule.startDate.toISOString()
+            : null,
+          end_date: activeTermWithSchedule.endDate
+            ? activeTermWithSchedule.endDate.toISOString()
+            : null,
+        },
+        has_schedule: sortedScheduleEntries.length > 0,
+        needs_transport: activeSchedule?.needsTransport ?? true,
+        entries: sortedScheduleEntries.map((e) => ({
+          id: e.id,
+          crn: e.crn,
+          courseCode: e.courseCode,
+          section: e.section,
+          courseName: e.courseName,
+          sessionType: e.sessionType,
+          dayOfWeek: e.dayOfWeek,
+          startMinute: e.startMinute,
+          endMinute: e.endMinute,
+          startTime: formatMinuteTo24h(e.startMinute),
+          endTime: formatMinuteTo24h(e.endMinute),
+          campus: e.campus,
+          building: e.building,
+          room: e.room,
+          instructor: e.instructor,
+        })),
+      }
+    : null;
+
   return NextResponse.json(
     {
       profile,
@@ -272,6 +322,7 @@ export const GET = handle(async () => {
       document_updates,
       documents_unread_count,
       pending_forms,
+      schedule_summary,
     },
     { headers: { "Cache-Control": "no-store" } },
   );
