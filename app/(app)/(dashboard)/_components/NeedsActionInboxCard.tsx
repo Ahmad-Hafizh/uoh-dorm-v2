@@ -22,12 +22,6 @@ function formatRelativeTime(iso: string, lang: "en" | "ar"): string {
   return lang === "ar" ? `منذ ${days} ي` : `${days}d ago`;
 }
 
-function isDepartingSoon(startDateIso: string): boolean {
-  const startMs = new Date(`${startDateIso}T00:00:00+03:00`).getTime();
-  const diffDays = (startMs - Date.now()) / (24 * 60 * 60 * 1000);
-  return diffDays >= -1 && diffDays <= 2;
-}
-
 function formatPermissionType(raw: string, t: (k: string) => string): string {
   const translated = t(raw);
   if (translated && translated !== raw) return translated;
@@ -280,8 +274,6 @@ export function NeedsActionInboxCard({
               {activeTab === "permissions" &&
                 filteredPermissions.slice(0, MAX_VISIBLE_ROWS).map((item) => {
                   const isBusy = busyId === item.id;
-                  const departsSoon =
-                    item.kind === "pending" && isDepartingSoon(item.startDate);
                   return (
                     <div
                       key={`m-${item.kind}-${item.id}`}
@@ -295,10 +287,6 @@ export function NeedsActionInboxCard({
                           <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-rose-50 px-2 text-xs font-semibold text-rose-600 tabular-nums">
                             <span className="h-1.5 w-1.5 rounded-full bg-rose-600" />
                             {t("overstay_badge")} +{item.daysOverdue}d
-                          </span>
-                        ) : departsSoon ? (
-                          <span className="inline-flex h-6 shrink-0 items-center rounded-md bg-amber-50 px-2 text-xs font-semibold text-amber-700">
-                            {t("dash_departs_soon")}
                           </span>
                         ) : (
                           <span className="inline-flex h-6 shrink-0 items-center rounded-md bg-blue-50 px-2 text-xs font-semibold text-[#2563EB]">
@@ -556,7 +544,7 @@ export function NeedsActionInboxCard({
                 </th>
                 <th className="px-4 py-2.5 text-start font-semibold">{t("room")}</th>
                 <th className="px-4 py-2.5 text-start font-semibold">{t("dash_col_details")}</th>
-                <th className="px-4 py-2.5 text-start font-semibold">{t("dash_col_status")}</th>
+                <th className="px-4 py-2.5 text-start font-semibold">{t("status")}</th>
                 <th className="px-4 py-2.5 text-start font-semibold">{t("dash_col_updated")}</th>
                 <th className="rounded-e-xl px-4 py-2.5 text-end font-semibold">
                   {t("dash_col_action")}
@@ -568,8 +556,6 @@ export function NeedsActionInboxCard({
               {activeTab === "permissions" &&
                 filteredPermissions.slice(0, MAX_VISIBLE_ROWS).map((item) => {
                   const isBusy = busyId === item.id;
-                  const departsSoon =
-                    item.kind === "pending" && isDepartingSoon(item.startDate);
                   return (
                     <tr
                       key={`${item.kind}-${item.id}`}
@@ -613,10 +599,6 @@ export function NeedsActionInboxCard({
                             <span>
                               {t("overstay_badge")} +{item.daysOverdue}d
                             </span>
-                          </span>
-                        ) : departsSoon ? (
-                          <span className="inline-flex h-6 items-center rounded-md bg-amber-50 px-2.5 text-xs font-semibold text-amber-700">
-                            {t("dash_departs_soon")}
                           </span>
                         ) : (
                           <span className="inline-flex h-6 items-center rounded-md bg-blue-50 px-2.5 text-xs font-semibold text-[#2563EB]">

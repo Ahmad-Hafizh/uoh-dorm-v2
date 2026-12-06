@@ -7,6 +7,8 @@ export interface Permission {
   id: string;
   user_id: string;
   user_name: string;
+  room_number?: string | null;
+  phone?: string | null;
   permission_type: string;
   destination?: string | null;
   transportation_mode?: string | null;
@@ -18,6 +20,7 @@ export interface Permission {
   reason: string;
   status: string;
   admin_note: string;
+  require_geofence?: boolean;
   created_at: string;
   updated_at?: string | null;
 }

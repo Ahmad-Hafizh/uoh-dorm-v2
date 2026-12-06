@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
@@ -18,15 +19,28 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Loader2 } from "lucide-react";
-import { PERMISSION_STATUSES } from "../_lib/constants";
+import { FileText, Loader2, MapPin } from "lucide-react";
+import { DEFAULT_NOTES, PERMISSION_STATUSES } from "../_lib/constants";
+import { isDefaultOrLegacyNote } from "../_lib/utils";
 import { PermissionsPageState } from "../_lib/usePermissionsPage";
 
+const BILINGUAL_APPROVAL_TEMPLATE = `${DEFAULT_NOTES.ar}\n${DEFAULT_NOTES.en}`;
+
 export function UpdatePermissionDialog({ state }: { state: PermissionsPageState }) {
-  const { edit, setEdit, t, submitEdit, saving } = state;
+  const { edit, setEdit, t, lang, submitEdit, saving, permissionSettings, geofenceSettings } =
+    state;
+
+  const handleFillTemplate = () => {
+    if (!edit) return;
+    const saved = permissionSettings.default_approval_note?.trim();
+    const templateText =
+      saved && !isDefaultOrLegacyNote(saved) ? saved : BILINGUAL_APPROVAL_TEMPLATE;
+    setEdit({ ...edit, admin_note: templateText });
+  };
+
   return (
     <Dialog open={!!edit} onOpenChange={(o) => !o && !saving && setEdit(null)}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md focus:outline-none">
         <DialogHeader>
           <DialogTitle>{t("update")}</DialogTitle>
           <DialogDescription>{t("perm_update_dialog_desc")}</DialogDescription>
@@ -51,14 +65,62 @@ export function UpdatePermissionDialog({ state }: { state: PermissionsPageState 
                 </SelectContent>
               </Select>
             </div>
+
             <div className="space-y-1.5">
-              <Label>{t("admin_note")}</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label>{t("admin_note")}</Label>
+                <button
+                  type="button"
+                  onClick={handleFillTemplate}
+                  data-testid="perm-fill-template-btn"
+                  className="inline-flex h-7 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900"
+                >
+                  <FileText className="h-3.5 w-3.5 text-slate-500" />
+                  <span>{lang === "ar" ? "تعبئة بالقالب" : "Fill with template"}</span>
+                </button>
+              </div>
               <Textarea
-                rows={3}
+                rows={4}
                 value={edit.admin_note || ""}
                 onChange={(e) => edit && setEdit({ ...edit, admin_note: e.target.value })}
               />
             </div>
+
+            {/* Per-Permission GPS Geofencing Toggle */}
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#EAEFF5] bg-[#FAFBFD] px-3.5 py-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-800">
+                    {lang === "ar"
+                      ? "تفعيل التحقق الجغرافي (GPS) عند العودة"
+                      : "Require GPS Geofence on Return"}
+                  </div>
+                  <p className="mt-0.5 text-[0.6875rem] text-slate-500 leading-snug">
+                    {geofenceSettings.enabled
+                      ? lang === "ar"
+                        ? "يتطلب وجود الطالب داخل نطاق السكن عند تسجيل العودة."
+                        : "Requires student to be inside the dorm radius to mark returned."
+                      : lang === "ar"
+                        ? "التحقق الجغرافي العام معطّل حالياً في إعدادات التصاريح."
+                        : "Global geofencing is currently off in Permission Settings."}
+                  </p>
+                </div>
+              </div>
+              <Switch
+                checked={Boolean(edit.require_geofence)}
+                onCheckedChange={(checked) =>
+                  edit && setEdit({ ...edit, require_geofence: checked })
+                }
+                aria-label={
+                  lang === "ar"
+                    ? "تفعيل التحقق الجغرافي عند العودة"
+                    : "Require GPS Geofence on Return"
+                }
+                data-testid="perm-update-geofence-switch"
+              />
+            </div>
+
             <DialogFooter>
               <Button
                 type="button"

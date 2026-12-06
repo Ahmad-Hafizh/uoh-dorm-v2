@@ -7,14 +7,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { PageHeader } from "@/components/shared/PageHeader";
-import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { CalendarCheck } from "lucide-react";
 import { usePermissionsPage } from "./_lib/usePermissionsPage";
 import { PermissionsHeader } from "./_components/PermissionsHeader";
-import { PermissionsFilters } from "./_components/PermissionsFilters";
+import { PermissionsKpiRow } from "./_components/PermissionsKpiRow";
+import { PermissionsWorkspaceCard } from "./_components/PermissionsWorkspaceCard";
 import { PermissionsTabs } from "./_components/PermissionsTabs";
 import { RejectPermissionDialog } from "./_components/RejectPermissionDialog";
 import { UpdatePermissionDialog } from "./_components/UpdatePermissionDialog";
@@ -28,13 +26,9 @@ export default function PermissionsPage() {
   if (!state.loaded) return <PermissionsPageSkeleton />;
   const {
     t,
-    rows,
-    isStaff,
     loadError,
     retrying,
     retryLoad,
-    filteredStaffRows,
-    renderPermissionCard,
     studentEditTarget,
     setStudentEditTarget,
     cancellingPermission,
@@ -44,36 +38,25 @@ export default function PermissionsPage() {
   } = state;
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-5" data-testid="permissions-page">
-      <PageHeader
-        title={t("permissions")}
-        subtitle={
-          <span className="tabular-nums">
-            {rows.length} {t("permissions").toLowerCase()}
-          </span>
-        }
-        actions={<PermissionsHeader state={state} />}
-      />
+    <div className="w-full space-y-5" data-testid="permissions-page">
+      {/* Header Row */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[1.75rem] sm:text-2xl font-bold tracking-tight text-slate-900">
+          {t("permissions")}
+        </h1>
+
+        <PermissionsHeader state={state} />
+      </div>
 
       {loadError ? (
         <ErrorState message={loadError} onRetry={retryLoad} retrying={retrying} />
       ) : (
         <>
-          {/* Staff & Admin Search and Filter Controls */}
-          <PermissionsFilters state={state} />
+          {/* Staff & Admin: 4-Column Bento KPI Row + Unified Workspace Card */}
+          <PermissionsKpiRow state={state} />
+          <PermissionsWorkspaceCard state={state} />
 
-          {/* Permissions List: Staff/Admin filtered view */}
-          {isStaff && (
-            <div className="grid gap-4">
-              {filteredStaffRows.length === 0 ? (
-                <EmptyState icon={CalendarCheck} title={t("no_data")} />
-              ) : (
-                filteredStaffRows.map((r) => renderPermissionCard(r))
-              )}
-            </div>
-          )}
-
-          {/* Permissions List: Student Grouped Tabs (Active vs History) */}
+          {/* Student: Grouped Tabs (Active vs History) */}
           <PermissionsTabs state={state} />
         </>
       )}
