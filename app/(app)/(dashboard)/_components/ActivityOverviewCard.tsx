@@ -75,9 +75,11 @@ function formatBucketLabel(
 export function ActivityOverviewCard({
   state,
   data,
+  className = "",
 }: {
   state: AdminDashboardState;
   data: DashboardData;
+  className?: string;
 }) {
   const { t, lang, range } = state;
   const [category, setCategory] = useState<ActivityCategory>("all");
@@ -144,19 +146,19 @@ export function ActivityOverviewCard({
 
   return (
     <section
-      className="flex flex-col rounded-[20px] border border-[#EAEFF5] bg-white p-5 sm:p-6 shadow-[0_2px_12px_rgba(15,23,42,0.04)]"
+      className={`flex flex-col rounded-card border border-[#EAEFF5] bg-white p-4 sm:p-6 shadow-card ${className}`}
       data-testid="activity-overview-card"
     >
       {/* Header: Title + Segmented Category Switch */}
       <div className="flex flex-wrap items-center gap-3 sm:gap-4 min-w-0">
-        <h2 className="text-base font-bold text-slate-900 tracking-tight">
+        <h2 className="text-lg sm:text-base font-bold text-slate-900 tracking-tight">
           {t("dash_activity_overview")}
         </h2>
 
         <div
           role="tablist"
           aria-label={t("dash_activity_overview")}
-          className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-slate-100 p-[3px]"
+          className="flex w-full sm:w-auto flex-wrap items-center gap-1 rounded-2xl sm:rounded-full bg-slate-100 p-1 sm:p-[0.1875rem]"
         >
           {tabs.map((tab) => {
             const isActive = category === tab.key;
@@ -168,7 +170,7 @@ export function ActivityOverviewCard({
                 aria-selected={isActive}
                 onClick={() => setCategory(tab.key)}
                 data-testid={`activity-tab-${tab.key}`}
-                className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full text-xs transition-all ${
+                className={`inline-flex h-8 sm:h-7 shrink-0 items-center gap-1.5 rounded-full text-sm sm:text-xs transition-all ${
                   isActive
                     ? "bg-white px-3.5 font-semibold text-slate-900 shadow-[0_1px_3px_rgba(15,23,42,0.08)]"
                     : "px-3 font-normal text-slate-500 hover:text-slate-800"
@@ -188,19 +190,19 @@ export function ActivityOverviewCard({
       </div>
 
       {/* Spacious Nested Stadium Bar Chart Well (Weekly activity stat inside top-left + full-width bars) */}
-      <div className="mt-4 flex flex-1 flex-col justify-between rounded-[18px] border border-slate-100 bg-[#FAFBFD] px-4 pt-4 pb-4 sm:px-6">
+      <div className="mt-4 flex flex-1 flex-col justify-between rounded-2xl sm:rounded-[1.125rem] border border-slate-100 bg-[#FAFBFD] px-3.5 py-3.5 sm:px-6 sm:py-4">
         {/* Top-left inline summary */}
         <div>
-          <p className="text-xs font-normal text-slate-500">{metricLabel}</p>
+          <p className="text-sm sm:text-xs font-normal text-slate-500">{metricLabel}</p>
           <div className="mt-1 flex items-center gap-2.5">
             <span
-              className="text-[32px] font-bold leading-none tracking-tight text-slate-900 tabular-nums"
+              className="text-[2.25rem] sm:text-[2rem] font-bold leading-none tracking-tight text-slate-900 tabular-nums"
               data-testid="activity-total-value"
             >
               {totalForCategory}
             </span>
             <span
-              className={`inline-flex h-6 items-center rounded-md px-2 text-xs font-semibold tabular-nums ${
+              className={`inline-flex h-6 items-center rounded-md px-2 text-sm sm:text-xs font-semibold tabular-nums ${
                 isPositiveDelta
                   ? "bg-[#ECFDF5] text-[#059669]"
                   : "bg-slate-100 text-slate-600"
@@ -233,10 +235,10 @@ export function ActivityOverviewCard({
                   aria-label={`${bucket.date}: ${val}`}
                   title={`${bucket.date}: ${val}`}
                   data-testid={`activity-bar-${idx}`}
-                  className="group flex min-w-[12px] flex-1 flex-col items-center focus-visible:outline-none"
+                  className="group flex min-w-[0.75rem] flex-1 flex-col items-center focus-visible:outline-none"
                 >
                   <span
-                    className={`mb-1 h-4 text-[10px] tabular-nums transition-opacity ${
+                    className={`mb-1 h-4 text-[0.625rem] tabular-nums transition-opacity ${
                       isSelected
                         ? `opacity-100 font-bold ${meta.valueText}`
                         : "opacity-0 font-semibold text-slate-500 group-hover:opacity-100"
@@ -245,18 +247,18 @@ export function ActivityOverviewCard({
                     {val}
                   </span>
 
-                  <div className="flex h-[126px] w-full items-end justify-center">
+                  <div className="flex h-[7.875rem] w-full items-end justify-center">
                     <div
                       className="w-full rounded-full transition-all duration-300 group-hover:brightness-95"
                       style={{
-                        height: `${heightPx}px`,
+                        height: `${(heightPx / 16).toFixed(3)}rem`,
                         background: isSelected ? meta.activeGradient : meta.inactiveBg,
                       }}
                     />
                   </div>
 
                   <span
-                    className={`mt-2 h-4 text-[10px] tabular-nums transition-colors ${
+                    className={`mt-2 h-4 text-[0.625rem] tabular-nums transition-colors ${
                       isSelected
                         ? "font-bold text-slate-900"
                         : showTick
@@ -274,10 +276,10 @@ export function ActivityOverviewCard({
           <div
             className={`mt-4 grid items-end ${
               isYearView
-                ? "grid-cols-12 gap-1.5 sm:gap-2"
+                ? "grid-cols-12 gap-1 sm:gap-2"
                 : isTodayView
-                  ? "grid-cols-8 gap-2 sm:gap-2.5"
-                  : "grid-cols-7 gap-2 sm:gap-3"
+                  ? "grid-cols-8 gap-1.5 sm:gap-2.5"
+                  : "grid-cols-7 gap-1.5 sm:gap-3"
             }`}
           >
             {buckets.map((bucket, idx) => {
@@ -299,7 +301,7 @@ export function ActivityOverviewCard({
                 >
                   <span
                     className={`mb-1.5 tabular-nums transition-colors ${
-                      isYearView ? "text-[10.5px]" : "text-xs"
+                      isYearView ? "text-[0.65625rem]" : "text-xs"
                     } ${
                       isSelected
                         ? `font-bold ${meta.valueText}`
@@ -309,17 +311,17 @@ export function ActivityOverviewCard({
                     {val}
                   </span>
 
-                  <div className="flex h-[126px] w-full items-end justify-center">
+                  <div className="flex h-[7.875rem] w-full items-end justify-center">
                     <div
                       className={`w-full transition-all duration-300 group-hover:brightness-95 ${
                         isYearView
-                          ? "rounded-[14px]"
+                          ? "rounded-[0.625rem] sm:rounded-[0.875rem]"
                           : isTodayView
-                            ? "rounded-[18px]"
-                            : "rounded-[20px]"
+                            ? "rounded-[0.75rem] sm:rounded-[1.125rem]"
+                            : "rounded-[0.875rem] sm:rounded-card"
                       }`}
                       style={{
-                        height: `${heightPx}px`,
+                        height: `${(heightPx / 16).toFixed(3)}rem`,
                         background: isSelected ? meta.activeGradient : meta.inactiveBg,
                       }}
                     />
@@ -327,7 +329,7 @@ export function ActivityOverviewCard({
 
                   <span
                     className={`mt-2 transition-colors ${
-                      isYearView ? "text-[11px]" : "text-xs"
+                      isYearView ? "text-[0.6875rem]" : "text-xs"
                     } ${
                       isSelected
                         ? "font-bold text-slate-900"
