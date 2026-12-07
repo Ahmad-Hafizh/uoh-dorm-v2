@@ -81,12 +81,24 @@ export const GET = handle(async (req: Request) => {
         ? `أسبوعي · ${DAY_NAMES[data.filters.selectedDay].ar}`
         : `Weekly · ${DAY_NAMES[data.filters.selectedDay].en}`;
 
+  const selectedZone = data.filters.zoneId
+    ? data.availableZones.find((z) => z.id === data.filters.zoneId) ?? null
+    : null;
+  const zoneFilterLabel = selectedZone
+    ? isAr
+      ? selectedZone.nameAr
+      : selectedZone.nameEn
+    : isAr
+      ? "جميع المناطق"
+      : "All Zones";
+
   // Worksheet 1: Summary & Waves
   const summaryRows: Record<string, unknown>[] = [
     {
       section: isAr ? "معلومات التقرير" : "Report Metadata",
       slot: isAr ? "الفصل الدراسي" : "Academic Term",
       riders: termLabel,
+      potentialEarly: "",
       longGap: "",
       buses: "",
       capacity: "",
@@ -97,6 +109,7 @@ export const GET = handle(async (req: Request) => {
       section: isAr ? "معلومات التقرير" : "Report Metadata",
       slot: isAr ? "الوضع / اليوم / التاريخ" : "Mode / Day / Date",
       riders: modeAndDayLabel,
+      potentialEarly: "",
       longGap: "",
       buses: "",
       capacity: "",
@@ -105,8 +118,9 @@ export const GET = handle(async (req: Request) => {
     },
     {
       section: isAr ? "معلومات التقرير" : "Report Metadata",
-      slot: isAr ? "المبنى" : "Building Filter",
-      riders: data.filters.building ?? (isAr ? "جميع المباني" : "All Buildings"),
+      slot: isAr ? "المبنى / المنطقة" : "Building / Zone Filter",
+      riders: `${data.filters.building ?? (isAr ? "جميع المباني" : "All Buildings")} · ${zoneFilterLabel}`,
+      potentialEarly: "",
       longGap: "",
       buses: "",
       capacity: "",
@@ -117,6 +131,7 @@ export const GET = handle(async (req: Request) => {
       section: isAr ? "معلومات التقرير" : "Report Metadata",
       slot: isAr ? "سعة الحافلات / الموجات" : "Fleet Capacities / Waves",
       riders: `${data.filters.busCapacities.join(", ")} | ${formatWavesCsv(data.filters.waves)}`,
+      potentialEarly: "",
       longGap: "",
       buses: "",
       capacity: "",
@@ -127,6 +142,7 @@ export const GET = handle(async (req: Request) => {
       section: isAr ? "معلومات التقرير" : "Report Metadata",
       slot: isAr ? "نسبة الالتزام بإدخال الجداول" : "Schedule Compliance",
       riders: `${data.summary.submittedCount} / ${data.summary.totalActiveStudents} (${data.summary.compliancePercent}%)`,
+      potentialEarly: "",
       longGap: "",
       buses: "",
       capacity: "",
@@ -137,12 +153,41 @@ export const GET = handle(async (req: Request) => {
       section: isAr ? "معلومات التقرير" : "Report Metadata",
       slot: isAr ? "الطلاب في إجازة معتمدة" : "Excluded (Approved Leave)",
       riders: data.summary.excludedApprovedLeaveCount,
+      potentialEarly: "",
       longGap: "",
       buses: "",
       capacity: "",
       loadPct: "",
       status: "",
     },
+    {
+      section: isAr ? "معلومات التقرير" : "Report Metadata",
+      slot: isAr ? "إمكانية الخروج المبكر (إجمالي)" : "Potential Early Release (Total)",
+      riders: data.summary.totalPotentialEarlyReleaseCount,
+      potentialEarly: "",
+      longGap: "",
+      buses: "",
+      capacity: "",
+      loadPct: "",
+      status: "",
+    },
+    ...(data.filters.mode === "DATE" && data.checkinsSummary.totalCount > 0
+      ? [
+          {
+            section: isAr ? "معلومات التقرير" : "Report Metadata",
+            slot: isAr ? "تأكيدات الطلاب (عدم الركوب / عودة مبكرة)" : "Student Check-ins (Not Riding / Early Return)",
+            riders: data.checkinsSummary.totalCount,
+            potentialEarly: "",
+            longGap: "",
+            buses: "",
+            capacity: "",
+            loadPct: "",
+            status: isAr
+              ? `${data.checkinsSummary.notRidingCount} عدم ركوب · ${data.checkinsSummary.earlyReturnCount} عودة مبكرة`
+              : `${data.checkinsSummary.notRidingCount} Not Riding · ${data.checkinsSummary.earlyReturnCount} Early Return`,
+          },
+        ]
+      : []),
     ...(data.filters.mode === "DATE" && data.activeCampusOverrides.length > 0
       ? data.activeCampusOverrides.map((ov) => ({
           section: isAr ? "معلومات التقرير" : "Report Metadata",
@@ -150,6 +195,7 @@ export const GET = handle(async (req: Request) => {
           riders: isAr
             ? `${ov.building ?? "جميع المباني"} — ${ov.titleAr}`
             : `${ov.building ?? "All Campus"} — ${ov.titleEn}`,
+          potentialEarly: "",
           longGap: "",
           buses: "",
           capacity: "",
@@ -170,6 +216,7 @@ export const GET = handle(async (req: Request) => {
             section: isAr ? "معلومات التقرير" : "Report Metadata",
             slot: isAr ? "استثناءات المحاضرات ليوم محدد" : "Single-Date Class Exceptions",
             riders: data.classExceptionsSummary.totalCount,
+            potentialEarly: "",
             longGap: "",
             buses: "",
             capacity: "",
@@ -185,6 +232,7 @@ export const GET = handle(async (req: Request) => {
       section: "",
       slot: "",
       riders: "",
+      potentialEarly: "",
       longGap: "",
       buses: "",
       capacity: "",
@@ -195,6 +243,7 @@ export const GET = handle(async (req: Request) => {
       section: isAr ? "الذهاب" : "Outbound",
       slot: b.label,
       riders: b.riderCount,
+      potentialEarly: 0,
       longGap: b.longGapCount,
       buses: b.allocation.busesNeeded,
       capacity: b.allocation.allocatedCapacity,
@@ -205,6 +254,7 @@ export const GET = handle(async (req: Request) => {
       section: isAr ? "موجة العودة" : "Return Wave",
       slot: b.label,
       riders: b.riderCount,
+      potentialEarly: b.potentialEarlyReleaseCount,
       longGap: b.longGapCount,
       buses: b.allocation.busesNeeded,
       capacity: b.allocation.allocatedCapacity,
@@ -240,6 +290,9 @@ export const GET = handle(async (req: Request) => {
       universityId: s.universityId ?? "",
       name: isAr && s.arabicName ? s.arabicName : s.name,
       room: s.roomNumber ?? "",
+      zone: isAr
+        ? (s.lastZoneNameAr ?? s.firstZoneNameAr ?? "")
+        : (s.lastZoneNameEn ?? s.firstZoneNameEn ?? ""),
       building: s.lastBuilding ?? s.firstBuilding ?? "",
       earliestStart: s.earliestStartTime ?? "",
       latestEnd: s.latestEndTime ?? "",
@@ -267,6 +320,7 @@ export const GET = handle(async (req: Request) => {
         { header: isAr ? "القسم" : "Section", value: (r) => r.section, minWidth: 20 },
         { header: isAr ? "الفترة / البند" : "Slot / Metric", value: (r) => r.slot, minWidth: 26 },
         { header: isAr ? "عدد الركاب / القيمة" : "Riders / Value", value: (r) => r.riders, minWidth: 22, numFmt: "#,##0" },
+        { header: isAr ? "خروج مبكر محتمل" : "Potential Early", value: (r) => r.potentialEarly, minWidth: 16, numFmt: "#,##0" },
         { header: isAr ? "فجوة طويلة" : "Long Gap", value: (r) => r.longGap, minWidth: 13, numFmt: "#,##0" },
         { header: isAr ? "عدد الحافلات" : "Est. Buses", value: (r) => r.buses, minWidth: 14, numFmt: "#,##0" },
         { header: isAr ? "السعة المخصصة" : "Capacity", value: (r) => r.capacity, minWidth: 14, numFmt: "#,##0" },
@@ -300,6 +354,7 @@ export const GET = handle(async (req: Request) => {
         { header: isAr ? "الرقم الجامعي" : "University ID", value: (r) => r.universityId, dir: "ltr", minWidth: 16 },
         { header: isAr ? "الاسم" : "Name", value: (r) => r.name, minWidth: 24 },
         { header: isAr ? "الغرفة" : "Room", value: (r) => r.room, dir: "ltr", minWidth: 12 },
+        { header: isAr ? "المنطقة" : "Zone", value: (r) => r.zone, minWidth: 22 },
         { header: isAr ? "المبنى" : "Building", value: (r) => r.building, minWidth: 16 },
         { header: isAr ? "أول محاضرة" : "Earliest Start", value: (r) => r.earliestStart, dir: "ltr", minWidth: 14 },
         { header: isAr ? "آخر محاضرة" : "Latest End", value: (r) => r.latestEnd, dir: "ltr", minWidth: 14 },

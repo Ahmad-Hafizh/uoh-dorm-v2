@@ -4,8 +4,12 @@ import {
   AFTER_LAST_WAVE_KEY,
   ALT_RETURN_WAVES,
   DEFAULT_BUS_CAPACITIES,
+  DEFAULT_OUTBOUND_CUTOFF_MINUTE,
+  DEFAULT_OUTBOUND_TRIPS,
   DEFAULT_RETURN_WAVES,
   aggregateStudentDayEntries,
+  applyStudentBusCheckin,
+  computeEarlyReleaseSpilloverWave,
   estimateBusAllocation,
   filterEffectiveInPersonEntriesForBus,
   getRiyadhDateRange,
@@ -14,7 +18,9 @@ import {
   parseBusCapacitiesCsv,
   parseRiyadhDateToDayOfWeek,
   parseWavesCsv,
+  resolveBuildingZone,
   resolveOutboundSlot,
+  resolveOutboundTrip,
   resolveReturnBucket,
 } from "../lib/schedule/analytics-validation";
 import { parseTime24hToMinute } from "../lib/schedule/time";
@@ -480,6 +486,156 @@ await test("WEEKLY mode remains pure and ignores single-date exceptions and camp
   assert.equal(weekly.overriddenByCampusCount, 0);
   assert.equal(weekly.excludedExceptionCount, 0);
   assert.equal(weekly.excludedOnlineCount, 1);
+});
+
+// 10. Fixed 2-trip Outbound bucketing (07:20 & 09:20 with 10:00 cutoff)
+await test("resolveOutboundTrip maps 08:00 & 09:00 -> 07:20, and 10:00, 11:00, 13:00 -> 09:20", () => {
+  const cases: Array<[string, string]> = [
+    ["08:00", "07:20"],
+    ["09:00", "07:20"],
+    ["10:00", "09:20"],
+    ["11:00", "09:20"],
+    ["13:00", "09:20"],
+  ];
+
+  for (const [startTime, expectedTrip] of cases) {
+    const res = resolveOutboundTrip(
+      parseTime24hToMinute(startTime),
+      DEFAULT_OUTBOUND_TRIPS,
+      DEFAULT_OUTBOUND_CUTOFF_MINUTE,
+      "WAVE",
+    );
+    assert.equal(res.label, expectedTrip, `Expected ${startTime} -> ${expectedTrip}, got ${res.label}`);
+  }
+});
+
+// 11. resolveBuildingZone maps Shariah aliases to SHARIAH_ADAB and all other physical buildings to MADINAH_JAMIYYAH fallback
+await test("resolveBuildingZone maps Shariah Male / SHAR-M -> SHARIAH_ADAB and Computer Science / BA - ED College - Male -> MADINAH_JAMIYYAH fallback", () => {
+  const zones = [
+    {
+      id: "zone-shariah",
+      code: "SHARIAH_ADAB",
+      nameEn: "Shariah, Arts & Language Institute",
+      nameAr: "الشريعة والآداب ومعهد اللغة",
+      buildingAliases: [
+        "SHAR-M",
+        "Shariah Male",
+        "Shariah - Male",
+        "Shariah",
+        "Arts",
+        "Adab",
+        "Language Institute",
+        "الشريعة",
+        "الآداب",
+        "معهد اللغة",
+      ],
+      isDefaultFallback: false,
+      sortOrder: 1,
+    },
+    {
+      id: "zone-madinah",
+      code: "MADINAH_JAMIYYAH",
+      nameEn: "Madinah Jami'iyyah (Main Campus)",
+      nameAr: "المدينة الجامعية",
+      buildingAliases: [],
+      isDefaultFallback: true,
+      sortOrder: 2,
+    },
+  ];
+
+  assert.equal(resolveBuildingZone("Shariah Male", null, zones)?.code, "SHARIAH_ADAB");
+  assert.equal(resolveBuildingZone("SHAR-M", null, zones)?.code, "SHARIAH_ADAB");
+  assert.equal(resolveBuildingZone(null, "Shariah - Male", zones)?.code, "SHARIAH_ADAB");
+  assert.equal(resolveBuildingZone("Computer Science", "Computer Science-Male", zones)?.code, "MADINAH_JAMIYYAH");
+  assert.equal(resolveBuildingZone("BA - ED College - Male", "Business Admin-Male", zones)?.code, "MADINAH_JAMIYYAH");
+  assert.equal(resolveBuildingZone("Online - Blackboard", "Undeclared", zones), null);
+});
+
+// 12. Passive Early-Release Spillover (3h class 10:00–12:50 triggers spillover into 12:00; 2h class 11:00–12:50 does not)
+await test("computeEarlyReleaseSpilloverWave flags 3h class (10:00–12:50 -> 13:00) onto 12:00 wave, not 2h class (11:00–12:50)", () => {
+  const returnWaves = [720, 780, 900]; // 12:00, 13:00, 15:00
+
+  // 3-hour class: 10:00–12:50 (170m >= 150m), mapped to 13:00 (780), starts 10:00 < 12:00 -> spillover to 12:00 (720)
+  const threeHourAgg = aggregateStudentDayEntries([
+    { startMinute: 600, endMinute: 770, building: "Shariah Male", campus: "Shariah - Male" },
+  ]);
+  const threeHourWave = resolveReturnBucket(threeHourAgg.latestEndMinute, "WAVE", returnWaves);
+  assert.equal(threeHourWave.label, "13:00");
+  const spillover3h = computeEarlyReleaseSpilloverWave({
+    lastEntryStartMinute: threeHourAgg.lastEntryStartMinute,
+    lastEntryEndMinute: threeHourAgg.lastEntryEndMinute,
+    mappedReturnWaveMinute: threeHourWave.minute,
+    returnWaves,
+    earlyReleaseMinDuration: 150,
+  });
+  assert.equal(spillover3h, 720);
+
+  // 2-hour class: 11:00–12:50 (110m < 150m) -> no spillover
+  const twoHourAgg = aggregateStudentDayEntries([
+    { startMinute: 660, endMinute: 770, building: "Computer Science", campus: "Computer Science-Male" },
+  ]);
+  const twoHourWave = resolveReturnBucket(twoHourAgg.latestEndMinute, "WAVE", returnWaves);
+  assert.equal(twoHourWave.label, "13:00");
+  const spillover2h = computeEarlyReleaseSpilloverWave({
+    lastEntryStartMinute: twoHourAgg.lastEntryStartMinute,
+    lastEntryEndMinute: twoHourAgg.lastEntryEndMinute,
+    mappedReturnWaveMinute: twoHourWave.minute,
+    returnWaves,
+    earlyReleaseMinDuration: 150,
+  });
+  assert.equal(spillover2h, null);
+});
+
+// 13. Active StudentBusCheckin in DATE mode (NOT_RIDING & EARLY_RETURN) vs untouched WEEKLY mode
+await test("applyStudentBusCheckin applies NOT_RIDING and EARLY_RETURN in DATE mode while leaving WEEKLY mode unaffected", () => {
+  const returnWaves = [720, 780, 900]; // 12:00, 13:00, 15:00
+  const defaultBucket = resolveReturnBucket(parseTime24hToMinute("12:50"), "WAVE", returnWaves);
+  assert.equal(defaultBucket.label, "13:00");
+
+  // DATE mode + NOT_RIDING -> optedOut = true (excluded from Outbound & Return)
+  const dateNotRiding = applyStudentBusCheckin({
+    mode: "DATE",
+    checkin: { status: "NOT_RIDING", returnWaveMinute: null, reason: "Driving with friend" },
+    defaultReturnBucket: defaultBucket,
+    bucketMode: "WAVE",
+    waves: returnWaves,
+  });
+  assert.equal(dateNotRiding.optedOut, true);
+  assert.equal(dateNotRiding.isEarlyReturnCheckin, false);
+
+  // DATE mode + EARLY_RETURN (12:00) -> stays on Outbound, moves Return to 12:00
+  const dateEarlyReturn = applyStudentBusCheckin({
+    mode: "DATE",
+    checkin: { status: "EARLY_RETURN", returnWaveMinute: 720, reason: "Finished early" },
+    defaultReturnBucket: defaultBucket,
+    bucketMode: "WAVE",
+    waves: returnWaves,
+  });
+  assert.equal(dateEarlyReturn.optedOut, false);
+  assert.equal(dateEarlyReturn.isEarlyReturnCheckin, true);
+  assert.equal(dateEarlyReturn.effectiveReturnBucket.minute, 720);
+  assert.equal(dateEarlyReturn.effectiveReturnBucket.label, "12:00");
+
+  // WEEKLY mode ignores both NOT_RIDING and EARLY_RETURN
+  const weeklyNotRiding = applyStudentBusCheckin({
+    mode: "WEEKLY",
+    checkin: { status: "NOT_RIDING", returnWaveMinute: null },
+    defaultReturnBucket: defaultBucket,
+    bucketMode: "WAVE",
+    waves: returnWaves,
+  });
+  assert.equal(weeklyNotRiding.optedOut, false);
+  assert.equal(weeklyNotRiding.effectiveReturnBucket.label, "13:00");
+
+  const weeklyEarlyReturn = applyStudentBusCheckin({
+    mode: "WEEKLY",
+    checkin: { status: "EARLY_RETURN", returnWaveMinute: 720 },
+    defaultReturnBucket: defaultBucket,
+    bucketMode: "WAVE",
+    waves: returnWaves,
+  });
+  assert.equal(weeklyEarlyReturn.isEarlyReturnCheckin, false);
+  assert.equal(weeklyEarlyReturn.effectiveReturnBucket.label, "13:00");
 });
 
 console.log(`\nAll ${passed} tests passed!`);

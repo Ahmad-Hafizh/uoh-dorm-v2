@@ -8,8 +8,21 @@ import {
   SAUDI_ACADEMIC_DAYS,
   type ScheduleDayOfWeek,
 } from "@/lib/schedule/time";
+import {
+  DEFAULT_EARLY_RELEASE_MIN_DURATION,
+  DEFAULT_OUTBOUND_CUTOFF_MINUTE,
+  DEFAULT_OUTBOUND_TRIPS,
+  resolveBuildingZone,
+  type TransportZoneLike,
+} from "@/lib/schedule/transport-config-validation";
 
-export { isOnlineScheduleEntry };
+export {
+  DEFAULT_EARLY_RELEASE_MIN_DURATION,
+  DEFAULT_OUTBOUND_CUTOFF_MINUTE,
+  DEFAULT_OUTBOUND_TRIPS,
+  isOnlineScheduleEntry,
+  resolveBuildingZone,
+};
 
 export const AFTER_LAST_WAVE_KEY = "AFTER_LAST_WAVE";
 export const DEFAULT_RETURN_WAVES = [720, 780, 840, 900] as const; // 12:00, 13:00, 14:00, 15:00
@@ -176,7 +189,12 @@ export interface DayStudentAggregation {
   earliestStartMinute: number;
   latestEndMinute: number;
   firstBuilding: string | null;
+  firstCampus: string | null;
   lastBuilding: string | null;
+  lastCampus: string | null;
+  lastEntryStartMinute: number;
+  lastEntryEndMinute: number;
+  lastEntryDurationMinutes: number;
   maxGapMinutes: number;
   gapWindow: string | null;
   hasLongGap: boolean;
@@ -185,10 +203,16 @@ export interface DayStudentAggregation {
 
 /**
  * Aggregates a student's sessions for a single weekday into earliest start, latest end,
- * first/last buildings, and longest inter-class gap (`hasLongGap` when `>= 180` minutes).
+ * first/last buildings & campuses, last-session duration (for early-release spillover),
+ * and longest inter-class gap (`hasLongGap` when `>= 180` minutes).
  */
 export function aggregateStudentDayEntries(
-  entries: ReadonlyArray<{ startMinute: number; endMinute: number; building: string | null }>,
+  entries: ReadonlyArray<{
+    startMinute: number;
+    endMinute: number;
+    building: string | null;
+    campus?: string | null;
+  }>,
 ): DayStudentAggregation {
   const sorted = [...entries].sort((a, b) =>
     a.startMinute !== b.startMinute ? a.startMinute - b.startMinute : a.endMinute - b.endMinute,
@@ -196,6 +220,7 @@ export function aggregateStudentDayEntries(
 
   const earliestStartMinute = sorted[0].startMinute;
   const firstBuilding = sorted[0].building ?? null;
+  const firstCampus = sorted[0].campus ?? null;
 
   let latestEntry = sorted[0];
   let runningMaxEnd = sorted[0].endMinute;
@@ -225,7 +250,12 @@ export function aggregateStudentDayEntries(
     earliestStartMinute,
     latestEndMinute: latestEntry.endMinute,
     firstBuilding,
+    firstCampus,
     lastBuilding: latestEntry.building ?? null,
+    lastCampus: latestEntry.campus ?? null,
+    lastEntryStartMinute: latestEntry.startMinute,
+    lastEntryEndMinute: latestEntry.endMinute,
+    lastEntryDurationMinutes: Math.max(0, latestEntry.endMinute - latestEntry.startMinute),
     maxGapMinutes,
     gapWindow:
       maxGapMinutes > 0
@@ -273,6 +303,157 @@ export function resolveOutboundSlot(
       : earliestStartMinute;
   const label = formatMinuteTo24h(slot);
   return { key: String(slot), minute: slot, label };
+}
+
+/**
+ * Maps a student's earliest in-person class start minute to one of the configured fixed
+ * outbound departure trips (default `07:20` & `09:20` with cutoff `10:00`):
+ * - `earliestStartMinute < outboundCutoffMinute` (e.g. `08:00`, `09:00`) -> first trip (`07:20`).
+ * - `earliestStartMinute >= outboundCutoffMinute` (e.g. `10:00`, `11:00`, `13:00`) -> second trip (`09:20`).
+ * In `EXACT_30M` mode, falls back to 30-minute class-start bucketing.
+ */
+export function resolveOutboundTrip(
+  earliestStartMinute: number,
+  outboundTrips: readonly number[] = DEFAULT_OUTBOUND_TRIPS,
+  outboundCutoffMinute: number = DEFAULT_OUTBOUND_CUTOFF_MINUTE,
+  bucketMode: TransportBucketMode = "WAVE",
+): { key: string; minute: number; label: string } {
+  if (bucketMode === "EXACT_30M") {
+    return resolveOutboundSlot(earliestStartMinute, "EXACT_30M");
+  }
+
+  const sortedTrips = [...outboundTrips]
+    .filter((m) => Number.isInteger(m) && m >= 0 && m < 1440)
+    .sort((a, b) => a - b);
+
+  if (sortedTrips.length === 0) {
+    return resolveOutboundSlot(earliestStartMinute, "WAVE");
+  }
+
+  let chosenMinute: number;
+  if (sortedTrips.length === 1 || earliestStartMinute < outboundCutoffMinute) {
+    chosenMinute = sortedTrips[0];
+  } else {
+    chosenMinute = sortedTrips[1];
+  }
+
+  return {
+    key: String(chosenMinute),
+    minute: chosenMinute,
+    label: formatMinuteTo24h(chosenMinute),
+  };
+}
+
+/**
+ * Passive early-release spillover detector:
+ * If the student's final in-person class has duration `>= earlyReleaseMinDuration` (e.g. 3h = 170m >= 150m)
+ * AND started before the immediately preceding return wave (`lastEntryStartMinute < prevWave`),
+ * returns `prevWave` as a passive spillover candidate wave; otherwise returns `null`.
+ */
+export function computeEarlyReleaseSpilloverWave(params: {
+  lastEntryStartMinute: number;
+  lastEntryEndMinute: number;
+  mappedReturnWaveMinute: number | null;
+  returnWaves: readonly number[];
+  earlyReleaseMinDuration?: number;
+}): number | null {
+  const {
+    lastEntryStartMinute,
+    lastEntryEndMinute,
+    mappedReturnWaveMinute,
+    returnWaves,
+    earlyReleaseMinDuration = DEFAULT_EARLY_RELEASE_MIN_DURATION,
+  } = params;
+
+  const duration = lastEntryEndMinute - lastEntryStartMinute;
+  if (duration < earlyReleaseMinDuration) return null;
+
+  const sortedWaves = [...returnWaves]
+    .filter((m) => Number.isInteger(m) && m >= 0 && m <= 1440)
+    .sort((a, b) => a - b);
+  if (sortedWaves.length === 0) return null;
+
+  let prevWave: number | null = null;
+  if (mappedReturnWaveMinute === null) {
+    prevWave = sortedWaves[sortedWaves.length - 1] ?? null;
+  } else {
+    for (let i = sortedWaves.length - 1; i >= 0; i--) {
+      if (sortedWaves[i] < mappedReturnWaveMinute) {
+        prevWave = sortedWaves[i];
+        break;
+      }
+    }
+  }
+
+  if (prevWave === null) return null;
+  return lastEntryStartMinute < prevWave ? prevWave : null;
+}
+
+export interface StudentBusCheckinLike {
+  status: "NOT_RIDING" | "EARLY_RETURN";
+  returnWaveMinute: number | null;
+  reason?: string | null;
+}
+
+export interface AppliedStudentCheckinOutcome {
+  optedOut: boolean;
+  isEarlyReturnCheckin: boolean;
+  effectiveReturnBucket: { key: string; minute: number | null; label: string };
+}
+
+/**
+ * Active Layer: applies a student's 1-tap `StudentBusCheckin` ONLY in `DATE` mode.
+ * - `WEEKLY` mode ignores all check-ins.
+ * - `NOT_RIDING` opts the student out of both Outbound and Return bus demand for that date.
+ * - `EARLY_RETURN` keeps Outbound unchanged and moves Return to `checkin.returnWaveMinute`.
+ */
+export function applyStudentBusCheckin(params: {
+  mode: TransportMode;
+  checkin: StudentBusCheckinLike | null | undefined;
+  defaultReturnBucket: { key: string; minute: number | null; label: string };
+  bucketMode: TransportBucketMode;
+  waves: readonly number[];
+}): AppliedStudentCheckinOutcome {
+  const { mode, checkin, defaultReturnBucket, bucketMode, waves } = params;
+
+  if (mode !== "DATE" || !checkin) {
+    return {
+      optedOut: false,
+      isEarlyReturnCheckin: false,
+      effectiveReturnBucket: defaultReturnBucket,
+    };
+  }
+
+  if (checkin.status === "NOT_RIDING") {
+    return {
+      optedOut: true,
+      isEarlyReturnCheckin: false,
+      effectiveReturnBucket: defaultReturnBucket,
+    };
+  }
+
+  if (checkin.status === "EARLY_RETURN" && checkin.returnWaveMinute != null) {
+    const targetMin = checkin.returnWaveMinute;
+    const effectiveReturnBucket =
+      bucketMode === "WAVE"
+        ? {
+            key: String(targetMin),
+            minute: targetMin,
+            label: formatMinuteTo24h(targetMin),
+          }
+        : resolveReturnBucket(targetMin, bucketMode, waves);
+    return {
+      optedOut: false,
+      isEarlyReturnCheckin: true,
+      effectiveReturnBucket,
+    };
+  }
+
+  return {
+    optedOut: false,
+    isEarlyReturnCheckin: false,
+    effectiveReturnBucket: defaultReturnBucket,
+  };
 }
 
 export function normalizeBuildingKey(value: string): string {
@@ -335,6 +516,8 @@ export function filterEffectiveInPersonEntriesForBus<T extends BusFilterEntryLik
   dayOfWeek: ScheduleDayOfWeek;
   mode: TransportMode;
   buildingFilter?: string | null;
+  zoneFilterId?: string | null;
+  zones?: readonly TransportZoneLike[];
   campusOverrides?: readonly BusCampusOverrideLike[];
   entryExceptionsByEntryId?: ReadonlyMap<string, BusEntryExceptionLike>;
 }): EffectiveBusEntriesResult<T> {
@@ -343,6 +526,8 @@ export function filterEffectiveInPersonEntriesForBus<T extends BusFilterEntryLik
     dayOfWeek,
     mode,
     buildingFilter = null,
+    zoneFilterId = null,
+    zones = [],
     campusOverrides = [],
     entryExceptionsByEntryId,
   } = params;
@@ -376,6 +561,13 @@ export function filterEffectiveInPersonEntriesForBus<T extends BusFilterEntryLik
 
     if (!matchesBuildingFilter(entry.building, buildingFilter)) {
       continue;
+    }
+
+    if (zoneFilterId && zones.length > 0) {
+      const resolvedZone = resolveBuildingZone(entry.building, entry.campus, zones);
+      if (!resolvedZone || resolvedZone.id !== zoneFilterId) {
+        continue;
+      }
     }
 
     if (mode === "DATE") {
@@ -467,6 +659,7 @@ const rawAnalyticsQuerySchema = z.object({
   day: z.enum([...ALL_DAYS, "ALL"] as const).optional(),
   date: z.string().trim().optional(),
   building: z.string().trim().max(80).optional(),
+  zoneId: z.string().trim().max(128).optional(),
   bucketMode: z.enum(TRANSPORT_BUCKET_MODES).default("WAVE"),
   waves: z.string().trim().optional(),
   busCapacities: z.string().trim().optional(),
@@ -479,9 +672,12 @@ export interface ParsedTransportAnalyticsQuery {
   selectedDay: ScheduleDayOfWeek;
   date: string | null;
   building: string | null;
+  zoneId: string | null;
   bucketMode: TransportBucketMode;
   waves: number[];
   busCapacities: number[];
+  hasWavesOverride?: boolean;
+  hasBusCapacitiesOverride?: boolean;
 }
 
 export function parseTransportAnalyticsQuery(
@@ -493,6 +689,7 @@ export function parseTransportAnalyticsQuery(
     day: (searchParams.get("day")?.toUpperCase() as ScheduleDayOfWeek | "ALL" | undefined) || undefined,
     date: searchParams.get("date") || undefined,
     building: searchParams.get("building") || undefined,
+    zoneId: searchParams.get("zoneId") || undefined,
     bucketMode:
       (searchParams.get("bucketMode")?.toUpperCase() as TransportBucketMode | undefined) ||
       undefined,
@@ -569,9 +766,12 @@ export function parseTransportAnalyticsQuery(
     selectedDay,
     date,
     building: raw.building || null,
+    zoneId: raw.zoneId || null,
     bucketMode: raw.bucketMode,
     waves,
     busCapacities,
+    hasWavesOverride: Boolean(raw.waves),
+    hasBusCapacitiesOverride: Boolean(raw.busCapacities),
   };
 }
 

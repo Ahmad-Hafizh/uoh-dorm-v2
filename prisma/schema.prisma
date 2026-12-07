@@ -103,6 +103,7 @@ model Student {
   complaints       Complaint[]
   permissions      Permission[]
   schedules        StudentSchedule[]
+  busCheckins      StudentBusCheckin[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -576,6 +577,7 @@ model AcademicTerm {
 
   schedules       StudentSchedule[]
   campusOverrides CampusDayOverride[]
+  busCheckins     StudentBusCheckin[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -674,6 +676,136 @@ model CampusDayOverride {
   @@index([termId, date])
   @@index([date])
   @@map("campus_day_override")
+}
+
+// ─── Transport Master Fleet, Zones, Trips & Student 1-Tap Check-ins ─────────
+
+enum TransportScheduleMode {
+  REGULAR
+  EXAM
+}
+
+enum TransportTripDirection {
+  OUTBOUND
+  RETURN
+}
+
+enum StudentBusCheckinStatus {
+  NOT_RIDING
+  EARLY_RETURN
+}
+
+model TransportConfig {
+  id                        String                @id @default("default")
+  showBusScheduleToStudents Boolean               @default(false)
+  activeMode                TransportScheduleMode @default(REGULAR)
+  outboundCutoffMinute      Int                   @default(600)
+  earlyReleaseMinDuration   Int                   @default(150)
+  noticeEn                  String?
+  noticeAr                  String?
+
+  updatedAt DateTime @updatedAt
+
+  @@map("transport_config")
+}
+
+model TransportZone {
+  id                String   @id @default(uuid())
+  code              String   @unique
+  nameEn            String
+  nameAr            String
+  buildingAliases   String[] @default([])
+  isDefaultFallback Boolean  @default(false)
+  sortOrder         Int      @default(0)
+
+  assignments TransportTripAssignment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("transport_zone")
+}
+
+model TransportBus {
+  id          String  @id @default(uuid())
+  name        String
+  plateNumber String?
+  capacity    Int
+  driverName  String?
+  driverPhone String?
+  color       String?
+  notes       String?
+  isActive    Boolean @default(true)
+  sortOrder   Int     @default(0)
+
+  assignments TransportTripAssignment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("transport_bus")
+}
+
+model TransportTrip {
+  id              String                 @id @default(uuid())
+  mode            TransportScheduleMode  @default(REGULAR)
+  direction       TransportTripDirection
+  departureMinute Int
+  labelEn         String?
+  labelAr         String?
+  waitingPointEn  String?
+  waitingPointAr  String?
+  notesEn         String?
+  notesAr         String?
+  isActive        Boolean                @default(true)
+  sortOrder       Int                    @default(0)
+
+  assignments TransportTripAssignment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([mode, direction, departureMinute])
+  @@map("transport_trip")
+}
+
+model TransportTripAssignment {
+  id             String         @id @default(uuid())
+  tripId         String
+  trip           TransportTrip  @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  busId          String
+  bus            TransportBus   @relation(fields: [busId], references: [id], onDelete: Cascade)
+  zoneId         String?
+  zone           TransportZone? @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  waitingPointEn String?
+  waitingPointAr String?
+  notes          String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tripId, busId])
+  @@index([zoneId])
+  @@map("transport_trip_assignment")
+}
+
+model StudentBusCheckin {
+  id               String                  @id @default(uuid())
+  studentId        String
+  student          Student                 @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  termId           String
+  term             AcademicTerm            @relation(fields: [termId], references: [id], onDelete: Cascade)
+  date             DateTime                @db.Date
+  status           StudentBusCheckinStatus
+  returnWaveMinute Int?
+  reason           String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([studentId, date])
+  @@index([termId, date])
+  @@map("student_bus_checkin")
 }
 
 // ─── Pluggable file storage metadata & system print settings ─────

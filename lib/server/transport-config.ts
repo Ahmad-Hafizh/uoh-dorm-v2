@@ -1,0 +1,484 @@
+import prisma from "@/lib/prisma";
+import { formatMinuteTo24h } from "@/lib/schedule/time";
+import {
+  DEFAULT_EARLY_RELEASE_MIN_DURATION,
+  DEFAULT_OUTBOUND_CUTOFF_MINUTE,
+  resolveBuildingZone,
+} from "@/lib/schedule/transport-config-validation";
+import { formatDateOnlyUtc } from "@/lib/server/schedules";
+import type {
+  Prisma,
+  StudentBusCheckin,
+  TransportBus,
+  TransportConfig,
+  TransportTrip,
+  TransportZone,
+} from "@/prisma/generated/prisma/client";
+
+export { resolveBuildingZone };
+
+export const transportTripInclude = {
+  assignments: {
+    include: {
+      bus: true,
+      zone: true,
+    },
+    orderBy: [{ bus: { sortOrder: "asc" } }, { createdAt: "asc" }],
+  },
+} satisfies Prisma.TransportTripInclude;
+
+export type TransportTripWithAssignments = Prisma.TransportTripGetPayload<{
+  include: typeof transportTripInclude;
+}>;
+
+export interface TransportConfigDto {
+  id: string;
+  showBusScheduleToStudents: boolean;
+  activeMode: "REGULAR" | "EXAM";
+  outboundCutoffMinute: number;
+  outboundCutoffTime: string;
+  earlyReleaseMinDuration: number;
+  noticeEn: string | null;
+  noticeAr: string | null;
+  updatedAt: string;
+}
+
+export interface TransportZoneDto {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  buildingAliases: string[];
+  isDefaultFallback: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TransportBusDto {
+  id: string;
+  name: string;
+  plateNumber: string | null;
+  capacity: number;
+  driverName: string | null;
+  driverPhone: string | null;
+  color: string | null;
+  notes: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TransportTripAssignmentDto {
+  id: string;
+  tripId: string;
+  busId: string;
+  zoneId: string | null;
+  waitingPointEn: string | null;
+  waitingPointAr: string | null;
+  notes: string | null;
+  bus: {
+    id: string;
+    name: string;
+    plateNumber: string | null;
+    capacity: number;
+    driverName: string | null;
+    driverPhone: string | null;
+    color: string | null;
+    isActive: boolean;
+  };
+  zone: {
+    id: string;
+    code: string;
+    nameEn: string;
+    nameAr: string;
+    isDefaultFallback: boolean;
+  } | null;
+}
+
+export interface TransportTripDto {
+  id: string;
+  mode: "REGULAR" | "EXAM";
+  direction: "OUTBOUND" | "RETURN";
+  departureMinute: number;
+  departureTime: string;
+  labelEn: string | null;
+  labelAr: string | null;
+  waitingPointEn: string | null;
+  waitingPointAr: string | null;
+  notesEn: string | null;
+  notesAr: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  assignments: TransportTripAssignmentDto[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentBusCheckinDto {
+  id: string;
+  studentId: string;
+  termId: string;
+  date: string;
+  status: "NOT_RIDING" | "EARLY_RETURN";
+  returnWaveMinute: number | null;
+  returnWaveTime: string | null;
+  reason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function toTransportConfigDto(config: TransportConfig): TransportConfigDto {
+  return {
+    id: config.id,
+    showBusScheduleToStudents: config.showBusScheduleToStudents,
+    activeMode: config.activeMode,
+    outboundCutoffMinute: config.outboundCutoffMinute,
+    outboundCutoffTime: formatMinuteTo24h(config.outboundCutoffMinute),
+    earlyReleaseMinDuration: config.earlyReleaseMinDuration,
+    noticeEn: config.noticeEn,
+    noticeAr: config.noticeAr,
+    updatedAt: config.updatedAt.toISOString(),
+  };
+}
+
+export function toTransportZoneDto(zone: TransportZone): TransportZoneDto {
+  return {
+    id: zone.id,
+    code: zone.code,
+    nameEn: zone.nameEn,
+    nameAr: zone.nameAr,
+    buildingAliases: zone.buildingAliases,
+    isDefaultFallback: zone.isDefaultFallback,
+    sortOrder: zone.sortOrder,
+    createdAt: zone.createdAt.toISOString(),
+    updatedAt: zone.updatedAt.toISOString(),
+  };
+}
+
+export function toTransportBusDto(bus: TransportBus): TransportBusDto {
+  return {
+    id: bus.id,
+    name: bus.name,
+    plateNumber: bus.plateNumber,
+    capacity: bus.capacity,
+    driverName: bus.driverName,
+    driverPhone: bus.driverPhone,
+    color: bus.color,
+    notes: bus.notes,
+    isActive: bus.isActive,
+    sortOrder: bus.sortOrder,
+    createdAt: bus.createdAt.toISOString(),
+    updatedAt: bus.updatedAt.toISOString(),
+  };
+}
+
+export function toTransportTripDto(trip: TransportTripWithAssignments): TransportTripDto {
+  return {
+    id: trip.id,
+    mode: trip.mode,
+    direction: trip.direction,
+    departureMinute: trip.departureMinute,
+    departureTime: formatMinuteTo24h(trip.departureMinute),
+    labelEn: trip.labelEn,
+    labelAr: trip.labelAr,
+    waitingPointEn: trip.waitingPointEn,
+    waitingPointAr: trip.waitingPointAr,
+    notesEn: trip.notesEn,
+    notesAr: trip.notesAr,
+    isActive: trip.isActive,
+    sortOrder: trip.sortOrder,
+    assignments: trip.assignments.map((a) => ({
+      id: a.id,
+      tripId: a.tripId,
+      busId: a.busId,
+      zoneId: a.zoneId,
+      waitingPointEn: a.waitingPointEn,
+      waitingPointAr: a.waitingPointAr,
+      notes: a.notes,
+      bus: {
+        id: a.bus.id,
+        name: a.bus.name,
+        plateNumber: a.bus.plateNumber,
+        capacity: a.bus.capacity,
+        driverName: a.bus.driverName,
+        driverPhone: a.bus.driverPhone,
+        color: a.bus.color,
+        isActive: a.bus.isActive,
+      },
+      zone: a.zone
+        ? {
+            id: a.zone.id,
+            code: a.zone.code,
+            nameEn: a.zone.nameEn,
+            nameAr: a.zone.nameAr,
+            isDefaultFallback: a.zone.isDefaultFallback,
+          }
+        : null,
+    })),
+    createdAt: trip.createdAt.toISOString(),
+    updatedAt: trip.updatedAt.toISOString(),
+  };
+}
+
+export function toStudentBusCheckinDto(checkin: StudentBusCheckin): StudentBusCheckinDto {
+  return {
+    id: checkin.id,
+    studentId: checkin.studentId,
+    termId: checkin.termId,
+    date: formatDateOnlyUtc(checkin.date),
+    status: checkin.status,
+    returnWaveMinute: checkin.returnWaveMinute,
+    returnWaveTime:
+      checkin.returnWaveMinute != null ? formatMinuteTo24h(checkin.returnWaveMinute) : null,
+    reason: checkin.reason,
+    createdAt: checkin.createdAt.toISOString(),
+    updatedAt: checkin.updatedAt.toISOString(),
+  };
+}
+
+const DEFAULT_ZONES = [
+  {
+    code: "SHARIAH_ADAB",
+    nameEn: "Shariah, Arts & Language Institute",
+    nameAr: "الشريعة والآداب ومعهد اللغة",
+    buildingAliases: [
+      "SHAR-M",
+      "Shariah Male",
+      "Shariah - Male",
+      "Shariah",
+      "Arts",
+      "Adab",
+      "Language Institute",
+      "الشريعة",
+      "الآداب",
+      "معهد اللغة",
+    ],
+    isDefaultFallback: false,
+    sortOrder: 1,
+  },
+  {
+    code: "MADINAH_JAMIYYAH",
+    nameEn: "Madinah Jami'iyyah (Main Campus)",
+    nameAr: "المدينة الجامعية",
+    buildingAliases: [],
+    isDefaultFallback: true,
+    sortOrder: 2,
+  },
+] as const;
+
+const DEFAULT_BUSES = [
+  {
+    name: "Bus 1",
+    plateNumber: null,
+    capacity: 55,
+    driverName: null,
+    driverPhone: null,
+    color: "blue",
+    notes: null,
+    isActive: true,
+    sortOrder: 1,
+  },
+  {
+    name: "Bus 2",
+    plateNumber: null,
+    capacity: 45,
+    driverName: null,
+    driverPhone: null,
+    color: "emerald",
+    notes: null,
+    isActive: true,
+    sortOrder: 2,
+  },
+  {
+    name: "Bus 3",
+    plateNumber: null,
+    capacity: 30,
+    driverName: null,
+    driverPhone: null,
+    color: "amber",
+    notes: null,
+    isActive: true,
+    sortOrder: 3,
+  },
+] as const;
+
+export interface FullTransportSetup {
+  config: TransportConfig;
+  zones: TransportZone[];
+  buses: TransportBus[];
+  trips: TransportTripWithAssignments[];
+}
+
+/**
+ * Idempotently ensures default TransportConfig, TransportZones (2), TransportBuses (3),
+ * and REGULAR TransportTrips (5 + practical default assignments) exist when tables are empty.
+ */
+export async function ensureDefaultTransportSetup(): Promise<FullTransportSetup> {
+  // 1. Singleton TransportConfig
+  const config = await prisma.transportConfig.upsert({
+    where: { id: "default" },
+    create: {
+      id: "default",
+      showBusScheduleToStudents: false,
+      activeMode: "REGULAR",
+      outboundCutoffMinute: DEFAULT_OUTBOUND_CUTOFF_MINUTE,
+      earlyReleaseMinDuration: DEFAULT_EARLY_RELEASE_MIN_DURATION,
+    },
+    update: {},
+  });
+
+  // 2. Default Zones (only seed if table is empty)
+  let zones = await prisma.transportZone.findMany({
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+  });
+  if (zones.length === 0) {
+    await prisma.transportZone.createMany({
+      data: DEFAULT_ZONES.map((z) => ({
+        code: z.code,
+        nameEn: z.nameEn,
+        nameAr: z.nameAr,
+        buildingAliases: [...z.buildingAliases],
+        isDefaultFallback: z.isDefaultFallback,
+        sortOrder: z.sortOrder,
+      })),
+      skipDuplicates: true,
+    });
+    zones = await prisma.transportZone.findMany({
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    });
+  }
+
+  // 3. Default Buses (only seed if table is empty)
+  let buses = await prisma.transportBus.findMany({
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+  });
+  if (buses.length === 0) {
+    await prisma.$transaction(async (tx) => {
+      const existingCount = await tx.transportBus.count();
+      if (existingCount > 0) return;
+      await tx.transportBus.createMany({
+        data: DEFAULT_BUSES.map((b) => ({ ...b })),
+      });
+    });
+    buses = await prisma.transportBus.findMany({
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    });
+  }
+
+  // 4. Default REGULAR Trips + Assignments (only seed if REGULAR trips are empty)
+  let trips = await prisma.transportTrip.findMany({
+    include: transportTripInclude,
+    orderBy: [{ mode: "asc" }, { direction: "asc" }, { departureMinute: "asc" }, { sortOrder: "asc" }],
+  });
+
+  const hasRegularTrips = trips.some((t) => t.mode === "REGULAR");
+  if (!hasRegularTrips) {
+    const shariahZone = zones.find((z) => z.code === "SHARIAH_ADAB") ?? zones[0] ?? null;
+    const madinahZone =
+      zones.find((z) => z.code === "MADINAH_JAMIYYAH") ??
+      zones.find((z) => z.isDefaultFallback) ??
+      zones[1] ??
+      null;
+    const bus1 = buses[0] ?? null;
+    const bus2 = buses[1] ?? null;
+    const bus3 = buses[2] ?? null;
+
+    await prisma.$transaction(async (tx) => {
+      const regularCount = await tx.transportTrip.count({ where: { mode: "REGULAR" } });
+      if (regularCount > 0) return;
+
+      const tripSpecs: Array<{
+        direction: TransportTrip["direction"];
+        departureMinute: number;
+        labelEn: string;
+        labelAr: string;
+        sortOrder: number;
+        assignments: Array<{ busId: string; zoneId: string | null }>;
+      }> = [
+        {
+          direction: "OUTBOUND",
+          departureMinute: 440, // 07:20
+          labelEn: "First Morning Departure",
+          labelAr: "الرحلة الصباحية الأولى",
+          sortOrder: 1,
+          assignments: [
+            ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
+            ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
+            ...(bus3 ? [{ busId: bus3.id, zoneId: madinahZone?.id ?? null }] : []),
+          ],
+        },
+        {
+          direction: "OUTBOUND",
+          departureMinute: 560, // 09:20
+          labelEn: "Second Morning Departure",
+          labelAr: "الرحلة الصباحية الثانية",
+          sortOrder: 2,
+          assignments: bus1 ? [{ busId: bus1.id, zoneId: null }] : [],
+        },
+        {
+          direction: "RETURN",
+          departureMinute: 720, // 12:00
+          labelEn: "Return Wave 12:00",
+          labelAr: "موجة العودة 12:00",
+          sortOrder: 3,
+          assignments: [
+            ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
+            ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
+          ],
+        },
+        {
+          direction: "RETURN",
+          departureMinute: 780, // 13:00
+          labelEn: "Return Wave 13:00",
+          labelAr: "موجة العودة 13:00",
+          sortOrder: 4,
+          assignments: [
+            ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
+            ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
+          ],
+        },
+        {
+          direction: "RETURN",
+          departureMinute: 900, // 15:00
+          labelEn: "Return Wave 15:00",
+          labelAr: "موجة العودة 15:00",
+          sortOrder: 5,
+          assignments: bus1 ? [{ busId: bus1.id, zoneId: null }] : [],
+        },
+      ];
+
+      for (const spec of tripSpecs) {
+        await tx.transportTrip.create({
+          data: {
+            mode: "REGULAR",
+            direction: spec.direction,
+            departureMinute: spec.departureMinute,
+            labelEn: spec.labelEn,
+            labelAr: spec.labelAr,
+            isActive: true,
+            sortOrder: spec.sortOrder,
+            ...(spec.assignments.length > 0
+              ? {
+                  assignments: {
+                    create: spec.assignments.map((a) => ({
+                      busId: a.busId,
+                      zoneId: a.zoneId,
+                    })),
+                  },
+                }
+              : {}),
+          },
+        });
+      }
+    });
+
+    trips = await prisma.transportTrip.findMany({
+      include: transportTripInclude,
+      orderBy: [{ mode: "asc" }, { direction: "asc" }, { departureMinute: "asc" }, { sortOrder: "asc" }],
+    });
+  }
+
+  return { config, zones, buses, trips };
+}
