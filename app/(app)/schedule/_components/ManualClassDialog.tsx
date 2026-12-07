@@ -2,13 +2,14 @@
 
 import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { Loader2, Trash2 } from "lucide-react";
+import { Laptop, Loader2, Trash2 } from "lucide-react";
 import { useI18n } from "@/context/I18nContext";
-import { ALL_DAYS } from "@/lib/schedule/time";
+import { ALL_DAYS, isOnlineScheduleEntry } from "@/lib/schedule/time";
 import { SCHEDULE_SESSION_TYPES } from "@/lib/schedule/validation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
   DialogContent,
@@ -85,6 +86,36 @@ export function ManualClassDialog({
   const watchedDay = useWatch({ control, name: "dayOfWeek" });
   const watchedType = useWatch({ control, name: "sessionType" });
   const watchedColor = useWatch({ control, name: "color" });
+  const watchedBuilding = useWatch({ control, name: "building" });
+  const watchedRoom = useWatch({ control, name: "room" });
+  const watchedCampus = useWatch({ control, name: "campus" });
+
+  const isOnline = isOnlineScheduleEntry({
+    building: watchedBuilding,
+    room: watchedRoom,
+    campus: watchedCampus,
+  });
+
+  const handleToggleOnline = (checked: boolean) => {
+    if (checked) {
+      const nextBuilding =
+        watchedBuilding && isOnlineScheduleEntry({ building: watchedBuilding })
+          ? watchedBuilding
+          : "Online";
+      setValue("building", nextBuilding, { shouldDirty: true });
+      setValue("room", "", { shouldDirty: true });
+    } else {
+      if (isOnlineScheduleEntry({ building: watchedBuilding })) {
+        setValue("building", "", { shouldDirty: true });
+      }
+      if (isOnlineScheduleEntry({ room: watchedRoom })) {
+        setValue("room", "", { shouldDirty: true });
+      }
+      if (isOnlineScheduleEntry({ campus: watchedCampus })) {
+        setValue("campus", "", { shouldDirty: true });
+      }
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -257,14 +288,53 @@ export function ManualClassDialog({
             </div>
           </div>
 
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-sky-100 text-sky-700">
+                <Laptop className="h-3.5 w-3.5" />
+              </div>
+              <div className="min-w-0 text-start">
+                <Label htmlFor="sched-online-switch" className="text-xs font-semibold text-slate-900 cursor-pointer">
+                  {t("sched_online_class_toggle")}
+                </Label>
+                <p className="text-[11px] text-slate-500">
+                  {t("sched_online_class_desc")}
+                </p>
+              </div>
+            </div>
+            <Switch
+              id="sched-online-switch"
+              checked={isOnline}
+              onCheckedChange={handleToggleOnline}
+              data-testid="manual-class-online-switch"
+            />
+          </div>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="sched-building">{t("sched_field_building")}</Label>
-              <Input id="sched-building" placeholder="SHAR-M" {...register("building")} />
+              <Input
+                id="sched-building"
+                placeholder="SHAR-M"
+                readOnly={isOnline}
+                aria-disabled={isOnline}
+                tabIndex={isOnline ? -1 : undefined}
+                className={cn(isOnline && "pointer-events-none bg-slate-100 text-slate-500 opacity-75")}
+                {...register("building")}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="sched-room">{t("sched_field_room")}</Label>
-              <Input id="sched-room" dir="ltr" placeholder="247" {...register("room")} />
+              <Input
+                id="sched-room"
+                dir="ltr"
+                placeholder="247"
+                readOnly={isOnline}
+                aria-disabled={isOnline}
+                tabIndex={isOnline ? -1 : undefined}
+                className={cn(isOnline && "pointer-events-none bg-slate-100 text-slate-500 opacity-75")}
+                {...register("room")}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="sched-campus">{t("sched_field_campus")}</Label>

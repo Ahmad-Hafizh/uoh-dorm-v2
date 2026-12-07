@@ -93,6 +93,7 @@ export interface EditableScheduleRow {
   room: string;
   instructor: string;
   color: string;
+  missingLocationHint?: boolean;
 }
 
 export interface ManualEntryFormValues {
@@ -110,4 +111,5 @@ export interface ManualEntryFormValues {
   campus: string;
   instructor: string;
   color: string;
+  missingLocationHint?: boolean;
 }

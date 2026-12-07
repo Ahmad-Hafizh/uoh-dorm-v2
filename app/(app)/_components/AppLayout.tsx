@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   type LucideIcon,
+  Bus,
   Home,
   Users,
   MessageSquareWarning,
@@ -163,6 +164,14 @@ function SidebarContent({
             icon={CalendarDays}
             label={t("class_schedule")}
             testid="nav-schedule"
+          />
+        )}
+        {isStaff && (
+          <NavItem
+            to="/transport"
+            icon={Bus}
+            label={t("transport_and_schedules")}
+            testid="nav-transport"
           />
         )}
         <NavItem

@@ -1,4 +1,4 @@
-import { getDocumentProxy } from "unpdf";
+import { getDocumentProxy, getResolvedPDFJS } from "unpdf";
 import {
   computeUniqueTotalCredits,
   detectScheduleOverlaps,
@@ -21,6 +21,7 @@ export type SchedulePdfWarningCode =
   | "CREDITS_MISMATCH"
   | "ROW_MISSING_DAY"
   | "ROW_MISSING_TIME"
+  | "ROW_MISSING_LOCATION"
   | "SCHEDULE_OVERLAP";
 
 export interface SchedulePdfWarning {
@@ -69,7 +70,15 @@ export interface PdfTextItem {
   str: string;
 }
 
-// ─── Normalization & RTL Time Helpers ────────────────────────────────────────
+export interface PdfGraphicMark {
+  page: number;
+  cx: number;
+  cy: number;
+  width: number;
+  height: number;
+}
+
+// ─── Shared Arabic Normalizer, Fragment Merger & Visual-Order Matcher ────────
 
 const ARABIC_INDIC_MAP: Record<string, string> = {
   "٠": "0",
@@ -100,53 +109,279 @@ const ARABIC_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g;
 /** Converts Arabic-Indic / Extended Arabic-Indic digits to ASCII and strips bidi control chars. */
 export function normalizeArabicDigits(input: string): string {
   return input
+    .normalize("NFKC")
     .replace(BIDI_INVISIBLE_RE, "")
     .replace(/[٠-٩۰-۹]/g, (ch) => ARABIC_INDIC_MAP[ch] ?? ch);
 }
 
-/** Normalizes Arabic text for resilient keyword/day matching (removes diacritics, unifies Alef/Yeh). */
-export function normalizeArabicForMatch(input: string): string {
+/**
+ * Full PDF text normalizer shared across Model A & Model B:
+ * - NFKC converts Arabic Presentation Forms (U+FB50–U+FEFF) to standard Arabic letters.
+ * - Converts Arabic-Indic digits to ASCII 0-9.
+ * - Removes harakat/diacritics, tatweel, and bidi control marks.
+ * - Unifies Alef (أإآٱ -> ا), Yeh (ى -> ي), Teh Marbuta (ة -> ه).
+ * - Repairs Chrome Print-to-PDF broken Arabic CMap ligatures (e.g. ا+ربعاء, الث?ثاء, اLثنJ, ا:سم, ا)قرر, اHرجعي, اRستمر).
+ * - Collapses whitespace.
+ */
+export function normalizePdfText(input: string): string {
   return normalizeArabicDigits(input)
     .replace(ARABIC_DIACRITICS_RE, "")
     .replace(/[أإآٱ]/g, "ا")
     .replace(/ى/g, "ي")
     .replace(/ة/g, "ه")
+    // Contextual Arabic weekday CMap ligature repairs (Chrome Print-to-PDF font subsets)
+    .replace(/ا[+?:,17L]ربعاء/g, "الاربعاء")
+    .replace(/الث[+?:,3P]ثاء/g, "الثلاثاء")
+    .replace(/ا[+?:,17]حد/g, "الاحد")
+    .replace(/ا[+?:,17L]ثن(?:ين|[JL5])/g, "الاثنين")
+    // General Arabic CMap ligature repairs strictly bounded by adjacent Arabic letters
+    .replace(/ا[+?:,](?=[\u0600-\u06FF])/g, "الا")
+    .replace(/ا[)HR](?=[\u0600-\u06FF])/g, "الم")
+    .replace(/ا[17](?=[\u0600-\u06FF]{2,})/g, "الا")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-const DAY_PATTERNS: Array<{ day: ScheduleDayOfWeek; patterns: RegExp[] }> = [
-  { day: "SUNDAY", patterns: [/الاحد/, /\bاحد\b/, /\bsunday\b/i, /\bsun\b/i] },
-  { day: "MONDAY", patterns: [/الاثنين/, /\bاثنين\b/, /\bmonday\b/i, /\bmon\b/i] },
-  { day: "TUESDAY", patterns: [/الثلاثاء/, /\bثلاثاء\b/, /\btuesday\b/i, /\btue\b/i] },
-  { day: "WEDNESDAY", patterns: [/الاربعاء/, /\bاربعاء\b/, /\bwednesday\b/i, /\bwed\b/i] },
-  { day: "THURSDAY", patterns: [/الخميس/, /\bخميس\b/, /\bthursday\b/i, /\bthu\b/i] },
-  { day: "FRIDAY", patterns: [/الجمعه/, /\bجمعه\b/, /\bfriday\b/i, /\bfri\b/i] },
-  { day: "SATURDAY", patterns: [/السبت/, /\bسبت\b/, /\bsaturday\b/i, /\bsat\b/i] },
+/** Alias kept for backward compatibility. */
+export const normalizeArabicForMatch = normalizePdfText;
+
+function reverseStringChars(input: string): string {
+  return [...input].reverse().join("");
+}
+
+/**
+ * Resilient keyword matcher supporting Arabic/English text in normalized forms:
+ * 1. Normal (`normalizePdfText`)
+ * 2. Without spaces (handles split glyph spacing inside Arabic words)
+ * 3. Character-reversed (handles visual LTR glyph order emitted by PDF.js)
+ * 4. Word-reversed for multi-word phrases (handles swapped RTL word runs)
+ */
+export function matchesArabicKeyword(text: string, keywords: readonly string[]): boolean {
+  const norm = normalizePdfText(text).toLowerCase();
+  if (!norm) return false;
+  const noSpace = norm.replace(/\s+/g, "");
+  const reversed = reverseStringChars(norm);
+  const reversedNoSpace = reverseStringChars(noSpace);
+
+  for (const kw of keywords) {
+    const kNorm = normalizePdfText(kw).toLowerCase();
+    if (!kNorm) continue;
+    const kNoSpace = kNorm.replace(/\s+/g, "");
+    if (
+      norm.includes(kNorm) ||
+      noSpace.includes(kNoSpace) ||
+      reversed.includes(kNorm) ||
+      reversedNoSpace.includes(kNoSpace)
+    ) {
+      return true;
+    }
+    if (kNorm.includes(" ")) {
+      const kWordReversed = kNorm.split(/\s+/).reverse().join(" ");
+      if (norm.includes(kWordReversed)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function hasArabicChars(s: string): boolean {
+  return /[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(s);
+}
+
+const ARABIC_PRES_FORM_RE = /[\uFB50-\uFDFF\uFE70-\uFEFF]/;
+// Arabic Presentation Forms in Initial/Medial glyph slots (cannot appear at the logical end of a word)
+const ARABIC_PRES_INITIAL_MEDIAL_RE =
+  /[\uFE8B\uFE8C\uFE91\uFE92\uFE97\uFE98\uFE9B\uFE9C\uFE9F\uFEA0\uFEA3\uFEA4\uFEA7\uFEA8\uFEB3\uFEB4\uFEB7\uFEB8\uFEBB\uFEBC\uFEBF\uFEC0\uFEC3\uFEC4\uFEC7\uFEC8\uFECB\uFECC\uFECF\uFED0\uFED3\uFED4\uFED7\uFED8\uFEDB\uFEDC\uFEDF\uFEE0\uFEE3\uFEE4\uFEE7\uFEE8\uFEEB\uFEEC\uFEF3\uFEF4]/;
+
+/**
+ * Normalizes an Arabic text segment extracted from Android Skia/PDF or Chrome Print-to-PDF:
+ * - If Presentation Forms appear in visual-reversed order (words ending with initial/medial forms),
+ *   reverses the segment back to logical reading order before applying NFKC.
+ * - Normalizes Skia's reversed Allah ligature (`اهلل` / `للها`) to `الله`.
+ */
+export function normalizeArabicDisplaySegment(input: string): string {
+  const trimmed = input.replace(BIDI_INVISIBLE_RE, "").trim();
+  if (!trimmed) return "";
+
+  let working = trimmed;
+  if (ARABIC_PRES_FORM_RE.test(working)) {
+    const words = working.split(/\s+/).filter(Boolean);
+    let reversedScore = 0;
+    let logicalScore = 0;
+    for (const w of words) {
+      const chars = [...w];
+      if (chars.length < 2) continue;
+      if (ARABIC_PRES_INITIAL_MEDIAL_RE.test(chars[chars.length - 1])) reversedScore++;
+      if (ARABIC_PRES_INITIAL_MEDIAL_RE.test(chars[0])) logicalScore++;
+    }
+    if (reversedScore > logicalScore) {
+      working = [...working].reverse().join("");
+    }
+  }
+
+  return working
+    .normalize("NFKC")
+    .replace(/(^|\s)(?:اهلل|للها)(?=$|\s)/g, "$1الله")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const STANDALONE_COURSE_CODE_RE = /^[A-Z]{2,6}\s*-?\s*\d{3,4}[A-Z]?$/i;
+const STANDALONE_CRN_RE = /^\d{4,6}$/;
+const GREGORIAN_DATE_START_RE = /^\d{2}\/\d{2}\/\d{4}/;
+
+/**
+ * Merges horizontally adjacent PDF text fragments on the same line (y tolerance ±3pt)
+ * into coherent word/cell tokens when `gap <= max(4pt, charWidth * 0.6)`.
+ * Guards against merging across distinct table columns (standalone course codes, CRN + date,
+ * multi-day headers, or Arabic-vs-Latin script boundaries).
+ * Preserves RTL order for separated Arabic words and for Android Skia visual-order Presentation Forms.
+ */
+export function mergeAdjacentLineFragments(
+  items: readonly PdfTextItem[],
+  yTolerance = 3,
+): PdfTextItem[] {
+  const nonEmpty = items.filter((i) => i.str.replace(BIDI_INVISIBLE_RE, "").trim().length > 0);
+  if (nonEmpty.length === 0) return [];
+
+  const sorted = [...nonEmpty].sort((a, b) => {
+    if (a.page !== b.page) return a.page - b.page;
+    if (Math.abs(a.y - b.y) > yTolerance) return b.y - a.y;
+    return a.x - b.x;
+  });
+
+  // Group into horizontal lines by y tolerance
+  const rawLines: PdfTextItem[][] = [];
+  for (const item of sorted) {
+    const lastLine = rawLines[rawLines.length - 1];
+    if (
+      lastLine &&
+      lastLine[0].page === item.page &&
+      Math.abs(lastLine[0].y - item.y) <= yTolerance
+    ) {
+      lastLine.push(item);
+    } else {
+      rawLines.push([item]);
+    }
+  }
+
+  const mergedAll: PdfTextItem[] = [];
+
+  for (const line of rawLines) {
+    line.sort((a, b) => a.x - b.x);
+    let current: PdfTextItem = { ...line[0] };
+
+    for (let i = 1; i < line.length; i++) {
+      const next = line[i];
+      const currentRight = current.x + Math.max(0, current.width);
+      const gap = next.x - currentRight;
+      const charCount = Math.max(1, current.str.trim().length);
+      const charWidth = current.width > 0 ? current.width / charCount : 5;
+      const mergeThreshold = Math.max(4, charWidth * 0.6);
+
+      const curTrim = normalizeArabicDigits(current.str).trim();
+      const nextTrim = normalizeArabicDigits(next.str).trim();
+      const curArabic = hasArabicChars(current.str);
+      const nextArabic = hasArabicChars(next.str);
+
+      const blockMerge =
+        // Never merge standalone course codes (e.g. "LAW 230", "HIST 180") into neighboring title cells
+        STANDALONE_COURSE_CODE_RE.test(curTrim) ||
+        STANDALONE_COURSE_CODE_RE.test(nextTrim) ||
+        // Never merge a standalone 4–6 digit CRN with an adjacent Gregorian date range
+        (STANDALONE_CRN_RE.test(curTrim) && GREGORIAN_DATE_START_RE.test(nextTrim)) ||
+        // Never merge a multi-day Classic grid header cell with adjacent column headers
+        extractDaysFromText(current.str).length >= 4 ||
+        extractDaysFromText(next.str).length >= 4 ||
+        // Never merge mixed Arabic/non-Arabic runs (keeps RTL Arabic words separate from adjacent
+        // colons, pipes, numbers, and English tokens like `| 21 :` next to `مسجل`)
+        curArabic !== nextArabic;
+
+      if (!blockMerge && gap <= mergeThreshold) {
+        const bothArabic = curArabic && nextArabic;
+        const needsSpace =
+          gap > Math.max(1.5, charWidth * 0.35) &&
+          !current.str.endsWith(" ") &&
+          !next.str.startsWith(" ");
+        const hasPresForms =
+          ARABIC_PRES_FORM_RE.test(current.str) || ARABIC_PRES_FORM_RE.test(next.str);
+
+        // - Separated Arabic words on an RTL line: rightmost (`next`) precedes leftmost (`current`).
+        // - Tightly-touching visual-order Arabic Presentation Forms (Android Skia/PDF): rightmost glyph precedes leftmost.
+        // - Standard touching glyphs / Latin runs: preserve left-to-right order.
+        const combinedStr =
+          bothArabic && needsSpace
+            ? `${next.str.trim()} ${current.str.trim()}`
+            : bothArabic && hasPresForms
+              ? `${next.str}${current.str}`
+              : needsSpace
+                ? `${current.str.trimEnd()} ${next.str.trimStart()}`
+                : `${current.str}${next.str}`;
+
+        const nextRight = next.x + Math.max(0, next.width);
+        const minX = Math.min(current.x, next.x);
+        const maxRight = Math.max(currentRight, nextRight);
+
+        current = {
+          page: current.page,
+          x: minX,
+          y: (current.y + next.y) / 2,
+          width: Math.max(0, maxRight - minX),
+          height: Math.max(current.height, next.height),
+          str: combinedStr,
+        };
+      } else {
+        mergedAll.push(current);
+        current = { ...next };
+      }
+    }
+    mergedAll.push(current);
+  }
+
+  return mergedAll;
+}
+
+// ─── Weekday & RTL 12-Hour Time Helpers ──────────────────────────────────────
+
+const DAY_KEYWORDS: Array<{ day: ScheduleDayOfWeek; ar: string[]; en: RegExp[] }> = [
+  { day: "SUNDAY", ar: ["الاحد"], en: [/\bsunday\b/i, /\bsun\b/i] },
+  { day: "MONDAY", ar: ["الاثنين"], en: [/\bmonday\b/i, /\bmon\b/i] },
+  { day: "TUESDAY", ar: ["الثلاثاء"], en: [/\btuesday\b/i, /\btue\b/i] },
+  { day: "WEDNESDAY", ar: ["الاربعاء"], en: [/\bwednesday\b/i, /\bwed\b/i] },
+  { day: "THURSDAY", ar: ["الخميس"], en: [/\bthursday\b/i, /\bthu\b/i] },
+  { day: "FRIDAY", ar: ["الجمعه"], en: [/\bfriday\b/i, /\bfri\b/i] },
+  { day: "SATURDAY", ar: ["السبت"], en: [/\bsaturday\b/i, /\bsat\b/i] },
 ];
 
-/** Maps an Arabic or English weekday token/phrase to DayOfWeek. */
+/** Maps an Arabic (normal or visual-reversed) or English weekday token/phrase to DayOfWeek. */
 export function mapDayToken(raw: string): ScheduleDayOfWeek | null {
-  const norm = normalizeArabicForMatch(raw);
-  for (const entry of DAY_PATTERNS) {
-    if (entry.patterns.some((re) => re.test(norm))) {
+  const norm = normalizePdfText(raw);
+  for (const entry of DAY_KEYWORDS) {
+    if (matchesArabicKeyword(norm, entry.ar) || entry.en.some((re) => re.test(norm))) {
       return entry.day;
     }
   }
   return null;
 }
 
-/** Extracts all unique weekdays mentioned in a line (preserves Saudi week order). */
-export function extractDaysFromText(raw: string): ScheduleDayOfWeek[] {
-  const norm = normalizeArabicForMatch(raw);
+/**
+ * Extracts all unique weekdays mentioned in a line (comma, Arabic comma, slash, or space separated),
+ * supporting English full/abbreviated names and Arabic normal/reversed/CMap-repaired names.
+ */
+export function parseDaysOfWeek(raw: string): ScheduleDayOfWeek[] {
+  const norm = normalizePdfText(raw);
   const found: ScheduleDayOfWeek[] = [];
-  for (const entry of DAY_PATTERNS) {
-    if (entry.patterns.some((re) => re.test(norm))) {
+  for (const entry of DAY_KEYWORDS) {
+    if (matchesArabicKeyword(norm, entry.ar) || entry.en.some((re) => re.test(norm))) {
       found.push(entry.day);
     }
   }
   return found;
 }
+
+/** Alias kept for backward compatibility. */
+export const extractDaysFromText = parseDaysOfWeek;
 
 function to24hMinute(hour: number, minute: number, meridiem: "AM" | "PM"): number | null {
   if (minute < 0 || minute > 59) return null;
@@ -160,16 +395,17 @@ function to24hMinute(hour: number, minute: number, meridiem: "AM" | "PM"): numbe
 
 /**
  * Deterministic Arabic/RTL 12-hour time range disambiguator.
- * Handles jumbled/reversed RTL token orders emitted by Banner 9 SSB PDFs, e.g.:
+ * Handles jumbled/reversed RTL token orders and visual-reversed Arabic meridiem strings:
  * - "12:50 - 11:00 صباحا مساءً" -> 11:00–12:50 (660..770)
  * - "01:50 - مساءً مساءً01:00" -> 13:00–13:50 (780..830)
  * - "10:50 - صباحا صباحا08:00" -> 08:00–10:50 (480..650)
  * - "01:50 - مساءً مساءً12:00" -> 12:00–13:50 (720..830)
+ * - "12:50 - 11:00 احابص ءاسم" -> 11:00–12:50 (660..770)
  */
 export function parseArabic12hRange(
   rawText: string,
 ): { startMinute: number; endMinute: number } | null {
-  const cleaned = normalizeArabicDigits(rawText);
+  const cleaned = normalizePdfText(rawText);
   const timeMatches = [...cleaned.matchAll(/(\d{1,2})\s*:\s*(\d{2})/g)];
   if (timeMatches.length < 2) return null;
 
@@ -185,16 +421,26 @@ export function parseArabic12hRange(
     return { startMinute: Math.min(m1, m2), endMinute: Math.max(m1, m2) };
   }
 
-  // Extract meridiem tokens even when glued to digits (e.g. "مساءً01:00", "صباحا08:00").
+  // Extract meridiem tokens in Arabic logical/reversed forms and English AM/PM (with or without space/dash)
   const meridiems: Array<"AM" | "PM"> = [];
   const meridiemRe =
-    /صباح(?:اً|ا)?|مساء(?:اً|ً|ا)?|\b(?:AM|PM)\b|(?:^|[\s\d\-–:])([صم])(?=$|[\s\d\-–:])/gi;
+    /صباحا?|ا?حابص|مساءا?|ا?ءاسم|(?:^|[^A-Za-z])(AM|PM)(?![A-Za-z])|(?:^|[\s\d\-–:])([صم])(?=$|[\s\d\-–:])/gi;
   let mMatch: RegExpExecArray | null;
   while ((mMatch = meridiemRe.exec(cleaned)) !== null) {
-    const token = (mMatch[1] ?? mMatch[0]).trim().toUpperCase();
-    if (token.startsWith("صباح") || token === "AM" || token === "ص") {
+    const token = (mMatch[1] ?? mMatch[2] ?? mMatch[0]).trim().toUpperCase();
+    if (
+      token.startsWith("صباح") ||
+      token.includes("حابص") ||
+      token === "AM" ||
+      token === "ص"
+    ) {
       meridiems.push("AM");
-    } else if (token.startsWith("مساء") || token === "PM" || token === "م") {
+    } else if (
+      token.startsWith("مساء") ||
+      token.includes("ءاسم") ||
+      token === "PM" ||
+      token === "م"
+    ) {
       meridiems.push("PM");
     }
   }
@@ -241,34 +487,51 @@ export function parseArabic12hRange(
 
 // ─── Format Detection ────────────────────────────────────────────────────────
 
+const ENGLISH_SSB_HEADER_RES: readonly RegExp[] = [
+  /\btitle\b/i,
+  /\bcourse\s+details\b/i,
+  /\bcredit\s+hours\b/i,
+  /\bcrn\b/i,
+  /\bmeeting\s+times\b/i,
+];
+
 export function detectSchedulePdfFormat(items: readonly PdfTextItem[]): SchedulePdfSource | null {
   if (items.length === 0) return null;
-  const rawJoined = normalizeArabicDigits(items.map((i) => i.str).join(" "));
-  const normJoined = normalizeArabicForMatch(rawJoined);
+  const merged = mergeAdjacentLineFragments(items, 3);
+  const rawJoined = normalizeArabicDigits(merged.map((i) => i.str).join(" "));
+  const normJoined = normalizePdfText(rawJoined);
   if (!normJoined) return null;
+
+  const englishHeaderMatches = ENGLISH_SSB_HEADER_RES.filter((re) => re.test(rawJoined)).length;
+  const hasUohProdBannerCue =
+    /\buoh\s+prod\b/i.test(rawJoined) &&
+    (/\bschedule\b/i.test(rawJoined) ||
+      /\btotal\s+hours\b/i.test(rawJoined) ||
+      /this\s+is\s+a\s+general\s+view\s+of\s+your\s+term\s+schedule/i.test(rawJoined));
 
   const isSsb =
     /reg\.uoh\.edu\.sa/i.test(rawJoined) ||
     /StudentRegistrationSsb/i.test(rawJoined) ||
-    normJoined.includes("الرقم المرجعي للمقرر") ||
-    normJoined.includes("مواعيد الاجتماع");
+    matchesArabicKeyword(normJoined, ["الرقم المرجعي للمقرر", "مواعيد الاجتماع"]) ||
+    englishHeaderMatches >= 3 ||
+    hasUohProdBannerCue;
 
   if (isSsb) return "PDF_SSB_DETAIL";
 
   const isClassic =
     /ssome\.uoh\.edu\.sa/i.test(rawJoined) ||
     /ywlkssch\.P_Print_StuSchedule/i.test(rawJoined) ||
-    normJoined.includes("الرقم المرجعي للشعبه") ||
-    (normJoined.includes("المبني") &&
-      normJoined.includes("الغرفه") &&
-      normJoined.includes("النوع"));
+    matchesArabicKeyword(normJoined, ["الرقم المرجعي للشعبة"]) ||
+    (matchesArabicKeyword(normJoined, ["المبني"]) &&
+      matchesArabicKeyword(normJoined, ["الغرفة"]) &&
+      matchesArabicKeyword(normJoined, ["النوع"]));
 
   if (isClassic) return "PDF_CLASSIC_GRID";
 
   return null;
 }
 
-// ─── Line Grouping Helpers ───────────────────────────────────────────────────
+// ─── Line Grouping & Numeric Helpers ─────────────────────────────────────────
 
 interface VisualLine {
   page: number;
@@ -277,15 +540,6 @@ interface VisualLine {
   text: string;
 }
 
-function hasArabicChars(s: string): boolean {
-  return /[\u0600-\u06FF]/.test(s);
-}
-
-/**
- * Joins items on the same visual line.
- * When a line contains Arabic text, sorts items right-to-left (x desc) so Arabic words
- * read in logical order; otherwise sorts left-to-right (x asc).
- */
 function joinVisualLineItems(lineItems: readonly PdfTextItem[]): string {
   const nonEmpty = lineItems.filter((i) => i.str.trim().length > 0);
   if (nonEmpty.length === 0) return "";
@@ -329,19 +583,97 @@ function itemCenterX(item: PdfTextItem): number {
   return item.x + (item.width > 0 ? item.width / 2 : 0);
 }
 
+function itemRightEdge(item: PdfTextItem): number {
+  return item.x + Math.max(0, item.width);
+}
+
+const PRINT_URL_RE = /^(?:https?:\/\/|www\.)|(?:reg|ssome)\.uoh\.edu\.sa|StudentRegistrationSsb|ywlkssch/i;
+const PRINT_PAGE_NUM_RE = /^Page\s+\d+\s+of\s+\d+$/i;
+const PRINT_TIMESTAMP_RE =
+  /^\d{1,2}\/\d{1,2}\/\d{4}\s*,\s*\d{1,2}\s*:\s*\d{2}(?:\s*(?:AM|PM))?$/i;
+
+/**
+ * Removes browser Print-to-PDF margin footers/headers (URLs, `Page X of Y`, and print
+ * timestamps like `30/08/2026, 8:32 AM` including split fragments on the same footer y line).
+ * Does NOT strip the bottom area indiscriminately so student metadata blocks remain intact.
+ */
+function stripBrowserPrintFooterItems(items: readonly PdfTextItem[]): PdfTextItem[] {
+  const footerBands: Array<{ page: number; y: number }> = [];
+
+  for (const item of items) {
+    const clean = normalizeArabicDigits(item.str).trim();
+    if (!clean) continue;
+    if (
+      PRINT_URL_RE.test(clean) ||
+      PRINT_PAGE_NUM_RE.test(clean) ||
+      PRINT_TIMESTAMP_RE.test(clean)
+    ) {
+      footerBands.push({ page: item.page, y: item.y });
+    }
+  }
+
+  return items.filter((item) => {
+    const clean = normalizeArabicDigits(item.str).trim();
+    if (!clean) return false;
+    if (
+      PRINT_URL_RE.test(clean) ||
+      PRINT_PAGE_NUM_RE.test(clean) ||
+      PRINT_TIMESTAMP_RE.test(clean)
+    ) {
+      return false;
+    }
+    // Also remove split print-timestamp fragments (e.g. "30/08/2026, 8", ":", "32", "AM")
+    // sitting on the exact same horizontal band (±2pt) as a detected print URL/footer
+    const onFooterBand = footerBands.some(
+      (b) => b.page === item.page && Math.abs(b.y - item.y) <= 2.5,
+    );
+    if (
+      onFooterBand &&
+      (/^\d{1,2}\/\d{1,2}\/\d{4}/.test(clean) ||
+        /^[:\d]{1,3}$/.test(clean) ||
+        /^(?:AM|PM)$/i.test(clean))
+    ) {
+      return false;
+    }
+    return true;
+  });
+}
+
+function median(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function isLikelyCalendarYear(numStr: string): boolean {
+  const n = Number(numStr);
+  return (n >= 1435 && n <= 1465) || (n >= 2018 && n <= 2038);
+}
+
 function parseSessionTypeFromText(
   text: string,
   creditHours: number | null,
 ): ScheduleSessionTypeValue {
-  const norm = normalizeArabicForMatch(text);
+  const norm = normalizePdfText(text);
   const upper = norm.toUpperCase();
-  if (upper.includes("LABORATORY") || /\bLAB\b/.test(upper) || norm.includes("معمل") || norm.includes("مختبر") || norm.includes("عملي")) {
+  if (
+    upper.includes("LABORATORY") ||
+    /\bLAB\b/.test(upper) ||
+    matchesArabicKeyword(norm, ["معمل", "مختبر", "عملي"])
+  ) {
     return "LABORATORY";
   }
-  if (upper.includes("TUTORIAL") || norm.includes("تمارين") || norm.includes("تدريب")) {
+  if (
+    upper.includes("TUTORIAL") ||
+    matchesArabicKeyword(norm, ["تمارين", "تدريب"])
+  ) {
     return "TUTORIAL";
   }
-  if (upper.includes("LECTURE") || norm.includes("محاضره") || norm.includes("نظري")) {
+  if (
+    upper.includes("LECTURE") ||
+    matchesArabicKeyword(norm, ["محاضرة", "نظري"])
+  ) {
     return "LECTURE";
   }
   if (creditHours === 0) {
@@ -357,17 +689,47 @@ function extractNumber(raw: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** Extracts a plausible credit-hours number (0..40) positioned adjacent to a credit label. */
+/** Extracts a plausible credit-hours number (0..40) positioned on a credit summary line. */
 function extractReportedCreditsFromLine(raw: string): number | null {
-  const norm = normalizeArabicForMatch(raw);
-  const labelRe = /(?:ساعات التسجيل|الساعات المسجله|اجمالي الساعات|مجموع الساعات|ساعات مسجله|وحدات)/;
-  const match = labelRe.exec(norm);
-  if (!match) return null;
+  const norm = normalizePdfText(raw);
+  const hasCreditCue =
+    matchesArabicKeyword(norm, [
+      "ساعات التسجيل",
+      "الساعات المسجلة",
+      "اجمالي الساعات",
+      "مجموع الساعات",
+      "ساعات مسجلة",
+      "Total Hours",
+      "وحدات",
+    ]) || /\bregistered\s*:/i.test(norm);
+  if (!hasCreditCue) return null;
 
-  const start = Math.max(0, match.index - 20);
-  const end = Math.min(norm.length, match.index + match[0].length + 24);
-  const windowStr = norm.slice(start, end);
-  const nums = [...windowStr.matchAll(/\b(\d{1,2}(?:\.\d+)?)\b/g)]
+  // Exclude Continuing Education Units ("التعليم المستمر : 0" / "CEU: 0")
+  const withoutCeu = norm
+    .replace(/(?:وحدات\s*)?التعليم\s+المستمر\s*[:|]?\s*\d+(?:\.\d+)?\s*:?/g, " ")
+    .replace(/\d+(?:\.\d+)?\s*[:|]?\s*(?:وحدات\s*)?التعليم\s+المستمر/g, " ")
+    .replace(/\bceu\s*[:|]?\s*\d+(?:\.\d+)?/gi, " ");
+
+  // English Banner 9 SSB summary line: "Total Hours | Registered: 18 | Billing: 18 | CEU: 0"
+  const enRegistered = /\bregistered\s*[:|]?\s*(\d{1,2}(?:\.\d+)?)\b/i.exec(withoutCeu);
+  if (enRegistered) {
+    const n = Number(enRegistered[1]);
+    if (Number.isFinite(n) && n >= 0 && n <= 40) return n;
+  }
+
+  // Arabic Banner 9 SSB summary line: "مسجل | 21 :" alongside billing ("المحاسبة | 19 :")
+  const regAfter = /(?:مسجل|مسجله)\s*[|:\s]*(\d{1,2}(?:\.\d+)?)\b/.exec(withoutCeu);
+  if (regAfter) {
+    const n = Number(regAfter[1]);
+    if (Number.isFinite(n) && n >= 0 && n <= 40) return n;
+  }
+  const regBefore = /\b(\d{1,2}(?:\.\d+)?)\s*[|:\s]*(?:مسجل|مسجله)/.exec(withoutCeu);
+  if (regBefore) {
+    const n = Number(regBefore[1]);
+    if (Number.isFinite(n) && n >= 0 && n <= 40) return n;
+  }
+
+  const nums = [...withoutCeu.matchAll(/\b(\d{1,2}(?:\.\d+)?)\b/g)]
     .map((m) => Number(m[1]))
     .filter((n) => Number.isFinite(n) && n >= 0 && n <= 40);
   return nums[0] ?? null;
@@ -377,91 +739,391 @@ function makeTempId(idx: number): string {
   return `pdf-row-${idx + 1}`;
 }
 
-// ─── Model A: Banner 9 SSB Detail Parser ─────────────────────────────────────
+// ─── Model A: Banner 9 SSB Detail Parser (2-Layer Detection) ─────────────────
 
 type SsbColumnKey = "name" | "details" | "credits" | "crn" | "meetings";
 
 interface ColumnRange {
   key: SsbColumnKey;
-  centerX: number;
+  anchorX: number;
   minX: number;
   maxX: number;
 }
 
-function detectSsbColumns(lines: readonly VisualLine[]): {
-  columns: ColumnRange[];
+function buildColumnRanges(anchors: Map<SsbColumnKey, number>): ColumnRange[] {
+  const sortedCols = [...anchors.entries()]
+    .map(([key, anchorX]) => ({ key, anchorX }))
+    .sort((a, b) => a.anchorX - b.anchorX);
+
+  return sortedCols.map((col, idx) => {
+    const prev = sortedCols[idx - 1];
+    const next = sortedCols[idx + 1];
+    return {
+      key: col.key,
+      anchorX: col.anchorX,
+      minX: prev ? (prev.anchorX + col.anchorX) / 2 : -Infinity,
+      maxX: next ? (col.anchorX + next.anchorX) / 2 : Infinity,
+    };
+  });
+}
+
+function isSsbHeaderToken(raw: string): boolean {
+  return matchesArabicKeyword(raw, [
+    "الاسم",
+    "العنوان",
+    "تفاصيل المقرر",
+    "تفاصيل",
+    "ساعات معتمدة",
+    "معتمدة",
+    "الرقم المرجعي للمقرر",
+    "الرقم المرجعي",
+    "للمقرر",
+    "مواعيد الاجتماع",
+    "مواعيد",
+    "الاجتماع",
+    "Course Details",
+    "Meeting Times",
+    "Title",
+    "Hours",
+    "Credits",
+    "CRN",
+  ]);
+}
+
+function classifySsbHeaderItem(raw: string): SsbColumnKey | null {
+  if (!normalizePdfText(raw)) return null;
+  if (matchesArabicKeyword(raw, ["الاسم", "العنوان", "Title"])) return "name";
+  if (matchesArabicKeyword(raw, ["تفاصيل المقرر", "تفاصيل", "Course Details"])) return "details";
+  if (matchesArabicKeyword(raw, ["ساعات معتمدة", "ساعات", "معتمدة", "Hours", "Credits"]))
+    return "credits";
+  if (matchesArabicKeyword(raw, ["الرقم المرجعي", "المرجعي", "للمقرر", "CRN"])) return "crn";
+  if (matchesArabicKeyword(raw, ["مواعيد الاجتماع", "مواعيد", "الاجتماع", "Meeting Times", "Meeting"]))
+    return "meetings";
+  return null;
+}
+
+const GLUED_CRN_DATE_RE =
+  /^(\d{4,6})\s+(\d{2}\/\d{2}\/\d{4}\s*[-–]\s*\d{2}\/\d{2}\/\d{4}.*)$/;
+
+/**
+ * Android Skia/PDF Banner 9 English mobile print emits CRN + Gregorian date range
+ * as a single text run (e.g. "10286 08/23/2026 - 01/04/2027" at x=234.6).
+ * Splits such runs into distinct CRN and Meeting Times tokens with proportional X positions.
+ */
+function splitGluedCrnDateItems(items: readonly PdfTextItem[]): PdfTextItem[] {
+  const result: PdfTextItem[] = [];
+  for (const item of items) {
+    const clean = normalizeArabicDigits(item.str).trim();
+    const m = GLUED_CRN_DATE_RE.exec(clean);
+    if (m && !isLikelyCalendarYear(m[1])) {
+      const crnStr = m[1];
+      const dateStr = m[2].trim();
+      const totalLen = Math.max(1, clean.length);
+      const dateOffsetFrac = Math.max(0.18, Math.min(0.45, clean.indexOf(dateStr) / totalLen));
+      const crnWidth = item.width > 0 ? Math.max(16, item.width * (crnStr.length / totalLen)) : 22;
+      const dateX = item.width > 0 ? item.x + item.width * dateOffsetFrac : item.x + 25;
+      const dateWidth = Math.max(10, item.x + item.width - dateX);
+
+      result.push({
+        ...item,
+        str: crnStr,
+        width: crnWidth,
+      });
+      result.push({
+        ...item,
+        x: dateX,
+        width: dateWidth,
+        str: dateStr,
+      });
+      continue;
+    }
+    result.push(item);
+  }
+  return result;
+}
+
+const ENGLISH_SSB_HEADER_SUBPATTERNS: Array<{ key: SsbColumnKey; re: RegExp }> = [
+  { key: "name", re: /\btitle\b/i },
+  { key: "details", re: /\bcourse\s+details\b/i },
+  { key: "credits", re: /\bcredit\s+hours\b/i },
+  { key: "crn", re: /\bcrn\b/i },
+  { key: "meetings", re: /\bmeeting\s+times\b/i },
+];
+
+/**
+ * Splits a merged English LTR header token (e.g. "Credit Hours CRN Meeting Times")
+ * into virtual sub-items positioned proportionally by character offset.
+ */
+function expandMergedEnglishSsbHeaderItem(item: PdfTextItem): PdfTextItem[] {
+  const s = item.str;
+  if (hasArabicChars(s)) return [item];
+
+  const hits: Array<{ key: SsbColumnKey; index: number; length: number; text: string }> = [];
+  for (const pat of ENGLISH_SSB_HEADER_SUBPATTERNS) {
+    const m = pat.re.exec(s);
+    if (m) {
+      hits.push({ key: pat.key, index: m.index, length: m[0].length, text: m[0] });
+    }
+  }
+  if (hits.length < 2) return [item];
+
+  const totalLen = Math.max(1, s.length);
+  const totalWidth = item.width > 0 ? item.width : totalLen * 4.5;
+  return hits
+    .sort((a, b) => a.index - b.index)
+    .map((h) => ({
+      ...item,
+      x: item.x + (h.index / totalLen) * totalWidth,
+      width: (h.length / totalLen) * totalWidth,
+      str: h.text,
+    }));
+}
+
+/** Layer 1: Tolerant multi-line (±24pt) Arabic/English header detection on page 1. */
+function detectSsbColumnsLayer1(
+  lines: readonly VisualLine[],
+): {
+  anchors: Map<SsbColumnKey, number>;
+  useRightEdge: boolean;
   headerPage: number;
   headerY: number;
 } | null {
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const norm = normalizeArabicForMatch(line.text);
-    const hasHeaderCue =
-      norm.includes("الرقم المرجعي") ||
-      norm.includes("مواعيد الاجتماع") ||
-      norm.includes("تفاصيل المقرر");
+  const page1Lines = lines.filter((l) => l.page === 1);
+  const searchLines = page1Lines.length > 0 ? page1Lines : lines;
+
+  for (const line of searchLines) {
+    const hasHeaderCue = matchesArabicKeyword(line.text, [
+      "الرقم المرجعي",
+      "مواعيد الاجتماع",
+      "تفاصيل المقرر",
+      "ساعات معتمدة",
+      "Course Details",
+      "Credit Hours",
+      "Meeting Times",
+      "CRN",
+    ]);
     if (!hasHeaderCue) continue;
 
-    // Collect items within ±14pt vertically in case header wraps to 2 lines
-    const headerItems = lines
-      .filter((l) => l.page === line.page && Math.abs(l.y - line.y) <= 14)
-      .flatMap((l) => l.items);
+    // Collect header items within ±24pt vertically to capture 2-line wrapped headers
+    const rawHeaderItems = searchLines
+      .filter((l) => l.page === line.page && Math.abs(l.y - line.y) <= 24)
+      .flatMap((l) => l.items)
+      .flatMap(expandMergedEnglishSsbHeaderItem);
 
-    const anchors = new Map<SsbColumnKey, number[]>();
-    const pushAnchor = (key: SsbColumnKey, item: PdfTextItem) => {
-      const arr = anchors.get(key) ?? [];
-      arr.push(itemCenterX(item));
-      anchors.set(key, arr);
-    };
+    const headerItems = rawHeaderItems.filter((item) => classifySsbHeaderItem(item.str) !== null);
 
+    const itemsByKey = new Map<SsbColumnKey, PdfTextItem[]>();
     for (const item of headerItems) {
-      const t = normalizeArabicForMatch(item.str);
-      if (!t) continue;
-      if (t.includes("الاسم") || t === "اسم") pushAnchor("name", item);
-      else if (t.includes("تفاصيل") || t === "المقرر") pushAnchor("details", item);
-      else if (t.includes("ساعات") || t.includes("معتمد")) pushAnchor("credits", item);
-      else if (t.includes("الرقم") || t.includes("المرجعي") || t.includes("للمقرر"))
-        pushAnchor("crn", item);
-      else if (t.includes("مواعيد") || t.includes("الاجتماع")) pushAnchor("meetings", item);
+      const key = classifySsbHeaderItem(item.str);
+      if (!key) continue;
+      const arr = itemsByKey.get(key) ?? [];
+      arr.push(item);
+      itemsByKey.set(key, arr);
     }
 
-    if (anchors.size >= 3) {
-      const sortedCols = [...anchors.entries()]
-        .map(([key, xs]) => ({
-          key,
-          centerX: xs.reduce((a, b) => a + b, 0) / xs.length,
-        }))
-        .sort((a, b) => a.centerX - b.centerX);
+    if (itemsByKey.size >= 3) {
+      // Determine RTL vs LTR layout from name/details vs meetings/crn
+      const nameItems = itemsByKey.get("name") ?? itemsByKey.get("details") ?? [];
+      const meetItems = itemsByKey.get("meetings") ?? itemsByKey.get("crn") ?? [];
+      const nameMed = median(nameItems.map(itemCenterX));
+      const meetMed = median(meetItems.map(itemCenterX));
+      const useRightEdge = nameMed !== null && meetMed !== null ? nameMed > meetMed : true;
 
-      const columns: ColumnRange[] = sortedCols.map((col, idx) => {
-        const prev = sortedCols[idx - 1];
-        const next = sortedCols[idx + 1];
-        return {
-          key: col.key,
-          centerX: col.centerX,
-          minX: prev ? (prev.centerX + col.centerX) / 2 : -Infinity,
-          maxX: next ? (col.centerX + next.centerX) / 2 : Infinity,
-        };
-      });
+      const anchors = new Map<SsbColumnKey, number>();
+      for (const [k, kItems] of itemsByKey.entries()) {
+        // RTL Banner 9 SSB aligns columns on rightEdge (x + width); LTR aligns on leftEdge (x)
+        const coords = kItems.map((it) => (useRightEdge ? itemRightEdge(it) : it.x));
+        const m = useRightEdge ? Math.max(...coords) : Math.min(...coords);
+        if (Number.isFinite(m)) anchors.set(k, m);
+      }
 
-      return { columns, headerPage: line.page, headerY: line.y };
+      // Lowest Y of the header band so data begins strictly below the wrapped header
+      const lowestHeaderY = Math.min(...headerItems.map((i) => i.y));
+      return { anchors, useRightEdge, headerPage: line.page, headerY: lowestHeaderY };
     }
   }
   return null;
 }
 
-function assignSsbColumn(item: PdfTextItem, columns: readonly ColumnRange[]): SsbColumnKey {
-  const cx = itemCenterX(item);
+const SSB_COURSE_CODE_RE = /\b[A-Za-z]{2,6}\s*-?\s*\d{3,4}[A-Za-z]?\b/;
+const SSB_DECIMAL_CREDIT_RE = /^\d+\.\d$/;
+const SSB_INT_CREDIT_RE = /^[0-6](?:\.0+)?$/;
+const SSB_CRN_RE = /^\d{4,6}$/;
+const SSB_TIME_TOKEN_RE = /\d{1,2}\s*:\s*\d{2}/;
+
+/**
+ * Layer 2: ASCII data-anchor fallback column detector for Banner 9 SSB.
+ * Infers all 5 column X anchors from reliable ASCII tokens on pages 1–2 when Arabic headers
+ * are mangled, fragmented, or incomplete. Uses right-edge alignment for RTL Banner layouts.
+ */
+function detectSsbColumnsLayer2(
+  boundedItems: readonly PdfTextItem[],
+  partialHeader: {
+    anchors: Map<SsbColumnKey, number>;
+    useRightEdge: boolean;
+    headerPage: number;
+    headerY: number;
+  } | null,
+): {
+  columns: ColumnRange[];
+  useRightEdge: boolean;
+  headerPage: number;
+  headerY: number;
+} | null {
+  const scanItems = boundedItems.filter((i) => i.page <= 2);
+
+  // 1. Find courseDetails tokens (e.g. "SHAR 220", "LAW 230", "HIST 180")
+  const detailItems = scanItems.filter((i) => {
+    const clean = normalizeArabicDigits(i.str).trim();
+    if (!SSB_COURSE_CODE_RE.test(clean)) return false;
+    if (/uoh\.edu\.sa|http/i.test(clean)) return false;
+    if (SSB_TIME_TOKEN_RE.test(clean)) return false;
+    return true;
+  });
+
+  if (detailItems.length === 0 && !partialHeader) return null;
+
+  const nearDetailRow = (item: PdfTextItem) =>
+    detailItems.length === 0 ||
+    detailItems.some((d) => d.page === item.page && Math.abs(d.y - item.y) <= 24);
+
+  // 2. Meetings: time tokens (HH:MM) or 3-segment comma locations
+  const meetingItems = scanItems.filter((i) => {
+    const clean = normalizeArabicDigits(i.str).trim();
+    if (/reg\.uoh\.edu\.sa|http/i.test(clean)) return false;
+    return SSB_TIME_TOKEN_RE.test(clean) || isLikelyLocationLine(clean);
+  });
+
+  // Determine RTL vs LTR layout
+  const rawDetailsCenter = median(detailItems.map(itemCenterX));
+  const rawMeetingCenter = median(meetingItems.map(itemCenterX));
+  const useRightEdge =
+    partialHeader?.useRightEdge ??
+    (rawDetailsCenter !== null && rawMeetingCenter !== null
+      ? rawDetailsCenter > rawMeetingCenter
+      : true);
+
+  const coordOf = (item: PdfTextItem) => (useRightEdge ? itemRightEdge(item) : item.x);
+  const anchors = new Map<SsbColumnKey, number>(partialHeader?.anchors ?? []);
+
+  const detailsX = median(detailItems.map(coordOf));
+  if (detailsX !== null) {
+    anchors.set("details", detailsX);
+  }
+
+  // 3. Credits: prefer decimal tokens like 2.0, 3.0, 0.0, 4.0 near detail rows
+  const decimalCreditItems = scanItems.filter((i) => {
+    const clean = normalizeArabicDigits(i.str).trim();
+    if (!SSB_DECIMAL_CREDIT_RE.test(clean)) return false;
+    if (!nearDetailRow(i)) return false;
+    if (detailsX !== null && Math.abs(coordOf(i) - detailsX) < 15) return false;
+    return true;
+  });
+  const fallbackCreditItems =
+    decimalCreditItems.length > 0
+      ? decimalCreditItems
+      : scanItems.filter((i) => {
+          const clean = normalizeArabicDigits(i.str).trim();
+          if (!SSB_INT_CREDIT_RE.test(clean)) return false;
+          if (!nearDetailRow(i)) return false;
+          if (detailsX !== null && Math.abs(coordOf(i) - detailsX) < 15) return false;
+          return true;
+        });
+  const creditsX = median(fallbackCreditItems.map(coordOf));
+  if (creditsX !== null && (!anchors.has("credits") || decimalCreditItems.length > 0)) {
+    anchors.set("credits", creditsX);
+  }
+
+  // 4. CRN: 4–6 digit numbers excluding calendar years (1448, 2026, 2027) near detail rows
+  const crnItems = scanItems.filter((i) => {
+    const clean = normalizeArabicDigits(i.str).trim();
+    if (!SSB_CRN_RE.test(clean) || isLikelyCalendarYear(clean)) return false;
+    if (!nearDetailRow(i)) return false;
+    if (detailsX !== null && Math.abs(coordOf(i) - detailsX) < 15) return false;
+    if (creditsX !== null && Math.abs(coordOf(i) - creditsX) < 12) return false;
+    return true;
+  });
+  const crnX = median(crnItems.map(coordOf));
+  if (crnX !== null) {
+    anchors.set("crn", crnX);
+  }
+
+  const meetingX = median(meetingItems.map(coordOf));
+  if (meetingX !== null) {
+    anchors.set("meetings", meetingX);
+  }
+
+  // 5. Title/Name: outermost horizontal side of courseDetails opposite credits/crn/meetings
+  if (!anchors.has("name") && anchors.has("details")) {
+    const dX = anchors.get("details")!;
+    const candidateNameItems = scanItems.filter((i) => {
+      if (!nearDetailRow(i)) return false;
+      const c = coordOf(i);
+      const clean = normalizeArabicDigits(i.str).trim();
+      if (!clean || /^\d+$/.test(clean) || SSB_TIME_TOKEN_RE.test(clean)) return false;
+      return useRightEdge ? c > dX + 25 : c < dX - 25;
+    });
+
+    const detectedNameX = median(candidateNameItems.map(coordOf));
+    if (detectedNameX !== null) {
+      anchors.set("name", detectedNameX);
+    } else {
+      const step = Math.max(70, Math.abs(dX - (anchors.get("credits") ?? dX - 70)));
+      anchors.set("name", useRightEdge ? dX + step : Math.max(20, dX - step));
+    }
+  }
+
+  // Need at least crn or details + meetings to parse rows reliably
+  if (anchors.size < 3 || (!anchors.has("crn") && !anchors.has("details"))) {
+    return null;
+  }
+
+  const columns = buildColumnRanges(anchors);
+
+  if (partialHeader) {
+    return {
+      columns,
+      useRightEdge,
+      headerPage: partialHeader.headerPage,
+      headerY: partialHeader.headerY,
+    };
+  }
+
+  // No full header band detected -> start below any recognizable header token above the top data anchor
+  const page1Anchors = [...detailItems, ...crnItems].filter((i) => i.page === 1);
+  const topDataY =
+    page1Anchors.length > 0 ? Math.max(...page1Anchors.map((i) => i.y)) : 750;
+  const page1HeaderAbove = boundedItems.filter(
+    (i) => i.page === 1 && i.y > topDataY + 4 && i.y <= topDataY + 40 && isSsbHeaderToken(i.str),
+  );
+  const headerBottomY =
+    page1HeaderAbove.length > 0
+      ? Math.min(...page1HeaderAbove.map((i) => i.y))
+      : topDataY + 14;
+
+  return {
+    columns,
+    useRightEdge,
+    headerPage: 1,
+    headerY: headerBottomY,
+  };
+}
+
+function assignSsbColumn(
+  item: PdfTextItem,
+  columns: readonly ColumnRange[],
+  useRightEdge: boolean,
+): SsbColumnKey {
+  const xVal = useRightEdge ? itemRightEdge(item) : item.x;
   for (const col of columns) {
-    if (cx >= col.minX && cx < col.maxX) {
+    if (xVal >= col.minX && xVal < col.maxX) {
       return col.key;
     }
   }
-  // Nearest column fallback
   let best = columns[0];
-  let bestDist = Math.abs(cx - best.centerX);
+  let bestDist = Math.abs(xVal - best.anchorX);
   for (let i = 1; i < columns.length; i++) {
-    const d = Math.abs(cx - columns[i].centerX);
+    const d = Math.abs(xVal - columns[i].anchorX);
     if (d < bestDist) {
       bestDist = d;
       best = columns[i];
@@ -482,7 +1144,73 @@ interface ParsedMeetingBlock {
 }
 
 const DATE_RANGE_RE = /\d{2,4}[/-]\d{1,2}[/-]\d{2,4}/;
+const HIJRI_DATE_RE =
+  /\b14\d{2}\b|(?:محرم|صفر|ربيع|جماد|رجب|شعبان|رمضان|شوال|ذو\s*القعد|ذو\s*الحج|القعده|الحجه)/;
 const TIME_PAIR_RE = /\d{1,2}\s*:\s*\d{2}.*\d{1,2}\s*:\s*\d{2}/;
+
+function isHijriOrDateRangeLine(line: string): boolean {
+  const norm = normalizePdfText(line);
+  return DATE_RANGE_RE.test(norm) || HIJRI_DATE_RE.test(norm);
+}
+
+function cleanInstructorText(lines: readonly string[]): string | null {
+  const joined = lines
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .replace(/د\s+\./g, "د.")
+    .trim();
+
+  if (!joined) return null;
+
+  // Case 1 (RTL PDF): Banner renders `English / Arabic` as `"/ English Arabic"`
+  const leadingSlashBilingual =
+    /^\/+\s*([A-Za-z][^\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]+?)\s+([\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF].+)$/.exec(
+      joined,
+    );
+  if (leadingSlashBilingual) {
+    const enPart = leadingSlashBilingual[1].replace(/\s*\/+\s*$/g, "").trim();
+    const arPart = normalizeArabicDisplaySegment(
+      leadingSlashBilingual[2].replace(/^\s*\/+\s*|\s*\/+\s*$/g, ""),
+    );
+    if (enPart && arPart) {
+      return `${enPart} / ${arPart}`.slice(0, 200);
+    }
+  }
+
+  // Case 2 (LTR PDF sorted RTL by joinVisualLineItems): `"<Arabic> ENGLISH NAME /"`
+  const trailingSlashBilingual =
+    /^([\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF][^A-Za-z]+?)\s+([A-Za-z][^/]+?)\s*\/+$/.exec(
+      joined,
+    );
+  if (trailingSlashBilingual) {
+    const arPart = normalizeArabicDisplaySegment(trailingSlashBilingual[1]);
+    const enPart = trailingSlashBilingual[2].trim();
+    if (enPart && arPart) {
+      return `${enPart} / ${arPart}`.slice(0, 200);
+    }
+  }
+
+  // Case 3 (Already `"ENGLISH / <Arabic>"` — normalize Arabic Presentation Forms if present)
+  const slashSplit = /^([^/]+?)\s*\/\s*(.+)$/.exec(joined);
+  if (slashSplit) {
+    const leftRaw = slashSplit[1].trim();
+    const rightRaw = slashSplit[2].trim();
+    const left = hasArabicChars(leftRaw) ? normalizeArabicDisplaySegment(leftRaw) : leftRaw;
+    const right = hasArabicChars(rightRaw) ? normalizeArabicDisplaySegment(rightRaw) : rightRaw;
+    if (left && right) {
+      return `${left} / ${right}`.slice(0, 200);
+    }
+  }
+
+  const stripped = joined.replace(/^\/+\s*|\s*\/+$/g, "").trim();
+  if (!stripped) return null;
+  const cleaned = hasArabicChars(stripped) ? normalizeArabicDisplaySegment(stripped) : stripped;
+  return cleaned ? cleaned.slice(0, 200) : null;
+}
+
+const ONLINE_LOCATION_CUE_RE = /\bonline\b|blackboard|undeclared|remote|virtual|عن\s*بعد|بلاك\s*بورد/i;
 
 function isLikelyLocationLine(line: string): boolean {
   const parts = line
@@ -490,22 +1218,39 @@ function isLikelyLocationLine(line: string): boolean {
     .map((p) => p.trim())
     .filter(Boolean);
   if (parts.length < 2) return false;
-  // Instructor lines in UoH Banner 9 often contain "/" separating English and Arabic names.
   if (line.includes("/")) return false;
   if (parts.length >= 3) return true;
   const last = parts[parts.length - 1];
-  return /\d/.test(last) || /male|female|building|campus|hall|lab|مبنى|مبني|قاعة|قاعه/i.test(line);
+  return (
+    /\d/.test(last) ||
+    ONLINE_LOCATION_CUE_RE.test(line) ||
+    /male|female|building|campus|hall|lab/i.test(line) ||
+    matchesArabicKeyword(line, ["مبنى", "مبني", "قاعة"])
+  );
+}
+
+function isPureWeekdayLine(clean: string): boolean {
+  const foundDays = parseDaysOfWeek(clean);
+  if (foundDays.length === 0) return false;
+  let stripped = normalizePdfText(clean);
+  for (const entry of DAY_KEYWORDS) {
+    for (const ar of entry.ar) {
+      stripped = stripped.replace(new RegExp(ar, "g"), "");
+      stripped = stripped.replace(new RegExp(reverseStringChars(ar), "g"), "");
+    }
+    for (const en of entry.en) {
+      stripped = stripped.replace(new RegExp(en.source, "gi"), "");
+    }
+  }
+  return stripped.replace(/[-–:|,/،\s]/g, "").length === 0;
 }
 
 function parseSsbMeetingBlocks(meetingItems: readonly PdfTextItem[]): ParsedMeetingBlock[] {
-  const lines = groupIntoVisualLines(meetingItems, 3.5)
-    .map((l) => l.text)
-    .filter((t) => t.length > 0);
-
+  const lines = groupIntoVisualLines(meetingItems, 3.5).filter((l) => l.text.length > 0);
   if (lines.length === 0) return [];
 
-  const blocks: Array<{ lines: string[] }> = [];
-  let current: string[] = [];
+  const blocks: Array<{ lines: VisualLine[] }> = [];
+  let current: VisualLine[] = [];
   let currentHasTime = false;
   let currentHasDay = false;
 
@@ -519,13 +1264,11 @@ function parseSsbMeetingBlocks(meetingItems: readonly PdfTextItem[]): ParsedMeet
   };
 
   for (const line of lines) {
-    const clean = normalizeArabicDigits(line);
-    const hasDate = DATE_RANGE_RE.test(clean);
+    const clean = normalizePdfText(line.text);
+    const hasDate = isHijriOrDateRangeLine(clean);
     const hasTime = TIME_PAIR_RE.test(clean);
-    const lineDays = extractDaysFromText(clean);
+    const lineDays = parseDaysOfWeek(clean);
 
-    // Start a new meeting block when encountering a new date range, new time range,
-    // or new day after the current block already captured a time range.
     if (
       current.length > 0 &&
       ((hasDate && (currentHasTime || currentHasDay)) ||
@@ -544,16 +1287,23 @@ function parseSsbMeetingBlocks(meetingItems: readonly PdfTextItem[]): ParsedMeet
   return blocks.map((b) => {
     const daysSet = new Set<ScheduleDayOfWeek>();
     let timeRange: { startMinute: number; endMinute: number } | null = null;
+    let timeLine: VisualLine | null = null;
     let campus: string | null = null;
     let building: string | null = null;
     let room: string | null = null;
-    const instructorLines: string[] = [];
+    let locationLine: VisualLine | null = null;
 
-    for (const rawLine of b.lines) {
-      const clean = normalizeArabicDigits(rawLine).trim();
+    // Pass 1: Extract days, time range, and location line (with its Y coordinate)
+    for (const vLine of b.lines) {
+      const clean = normalizeArabicDigits(vLine.text).trim();
       if (!clean) continue;
+      if (isSsbHeaderToken(clean) && !isLikelyLocationLine(clean)) continue;
 
-      const foundDays = extractDaysFromText(clean);
+      if (isHijriOrDateRangeLine(clean)) {
+        continue;
+      }
+
+      const foundDays = parseDaysOfWeek(clean);
       for (const d of foundDays) daysSet.add(d);
 
       const parsedTime: { startMinute: number; endMinute: number } | null = !timeRange
@@ -561,23 +1311,12 @@ function parseSsbMeetingBlocks(meetingItems: readonly PdfTextItem[]): ParsedMeet
         : null;
       if (parsedTime) {
         timeRange = parsedTime;
+        timeLine = vLine;
         continue;
       }
 
-      if (DATE_RANGE_RE.test(clean)) {
-        continue;
-      }
-
-      if (foundDays.length > 0) {
-        // Line only contained weekday name(s) (or day + non-location text)
-        const stripped = normalizeArabicForMatch(clean)
-          .replace(/الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس|الجمعه|السبت|sunday|monday|tuesday|wednesday|thursday|friday|saturday/gi, "")
-          .replace(/[-–:|,،]/g, "")
-          .trim();
-        if (!stripped) continue;
-      }
-
-      if (!campus && !building && !room && isLikelyLocationLine(clean)) {
+      if (!locationLine && isLikelyLocationLine(clean)) {
+        locationLine = vLine;
         const segs = clean
           .split(",")
           .map((s) => s.trim())
@@ -587,18 +1326,41 @@ function parseSsbMeetingBlocks(meetingItems: readonly PdfTextItem[]): ParsedMeet
           building = segs[1].slice(0, 80);
           room = segs.slice(2).join(", ").slice(0, 40);
         } else if (segs.length === 2) {
-          building = segs[0].slice(0, 80);
-          room = segs[1].slice(0, 40);
+          if (ONLINE_LOCATION_CUE_RE.test(clean) || !/\d/.test(segs[1])) {
+            campus = segs[0].slice(0, 80);
+            building = segs[1].slice(0, 80);
+            room = null;
+          } else {
+            building = segs[0].slice(0, 80);
+            room = segs[1].slice(0, 40);
+          }
         }
-        continue;
       }
-
-      // Skip boilerplate labels like "None" / "غير محدد" / "مبنى:"
-      if (/^(none|tba|n\/a|غير محدد)$/i.test(clean)) continue;
-      instructorLines.push(rawLine.trim());
     }
 
-    const instructor = instructorLines.length > 0 ? instructorLines.join(" ").slice(0, 200) : null;
+    // Pass 2: Extract instructor from lines strictly below locationLine (or below timeLine when
+    // no location line is present, e.g. ARB 100 13). Explicitly skip dates, headers, days, times.
+    const anchorLine = locationLine ?? timeLine;
+    const instructorLines: string[] = [];
+    if (anchorLine) {
+      for (const vLine of b.lines) {
+        const isBelowAnchor =
+          vLine.page > anchorLine.page ||
+          (vLine.page === anchorLine.page && vLine.y < anchorLine.y - 2);
+        if (!isBelowAnchor) continue;
+
+        const clean = normalizeArabicDigits(vLine.text).trim();
+        if (!clean) continue;
+        if (isHijriOrDateRangeLine(clean)) continue;
+        if (isSsbHeaderToken(clean)) continue;
+        if (TIME_PAIR_RE.test(clean)) continue;
+        if (isPureWeekdayLine(clean)) continue;
+        if (/^(none|tba|n\/a)$/i.test(clean) || matchesArabicKeyword(clean, ["غير محدد"])) continue;
+        instructorLines.push(vLine.text.trim());
+      }
+    }
+
+    const instructor = cleanInstructorText(instructorLines);
 
     return {
       days: [...daysSet],
@@ -608,7 +1370,7 @@ function parseSsbMeetingBlocks(meetingItems: readonly PdfTextItem[]): ParsedMeet
       building,
       room,
       instructor,
-      rawText: b.lines.join(" "),
+      rawText: b.lines.map((l) => l.text).join(" "),
     };
   });
 }
@@ -617,7 +1379,17 @@ function parseSsbCourseDetails(rawDetails: string): {
   courseCode: string | null;
   section: string | null;
 } {
-  const clean = normalizeArabicDigits(rawDetails);
+  const clean = normalizeArabicDigits(rawDetails).replace(/\s+/g, " ").trim();
+
+  // Explicit 1-line Banner 9 pattern: "MATH 127 010", "ENGL 1004 002", "ARB 100 13", "IC 111 017"
+  const oneLine = /^([A-Za-z]{2,6})\s*[-_]?\s*(\d{3,4}[A-Za-z]?)\s+(\d{1,4})$/.exec(clean);
+  if (oneLine) {
+    return {
+      courseCode: normalizeCourseCode(`${oneLine[1]} ${oneLine[2]}`),
+      section: oneLine[3],
+    };
+  }
+
   const codeMatch = /([A-Za-z]{2,6})\s*[-_]?\s*(\d{2,4}[A-Za-z]?)/.exec(clean);
   const courseCode = codeMatch ? normalizeCourseCode(`${codeMatch[1]} ${codeMatch[2]}`) : null;
 
@@ -625,62 +1397,63 @@ function parseSsbCourseDetails(rawDetails: string): {
     ? clean.slice(0, codeMatch.index) + " " + clean.slice(codeMatch.index + codeMatch[0].length)
     : clean;
 
-  // Prefer explicit 2-4 digit section token (e.g. "006", "001", "050")
   const secMatch =
     /(?:الشعبة|الشعبه|section|sec\.?)[:\s-]*(\d{1,4})/i.exec(withoutCode) ??
-    /\b(\d{2,4})\b/.exec(withoutCode);
+    /\b(\d{1,4})\b/.exec(withoutCode);
   const section = secMatch ? secMatch[1] : null;
 
   return { courseCode, section };
 }
 
 function parseSsbDetailPdf(
-  items: readonly PdfTextItem[],
+  rawItems: readonly PdfTextItem[],
   pageCount: number,
   initialWarnings: SchedulePdfWarning[],
 ): ParseSchedulePdfResult {
+  const mergedItems = mergeAdjacentLineFragments(rawItems, 3);
+  const items = splitGluedCrnDateItems(stripBrowserPrintFooterItems(mergedItems));
   const allLines = groupIntoVisualLines(items, 3.5);
 
-  // Extract detected term label & reported total credits before truncating
   let detectedTermLabel: string | null = null;
   let reportedTotalCredits: number | null = null;
 
   for (const line of allLines) {
-    const norm = normalizeArabicForMatch(line.text);
     if (!detectedTermLabel) {
       const enTerm =
         /\b((?:First|Second|Summer)\s+Semester\s+\d{4}(?:\s*\/\s*\d{4})?)\b/i.exec(line.text) ??
         /\b(Fall|Spring|Summer)\s+\d{4}\b/i.exec(line.text);
       if (enTerm) {
         detectedTermLabel = enTerm[1].trim();
-      } else if (norm.includes("الفصل الدراسي") && line.text.length <= 80) {
+      } else if (matchesArabicKeyword(line.text, ["الفصل الدراسي"]) && line.text.length <= 80) {
         detectedTermLabel = line.text.trim();
       }
     }
-    if (
-      reportedTotalCredits === null &&
-      (norm.includes("اجمالي الساعات") || norm.includes("مجموع الساعات") || norm.includes("ساعات مسجله"))
-    ) {
+    if (reportedTotalCredits === null) {
       const n = extractReportedCreditsFromLine(line.text);
       if (n !== null) reportedTotalCredits = n;
     }
   }
 
-  // Stop marker: truncate everything at or after "هذا عرض عام لجدولك" or "إجمالي الساعات" / "وحدات" summary
+  // Stop marker: stop before total-hours summary or visual weekly grid page
   let stopPage = Infinity;
   let stopY = -Infinity;
 
   for (const line of allLines) {
-    const norm = normalizeArabicForMatch(line.text);
-    if (
-      norm.includes("هذا عرض عام لجدولك") ||
-      norm.includes("اجمالي الساعات") ||
-      norm.includes("مجموع الساعات") ||
-      (norm.includes("وحدات") && norm.includes("مسجل"))
-    ) {
+    const isStopLine =
+      matchesArabicKeyword(line.text, [
+        "هذا عرض عام لجدولك",
+        "اجمالي الساعات",
+        "مجموع الساعات",
+        "Total Hours",
+      ]) ||
+      /this\s+is\s+a\s+general\s+view\s+of\s+your\s+term\s+schedule/i.test(line.text) ||
+      (matchesArabicKeyword(line.text, ["وحدات"]) &&
+        matchesArabicKeyword(line.text, ["مسجل", "مسجله", "ساعات"]));
+
+    if (isStopLine) {
       if (reportedTotalCredits === null) {
-        const n = extractNumber(line.text);
-        if (n !== null) reportedTotalCredits = n;
+        const n = extractReportedCreditsFromLine(line.text) ?? extractNumber(line.text);
+        if (n !== null && n <= 40) reportedTotalCredits = n;
       }
       stopPage = line.page;
       stopY = line.y;
@@ -695,7 +1468,26 @@ function parseSsbDetailPdf(
   });
 
   const boundedLines = groupIntoVisualLines(boundedItems, 3.5);
-  const detected = detectSsbColumns(boundedLines);
+
+  // Layer 1 (header-based) + Layer 2 (ASCII data-anchor fallback / completion)
+  const layer1 = detectSsbColumnsLayer1(boundedLines);
+  const detected =
+    layer1 && layer1.anchors.size >= 5
+      ? {
+          columns: buildColumnRanges(layer1.anchors),
+          useRightEdge: layer1.useRightEdge,
+          headerPage: layer1.headerPage,
+          headerY: layer1.headerY,
+        }
+      : detectSsbColumnsLayer2(boundedItems, layer1) ??
+        (layer1
+          ? {
+              columns: buildColumnRanges(layer1.anchors),
+              useRightEdge: layer1.useRightEdge,
+              headerPage: layer1.headerPage,
+              headerY: layer1.headerY,
+            }
+          : null);
 
   if (!detected) {
     return {
@@ -708,58 +1500,70 @@ function parseSsbDetailPdf(
         pageCount,
       },
       entries: [],
-      warnings: [...initialWarnings, { code: "UNSUPPORTED_OR_SCANNED_PDF", detail: "Could not locate Banner 9 SSB table columns" }],
+      warnings: [
+        ...initialWarnings,
+        { code: "UNSUPPORTED_OR_SCANNED_PDF", detail: "Could not locate Banner 9 SSB table columns" },
+      ],
     };
   }
 
-  const { columns, headerPage, headerY } = detected;
+  const { columns, useRightEdge, headerPage, headerY } = detected;
 
-  // Keep only items below the table header (and skip repeated page headers/footers)
+  // Keep items strictly below the page-1 table header (continuing seamlessly into page 2+)
   const tableItems = boundedItems.filter((item) => {
     if (item.page < headerPage) return false;
-    if (item.page === headerPage && item.y >= headerY - 8) return false;
+    if (item.page === headerPage && item.y >= headerY - 4) return false;
     const raw = item.str.trim();
     if (!raw) return false;
-    if (/reg\.uoh\.edu\.sa|StudentRegistrationSsb/i.test(raw)) return false;
     if (/^\d+\s*\/\s*\d+$/.test(normalizeArabicDigits(raw))) return false;
     return true;
   });
 
-  // Identify CRN anchors inside the `crn` column
-  interface CrnAnchor {
-    crn: string;
+  // Identify course row anchors via CRN column (fallback to courseDetails code anchors if needed)
+  interface RowAnchor {
+    crn: string | null;
     page: number;
     y: number;
   }
 
-  const crnAnchors: CrnAnchor[] = [];
+  const rowAnchors: RowAnchor[] = [];
   for (const item of tableItems) {
-    if (assignSsbColumn(item, columns) !== "crn") continue;
+    if (assignSsbColumn(item, columns, useRightEdge) !== "crn") continue;
     const clean = normalizeArabicDigits(item.str).trim();
-    if (/^\d{4,6}$/.test(clean)) {
-      // Avoid duplicate anchor on nearly identical Y
-      const dup = crnAnchors.some((a) => a.page === item.page && Math.abs(a.y - item.y) <= 5);
+    if (SSB_CRN_RE.test(clean) && !isLikelyCalendarYear(clean)) {
+      const dup = rowAnchors.some((a) => a.page === item.page && Math.abs(a.y - item.y) <= 6);
       if (!dup) {
-        crnAnchors.push({ crn: clean, page: item.page, y: item.y });
+        rowAnchors.push({ crn: clean, page: item.page, y: item.y });
       }
     }
   }
 
-  crnAnchors.sort((a, b) => (a.page !== b.page ? a.page - b.page : b.y - a.y));
+  // Secondary anchor scan from courseDetails in case any row missed a CRN token
+  for (const item of tableItems) {
+    if (assignSsbColumn(item, columns, useRightEdge) !== "details") continue;
+    const clean = normalizeArabicDigits(item.str).trim();
+    if (!SSB_COURSE_CODE_RE.test(clean)) continue;
+    const hasNearbyAnchor = rowAnchors.some(
+      (a) => a.page === item.page && Math.abs(a.y - item.y) <= 18,
+    );
+    if (!hasNearbyAnchor) {
+      rowAnchors.push({ crn: null, page: item.page, y: item.y });
+    }
+  }
 
-  // Bucket table items into their corresponding CRN course row
+  rowAnchors.sort((a, b) => (a.page !== b.page ? a.page - b.page : b.y - a.y));
+
   interface CourseBucket {
-    anchor: CrnAnchor;
+    anchor: RowAnchor;
     byCol: Record<SsbColumnKey, PdfTextItem[]>;
   }
 
-  const buckets: CourseBucket[] = crnAnchors.map((anchor) => ({
+  const buckets: CourseBucket[] = rowAnchors.map((anchor) => ({
     anchor,
     byCol: { name: [], details: [], credits: [], crn: [], meetings: [] },
   }));
 
   if (buckets.length > 0) {
-    // Group anchors by page for vertical boundary lookup
     const anchorsByPage = new Map<number, number[]>();
     buckets.forEach((b, idx) => {
       const list = anchorsByPage.get(b.anchor.page) ?? [];
@@ -768,15 +1572,8 @@ function parseSsbDetailPdf(
     });
 
     for (const item of tableItems) {
-      // Skip repeated table header rows on page 2+
-      const normStr = normalizeArabicForMatch(item.str);
-      if (
-        normStr === "الاسم" ||
-        normStr.includes("تفاصيل المقرر") ||
-        normStr.includes("ساعات معتمده") ||
-        normStr.includes("الرقم المرجعي للمقرر") ||
-        normStr.includes("مواعيد الاجتماع")
-      ) {
+      // Skip repeated header cells on page 2+
+      if (isSsbHeaderToken(item.str)) {
         continue;
       }
 
@@ -784,12 +1581,9 @@ function parseSsbDetailPdf(
       let chosenIdx = -1;
 
       if (pageBucketIndices.length > 0) {
-        // An item belongs to the anchor whose row band contains item.y.
-        // Rows flow downward (y decreases). Allow a 14pt upward cushion above an anchor's Y
-        // to accommodate multi-line cells vertically centered or aligned slightly above CRN.
         const firstAnchor = buckets[pageBucketIndices[0]].anchor;
-        if (item.y > firstAnchor.y + 14) {
-          // Continuation from last course on previous page
+        if (item.y > firstAnchor.y + 18) {
+          // Continuation of the last course from the previous page
           const prevIdx = pageBucketIndices[0] - 1;
           chosenIdx = prevIdx >= 0 ? prevIdx : pageBucketIndices[0];
         } else {
@@ -797,13 +1591,12 @@ function parseSsbDetailPdf(
           for (let k = 0; k < pageBucketIndices.length; k++) {
             const idx = pageBucketIndices[k];
             const anchorY = buckets[idx].anchor.y;
-            if (item.y <= anchorY + 14) {
+            if (item.y <= anchorY + 18) {
               chosenIdx = idx;
             }
           }
         }
       } else {
-        // Page has no new CRN anchors -> continuation of the last anchor before this page
         for (let idx = buckets.length - 1; idx >= 0; idx--) {
           if (buckets[idx].anchor.page < item.page) {
             chosenIdx = idx;
@@ -813,7 +1606,7 @@ function parseSsbDetailPdf(
       }
 
       if (chosenIdx >= 0) {
-        const col = assignSsbColumn(item, columns);
+        const col = assignSsbColumn(item, columns, useRightEdge);
         buckets[chosenIdx].byCol[col].push(item);
       }
     }
@@ -823,26 +1616,52 @@ function parseSsbDetailPdf(
   let rowCounter = 0;
 
   for (const bucket of buckets) {
-    const nameLines = groupIntoVisualLines(bucket.byCol.name, 3.5);
-    const courseName = nameLines.map((l) => l.text).join(" ").trim() || `CRN ${bucket.anchor.crn}`;
-
     const detailsText = groupIntoVisualLines(bucket.byCol.details, 3.5)
       .map((l) => l.text)
       .join(" ");
-    const { courseCode, section } = parseSsbCourseDetails(detailsText);
+    const parsedDetails = parseSsbCourseDetails(detailsText);
+    let courseCode = parsedDetails.courseCode;
+    const section = parsedDetails.section;
+
+    const nameLines = groupIntoVisualLines(bucket.byCol.name, 3.5);
+    let courseName = nameLines
+      .map((l) => l.text)
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // Defensive safety net: if courseCode leaked into the front of courseName, split it cleanly
+    if (!courseCode && courseName) {
+      const prefixCodeMatch = /^([A-Z]{2,6}\s*-?\s*\d{3,4}[A-Z]?)\s+(.+)$/.exec(courseName);
+      if (prefixCodeMatch) {
+        courseCode = normalizeCourseCode(prefixCodeMatch[1]);
+        courseName = prefixCodeMatch[2].trim();
+      }
+    }
+
+    if (!courseName) {
+      courseName =
+        courseCode || (bucket.anchor.crn ? `CRN ${bucket.anchor.crn}` : "Untitled Course");
+    }
 
     const creditsText = groupIntoVisualLines(bucket.byCol.credits, 3.5)
       .map((l) => l.text)
       .join(" ");
     const creditHours = extractNumber(creditsText);
 
+    const crnText = groupIntoVisualLines(bucket.byCol.crn, 3.5)
+      .map((l) => l.text)
+      .join(" ");
+    const crnMatch = /\b(\d{4,6})\b/.exec(normalizeArabicDigits(crnText));
+    const crn = bucket.anchor.crn ?? (crnMatch && !isLikelyCalendarYear(crnMatch[1]) ? crnMatch[1] : null);
+
     const blocks = parseSsbMeetingBlocks(bucket.byCol.meetings);
 
     if (blocks.length === 0) {
-      const reviewReasons = ["ROW_MISSING_DAY", "ROW_MISSING_TIME"];
+      const reviewReasons = ["ROW_MISSING_DAY", "ROW_MISSING_TIME", "ROW_MISSING_LOCATION"];
       entries.push({
         tempId: makeTempId(rowCounter++),
-        crn: bucket.anchor.crn,
+        crn,
         courseCode,
         section,
         courseName: courseName.slice(0, 200),
@@ -864,6 +1683,8 @@ function parseSsbDetailPdf(
     for (const block of blocks) {
       const days: Array<ScheduleDayOfWeek | null> = block.days.length > 0 ? block.days : [null];
       const sessionType = parseSessionTypeFromText(`${detailsText} ${block.rawText}`, creditHours);
+      const missingLocation =
+        !block.campus?.trim() && !block.building?.trim() && !block.room?.trim();
 
       for (const dayOfWeek of days) {
         const reviewReasons: string[] = [];
@@ -875,10 +1696,15 @@ function parseSsbDetailPdf(
         ) {
           reviewReasons.push("ROW_MISSING_TIME");
         }
+        const blockingNeedsReview = reviewReasons.length > 0;
+        if (missingLocation) {
+          // Informational non-blocking hint (does NOT flip needsReview to true)
+          reviewReasons.push("ROW_MISSING_LOCATION");
+        }
 
         entries.push({
           tempId: makeTempId(rowCounter++),
-          crn: bucket.anchor.crn,
+          crn,
           courseCode,
           section,
           courseName: courseName.slice(0, 200),
@@ -891,7 +1717,7 @@ function parseSsbDetailPdf(
           building: block.building,
           room: block.room,
           instructor: block.instructor,
-          needsReview: reviewReasons.length > 0,
+          needsReview: blockingNeedsReview,
           reviewReasons,
         });
       }
@@ -909,12 +1735,22 @@ function parseSsbDetailPdf(
   });
 }
 
-// ─── Model B: Banner Classic Grid Parser (`ywlkssch`) ────────────────────────
+// ─── Model B: Banner Classic Grid Parser (`ywlkssch`) — 2-Layer Detection ────
 
 interface ClassicDayColumn {
   day: ScheduleDayOfWeek;
   centerX: number;
 }
+
+const CLASSIC_DAY_ORDER: readonly ScheduleDayOfWeek[] = [
+  "SATURDAY",
+  "SUNDAY",
+  "MONDAY",
+  "TUESDAY",
+  "WEDNESDAY",
+  "THURSDAY",
+  "FRIDAY",
+];
 
 const CLASSIC_DAY_LABELS: Array<{ day: ScheduleDayOfWeek; keyword: string }> = [
   { day: "SATURDAY", keyword: "السبت" },
@@ -926,7 +1762,11 @@ const CLASSIC_DAY_LABELS: Array<{ day: ScheduleDayOfWeek; keyword: string }> = [
   { day: "FRIDAY", keyword: "الجمعه" },
 ];
 
-function detectClassicDayColumns(lines: readonly VisualLine[]): {
+/** Layer 1: Tolerant 7-day header detection using merged fragments & proportional word splitting. */
+function detectClassicDayColumnsLayer1(
+  lines: readonly VisualLine[],
+  tableIsRtl: boolean | null,
+): {
   dayColumns: ClassicDayColumn[];
   headerPage: number;
   headerY: number;
@@ -935,62 +1775,118 @@ function detectClassicDayColumns(lines: readonly VisualLine[]): {
   otherColumns: Map<string, number>;
 } | null {
   for (const line of lines) {
-    const norm = normalizeArabicForMatch(line.text);
-    const matchedDayCount = CLASSIC_DAY_LABELS.filter((d) => norm.includes(d.keyword)).length;
+    const matchedDayCount = CLASSIC_DAY_LABELS.filter((d) =>
+      matchesArabicKeyword(line.text, [d.keyword]),
+    ).length;
     if (matchedDayCount < 4) continue;
 
-    // Collect items around the header band (±12pt)
     const headerItems = lines
-      .filter((l) => l.page === line.page && Math.abs(l.y - line.y) <= 12)
+      .filter(
+        (l) =>
+          l.page === line.page &&
+          Math.abs(l.y - line.y) <= 14 &&
+          extractClassicRowCandidate(l) === null,
+      )
       .flatMap((l) => l.items);
 
     const dayColumns: ClassicDayColumn[] = [];
     const otherColumns = new Map<string, number>();
 
+    // Determine direction from separate Saturday/Friday headers if present, otherwise use tableIsRtl
+    let satX: number | null = null;
+    let friX: number | null = null;
     for (const item of headerItems) {
-      const normStr = normalizeArabicForMatch(item.str);
+      if (matchesArabicKeyword(item.str, ["السبت"]) && !matchesArabicKeyword(item.str, ["الجمعه"])) {
+        satX = itemCenterX(item);
+      }
+      if (matchesArabicKeyword(item.str, ["الجمعه"]) && !matchesArabicKeyword(item.str, ["السبت"])) {
+        friX = itemCenterX(item);
+      }
+    }
+    const headerIsRtl =
+      satX !== null && friX !== null ? satX > friX : (tableIsRtl ?? true);
+
+    for (const item of headerItems) {
+      const normStr = normalizePdfText(item.str);
       if (!normStr) continue;
 
-      const matchedDays = CLASSIC_DAY_LABELS.filter((d) => normStr.includes(d.keyword));
+      const matchedDays = CLASSIC_DAY_LABELS.filter((d) =>
+        matchesArabicKeyword(normStr, [d.keyword]),
+      );
       if (matchedDays.length === 1) {
         dayColumns.push({ day: matchedDays[0].day, centerX: itemCenterX(item) });
         continue;
       }
       if (matchedDays.length > 1) {
-        // Split merged header text proportionally across [x, x + width]
-        const positions = matchedDays
-          .map((d) => ({ day: d.day, pos: normStr.indexOf(d.keyword) }))
-          .sort((a, b) => a.pos - b.pos);
-        const totalWidth = item.width > 0 ? item.width : positions.length * 24;
-        const step = totalWidth / positions.length;
-        // In RTL strings, the first substring sits at the right edge (x + totalWidth)
-        positions.forEach((p, idx) => {
-          const centerX = item.x + totalWidth - step * (idx + 0.5);
-          dayColumns.push({ day: p.day, centerX });
+        // Split on whitespace using raw words (including adjacent non-day column labels like
+        // "الوحدات" and "الوقت" so their horizontal spans are proportionally accounted for).
+        const rawWords = item.str
+          .replace(BIDI_INVISIBLE_RE, "")
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean);
+        const wordDays = rawWords.map((w) => {
+          const found = CLASSIC_DAY_LABELS.find((d) => matchesArabicKeyword(w, [d.keyword]));
+          return found?.day ?? null;
         });
+        const satWordIdx = wordDays.indexOf("SATURDAY");
+        const friWordIdx = wordDays.indexOf("FRIDAY");
+
+        // Determine whether rawWords[0] sits at the RIGHT edge or LEFT edge of `item`
+        let wordsMapRightToLeft = headerIsRtl;
+        if (satWordIdx >= 0 && friWordIdx >= 0 && satWordIdx !== friWordIdx) {
+          if (headerIsRtl) {
+            // RTL table: Saturday on RIGHT, Friday on LEFT
+            wordsMapRightToLeft = satWordIdx < friWordIdx;
+          } else {
+            // LTR table: Saturday on LEFT, Friday on RIGHT
+            wordsMapRightToLeft = satWordIdx > friWordIdx;
+          }
+        }
+
+        const totalWidth = item.width > 0 ? item.width : rawWords.length * 24;
+        const weights = rawWords.map((w) => Math.max(1, [...w].length));
+        const totalWeight =
+          weights.reduce((acc, w) => acc + w, 0) + Math.max(0, rawWords.length - 1);
+
+        let cursor = 0;
+        for (let k = 0; k < rawWords.length; k++) {
+          const wLen = weights[k];
+          const midFrac = (cursor + wLen / 2) / Math.max(1, totalWeight);
+          const centerX = wordsMapRightToLeft
+            ? item.x + totalWidth * (1 - midFrac)
+            : item.x + totalWidth * midFrac;
+          const day = wordDays[k];
+          if (day) {
+            dayColumns.push({ day, centerX });
+          } else if (matchesArabicKeyword(rawWords[k], ["الوحدات", "الساعات"])) {
+            otherColumns.set("credits", centerX);
+          }
+          cursor += wLen + 1;
+        }
         continue;
       }
 
       const cx = itemCenterX(item);
-      if (normStr.includes("المرجعي") || normStr.includes("الشعبه")) {
-        if (normStr.includes("المرجعي")) otherColumns.set("crn", cx);
-        else if (!otherColumns.has("section")) otherColumns.set("section", cx);
-      } else if (normStr.includes("المبني")) {
+      if (matchesArabicKeyword(normStr, ["الرقم المرجعي", "المرجعي"])) {
+        otherColumns.set("crn", cx);
+      } else if (matchesArabicKeyword(normStr, ["الشعبة"])) {
+        if (!otherColumns.has("section")) otherColumns.set("section", cx);
+      } else if (matchesArabicKeyword(normStr, ["المبني"])) {
         otherColumns.set("building", cx);
-      } else if (normStr.includes("الغرفه")) {
+      } else if (matchesArabicKeyword(normStr, ["الغرفة"])) {
         otherColumns.set("room", cx);
-      } else if (normStr.includes("النوع")) {
+      } else if (matchesArabicKeyword(normStr, ["النوع"])) {
         otherColumns.set("type", cx);
-      } else if (normStr.includes("الساعات")) {
+      } else if (matchesArabicKeyword(normStr, ["الساعات", "الوحدات"])) {
         otherColumns.set("credits", cx);
-      } else if (normStr.includes("الرمز") || normStr.includes("رمز")) {
+      } else if (matchesArabicKeyword(normStr, ["رمز المقرر", "الرمز", "المقرر"])) {
         otherColumns.set("code", cx);
-      } else if (normStr.includes("اسم") || normStr.includes("المقرر")) {
+      } else if (matchesArabicKeyword(normStr, ["اسم المقرر", "اسم المادة", "اسم"])) {
         otherColumns.set("name", cx);
       }
     }
 
-    // Deduplicate days keeping first match
     const uniqueDays = new Map<ScheduleDayOfWeek, ClassicDayColumn>();
     for (const col of dayColumns) {
       if (!uniqueDays.has(col.day)) uniqueDays.set(col.day, col);
@@ -999,7 +1895,6 @@ function detectClassicDayColumns(lines: readonly VisualLine[]): {
     const sortedDays = [...uniqueDays.values()].sort((a, b) => a.centerX - b.centerX);
     if (sortedDays.length < 4) continue;
 
-    // Estimate average column spacing for zone boundaries
     const gaps: number[] = [];
     for (let i = 1; i < sortedDays.length; i++) {
       gaps.push(sortedDays[i].centerX - sortedDays[i - 1].centerX);
@@ -1010,7 +1905,7 @@ function detectClassicDayColumns(lines: readonly VisualLine[]): {
     return {
       dayColumns: sortedDays,
       headerPage: line.page,
-      headerY: line.y,
+      headerY: Math.min(...headerItems.map((i) => i.y)),
       zoneMinX: sortedDays[0].centerX - halfGap,
       zoneMaxX: sortedDays[sortedDays.length - 1].centerX + halfGap,
       otherColumns,
@@ -1018,6 +1913,20 @@ function detectClassicDayColumns(lines: readonly VisualLine[]): {
   }
 
   return null;
+}
+
+function buildEqualWeekdayBins(
+  zoneMinX: number,
+  zoneMaxX: number,
+  isRtl: boolean,
+): ClassicDayColumn[] {
+  const width = Math.max(7, zoneMaxX - zoneMinX);
+  const step = width / 7;
+  const cols: ClassicDayColumn[] = CLASSIC_DAY_ORDER.map((day, i) => ({
+    day,
+    centerX: isRtl ? zoneMaxX - step * (i + 0.5) : zoneMinX + step * (i + 0.5),
+  }));
+  return cols.sort((a, b) => a.centerX - b.centerX);
 }
 
 function nearestDayColumn(cx: number, dayColumns: readonly ClassicDayColumn[]): ScheduleDayOfWeek {
@@ -1033,13 +1942,97 @@ function nearestDayColumn(cx: number, dayColumns: readonly ClassicDayColumn[]): 
   return best.day;
 }
 
-const CHECKMARK_TOKEN_RE = /^[✓✔√✗✘Xx*•●▪■1+|/\\-]$/;
+const CLASSIC_COURSE_CODE_RE = /\b([A-Za-z]{2,6})\s*[-_]\s*(\d{2,4}[A-Za-z]?)\b/;
+const CLASSIC_TIME_RE = /\b(\d{1,2}:\d{2})\b/g;
+const CLASSIC_TYPE_RE = /\b(LECTURE|LABORATORY|TUTORIAL)\b/i;
+
+interface ClassicRowCandidate {
+  line: VisualLine;
+  codeItem: PdfTextItem | null;
+  courseCode: string | null;
+  timeItems: Array<{ item: PdfTextItem; minute: number; raw: string }>;
+  typeItem: PdfTextItem | null;
+  crnItem: PdfTextItem | null;
+  sectionItem: PdfTextItem | null;
+  creditsItem: PdfTextItem | null;
+}
+
+function extractClassicRowCandidate(line: VisualLine): ClassicRowCandidate | null {
+  const normLine = normalizePdfText(line.text);
+  if (!normLine) return null;
+  if (/ssome\.uoh\.edu\.sa|ywlkssch/i.test(line.text)) return null;
+  if (matchesArabicKeyword(normLine, ["ساعات التسجيل", "الرقم الجامعي"])) return null;
+
+  let codeItem: PdfTextItem | null = null;
+  let courseCode: string | null = null;
+  let typeItem: PdfTextItem | null = null;
+  const timeItems: Array<{ item: PdfTextItem; minute: number; raw: string }> = [];
+
+  for (const item of line.items) {
+    const clean = normalizeArabicDigits(item.str).trim();
+    if (!clean) continue;
+
+    if (!codeItem) {
+      const cm = CLASSIC_COURSE_CODE_RE.exec(clean);
+      if (cm) {
+        codeItem = item;
+        courseCode = normalizeCourseCode(`${cm[1]} ${cm[2]}`);
+      }
+    }
+
+    if (!typeItem && (CLASSIC_TYPE_RE.test(clean) || matchesArabicKeyword(clean, ["محاضرة", "معمل", "مختبر", "تمارين"]))) {
+      typeItem = item;
+    }
+
+    const tMatches = [...clean.matchAll(CLASSIC_TIME_RE)];
+    for (const tm of tMatches) {
+      try {
+        const m = parseTime24hToMinute(tm[1]);
+        timeItems.push({ item, minute: m, raw: tm[1] });
+      } catch {
+        // Ignore out-of-range clock-like tokens
+      }
+    }
+  }
+
+  // Also check joined line text in case course code had spaces (e.g. "SHAR 220")
+  if (!courseCode) {
+    const fallbackCode = /\b([A-Za-z]{2,6})\s+(\d{3,4}[A-Za-z]?)\b/.exec(
+      normalizeArabicDigits(line.text),
+    );
+    if (fallbackCode) {
+      courseCode = normalizeCourseCode(`${fallbackCode[1]} ${fallbackCode[2]}`);
+      codeItem =
+        line.items.find((i) => normalizeArabicDigits(i.str).includes(fallbackCode[1])) ?? null;
+    }
+  }
+
+  const crnFallback = /\b(\d{4,6})\b/.exec(normalizeArabicDigits(line.text));
+  const looksLikeRow =
+    Boolean(courseCode) || timeItems.length >= 2 || (Boolean(crnFallback) && Boolean(typeItem));
+
+  if (!looksLikeRow) return null;
+
+  return {
+    line,
+    codeItem,
+    courseCode,
+    timeItems,
+    typeItem,
+    crnItem: null,
+    sectionItem: null,
+    creditsItem: null,
+  };
+}
 
 function parseClassicGridPdf(
-  items: readonly PdfTextItem[],
+  rawItems: readonly PdfTextItem[],
   pageCount: number,
   initialWarnings: SchedulePdfWarning[],
+  graphicMarks: readonly PdfGraphicMark[] = [],
 ): ParseSchedulePdfResult {
+  const mergedItems = mergeAdjacentLineFragments(rawItems, 3);
+  const items = stripBrowserPrintFooterItems(mergedItems);
   const allLines = groupIntoVisualLines(items, 4);
 
   let studentUniversityId: string | null = null;
@@ -1047,27 +2040,221 @@ function parseClassicGridPdf(
   let detectedTermLabel: string | null = null;
 
   for (const line of allLines) {
-    const norm = normalizeArabicForMatch(line.text);
     const clean = normalizeArabicDigits(line.text);
 
-    if (!studentUniversityId && norm.includes("الرقم الجامعي")) {
+    if (
+      !studentUniversityId &&
+      (matchesArabicKeyword(line.text, ["الرقم الجامعي"]) ||
+        (matchesArabicKeyword(line.text, ["الاسم"]) && /\b\d{8,10}\b/.test(clean)))
+    ) {
       const m = /\b(\d{6,12})\b/.exec(clean);
       if (m) studentUniversityId = m[1];
     }
-    if (
-      reportedTotalCredits === null &&
-      (norm.includes("ساعات التسجيل") || norm.includes("الساعات المسجله") || norm.includes("اجمالي الساعات"))
-    ) {
+    if (reportedTotalCredits === null) {
       const n = extractReportedCreditsFromLine(line.text);
       if (n !== null) reportedTotalCredits = n;
     }
-    if (!detectedTermLabel && norm.includes("الفصل الدراسي")) {
+    if (!detectedTermLabel && matchesArabicKeyword(line.text, ["الفصل الدراسي"])) {
       detectedTermLabel = line.text.trim().slice(0, 100);
     }
   }
 
-  const headerInfo = detectClassicDayColumns(allLines);
-  if (!headerInfo) {
+  // Preliminary scan of ASCII row anchors to infer table direction (RTL vs LTR) before Layer 1
+  const prelimRowCandidates: ClassicRowCandidate[] = [];
+  for (const line of allLines) {
+    const matchedHeaderDays = CLASSIC_DAY_LABELS.filter((d) =>
+      matchesArabicKeyword(line.text, [d.keyword]),
+    ).length;
+    if (matchedHeaderDays >= 3) continue;
+    const cand = extractClassicRowCandidate(line);
+    if (cand) prelimRowCandidates.push(cand);
+  }
+
+  const prelimCodeXs = prelimRowCandidates
+    .map((r) => (r.codeItem ? itemCenterX(r.codeItem) : null))
+    .filter((v): v is number => v !== null);
+  const prelimTimeXs = prelimRowCandidates.flatMap((r) =>
+    r.timeItems.map((t) => itemCenterX(t.item)),
+  );
+  const prelimMedianCodeX = median(prelimCodeXs);
+  const prelimMedianTimeX = median(prelimTimeXs);
+  const prelimTableIsRtl =
+    prelimMedianCodeX !== null && prelimMedianTimeX !== null
+      ? prelimMedianCodeX > prelimMedianTimeX
+      : null;
+
+  // Layer 1: Header-based 7-day column detection (informed by table direction)
+  const headerLayer1 = detectClassicDayColumnsLayer1(allLines, prelimTableIsRtl);
+
+  // Scan all candidate course rows directly from ASCII anchors (works even if Layer 1 failed)
+  const candidateDataLines = allLines.filter((line) => {
+    if (headerLayer1) {
+      if (line.page < headerLayer1.headerPage) return false;
+      if (line.page === headerLayer1.headerPage && line.y >= headerLayer1.headerY - 4) return false;
+    }
+    const matchedHeaderDays = CLASSIC_DAY_LABELS.filter((d) =>
+      matchesArabicKeyword(line.text, [d.keyword]),
+    ).length;
+    if (matchedHeaderDays >= 3) return false;
+    return true;
+  });
+
+  const rowCandidates: ClassicRowCandidate[] = [];
+  const continuationLinesByRowIndex = new Map<number, VisualLine[]>();
+
+  for (const line of candidateDataLines) {
+    const cand = extractClassicRowCandidate(line);
+    if (cand) {
+      rowCandidates.push(cand);
+    } else if (
+      rowCandidates.length > 0 &&
+      hasArabicChars(line.text) &&
+      line.text.length <= 80 &&
+      !matchesArabicKeyword(line.text, ["ساعات التسجيل", "الرقم الجامعي", "المبني", "الغرفة"])
+    ) {
+      const prevIdx = rowCandidates.length - 1;
+      const list = continuationLinesByRowIndex.get(prevIdx) ?? [];
+      list.push(line);
+      continuationLinesByRowIndex.set(prevIdx, list);
+    }
+  }
+
+  // Determine table direction automatically from median x(courseCode) vs median x(times)
+  const codeXs = rowCandidates
+    .map((r) => (r.codeItem ? itemCenterX(r.codeItem) : null))
+    .filter((v): v is number => v !== null);
+  const timeXs = rowCandidates.flatMap((r) => r.timeItems.map((t) => itemCenterX(t.item)));
+  const medianCodeX = median(codeXs);
+  const medianTimeX = median(timeXs);
+
+  const isRtl =
+    medianCodeX !== null && medianTimeX !== null
+      ? medianCodeX > medianTimeX
+      : headerLayer1
+        ? (() => {
+            const sat = headerLayer1.dayColumns.find((d) => d.day === "SATURDAY");
+            const fri = headerLayer1.dayColumns.find((d) => d.day === "FRIDAY");
+            return sat && fri ? sat.centerX > fri.centerX : true;
+          })()
+        : true;
+
+  // Locate credits & time boundary items across all rows for Layer 2 geometric reconstruction
+  const creditsXs: number[] = [];
+  const creditsEdgesTowardDays: number[] = [];
+  const timeEdgesTowardDays: number[] = [];
+
+  for (const row of rowCandidates) {
+    const rowCodeX = row.codeItem ? itemCenterX(row.codeItem) : medianCodeX;
+    const rowTimeCenters = row.timeItems.map((t) => itemCenterX(t.item));
+    const rowTimeEdgeTowardCode =
+      row.timeItems.length > 0
+        ? isRtl
+          ? Math.max(...row.timeItems.map((t) => t.item.x + Math.max(0, t.item.width)))
+          : Math.min(...row.timeItems.map((t) => t.item.x))
+        : null;
+
+    if (rowTimeEdgeTowardCode !== null) {
+      timeEdgesTowardDays.push(rowTimeEdgeTowardCode);
+    }
+
+    // Identify CRN, Section, and Credits tokens on this row by relative X
+    for (const item of row.line.items) {
+      const clean = normalizeArabicDigits(item.str).trim();
+      if (!clean) continue;
+      if (item === row.codeItem || item === row.typeItem) continue;
+      if (row.timeItems.some((t) => t.item === item)) continue;
+
+      const cx = itemCenterX(item);
+
+      // CRN: 4–6 digits on the side of courseCode opposite from times
+      if (!row.crnItem && /^\d{4,6}$/.test(clean) && !isLikelyCalendarYear(clean)) {
+        const onCrnSide =
+          rowCodeX === null ||
+          (isRtl ? cx >= rowCodeX - 5 : cx <= rowCodeX + 5);
+        if (onCrnSide) {
+          row.crnItem = item;
+          continue;
+        }
+      }
+
+      // Section: 2–3 digits near courseCode (on the times side of courseCode)
+      if (!row.sectionItem && /^\d{2,3}$/.test(clean) && rowCodeX !== null) {
+        const towardTimes = isRtl ? cx < rowCodeX : cx > rowCodeX;
+        const nearCode = Math.abs(cx - rowCodeX) <= 95;
+        if (towardTimes && nearCode) {
+          row.sectionItem = item;
+          continue;
+        }
+      }
+
+      // Credits: single digit 0..6 (or decimal 0.0..6.0) strictly between courseCode and times
+      if (/^[0-6](?:\.\d)?$/.test(clean) && rowCodeX !== null && rowTimeCenters.length > 0) {
+        const timeBoundary = isRtl
+          ? Math.max(...rowTimeCenters)
+          : Math.min(...rowTimeCenters);
+        const betweenCodeAndTime = isRtl
+          ? cx < rowCodeX - 20 && cx > timeBoundary + 20
+          : cx > rowCodeX + 20 && cx < timeBoundary - 20;
+        if (betweenCodeAndTime) {
+          // Prefer the credit token closest to courseName/code side (before weekday zone)
+          const existingCred = row.creditsItem;
+          if (
+            !existingCred ||
+            (isRtl ? cx > itemCenterX(existingCred) : cx < itemCenterX(existingCred))
+          ) {
+            row.creditsItem = item;
+          }
+        }
+      }
+    }
+
+    if (row.creditsItem) {
+      creditsXs.push(itemCenterX(row.creditsItem));
+      creditsEdgesTowardDays.push(
+        isRtl
+          ? row.creditsItem.x
+          : row.creditsItem.x + Math.max(0, row.creditsItem.width),
+      );
+    }
+  }
+
+  // Resolve 7-day columns: use Layer 1 if complete (7 days), otherwise Layer 2 geometric bins
+  let dayColumns: ClassicDayColumn[] = [];
+  let zoneMinX = 0;
+  let zoneMaxX = 0;
+  const otherColumns = new Map<string, number>(headerLayer1?.otherColumns ?? []);
+
+  if (headerLayer1 && headerLayer1.dayColumns.length === 7) {
+    dayColumns = headerLayer1.dayColumns;
+    zoneMinX = headerLayer1.zoneMinX;
+    zoneMaxX = headerLayer1.zoneMaxX;
+  } else {
+    const medCredEdge = median(creditsEdgesTowardDays) ?? otherColumns.get("credits") ?? null;
+    const medTimeEdge = median(timeEdgesTowardDays);
+
+    if (medCredEdge !== null && medTimeEdge !== null) {
+      const rawMin = Math.min(medCredEdge, medTimeEdge);
+      const rawMax = Math.max(medCredEdge, medTimeEdge);
+      const span = rawMax - rawMin;
+      if (span >= 35) {
+        // Trim a small 4pt padding from credits/time edges to form the clean 7-day band
+        const pad = Math.min(6, span * 0.04);
+        zoneMinX = rawMin + pad;
+        zoneMaxX = rawMax - pad;
+        dayColumns = buildEqualWeekdayBins(zoneMinX, zoneMaxX, isRtl);
+      }
+    }
+
+    // If Layer 2 geometric band couldn't be formed, fall back to partial Layer 1 if available
+    if (dayColumns.length === 0 && headerLayer1 && headerLayer1.dayColumns.length >= 4) {
+      dayColumns = headerLayer1.dayColumns;
+      zoneMinX = headerLayer1.zoneMinX;
+      zoneMaxX = headerLayer1.zoneMaxX;
+    }
+  }
+
+  // If neither header nor any course row was detected, report UNSUPPORTED_OR_SCANNED_PDF
+  if (rowCandidates.length === 0 && dayColumns.length === 0) {
     return {
       source: "PDF_CLASSIC_GRID",
       metadata: {
@@ -1080,85 +2267,93 @@ function parseClassicGridPdf(
       entries: [],
       warnings: [
         ...initialWarnings,
-        { code: "UNSUPPORTED_OR_SCANNED_PDF", detail: "Could not locate Classic schedule weekday columns" },
+        {
+          code: "UNSUPPORTED_OR_SCANNED_PDF",
+          detail: "Could not locate Classic schedule weekday columns or course rows",
+        },
       ],
     };
   }
 
-  const { dayColumns, headerPage, headerY, zoneMinX, zoneMaxX, otherColumns } = headerInfo;
-
-  // Data lines below the header
-  const dataLines = allLines.filter((line) => {
-    if (line.page < headerPage) return false;
-    if (line.page === headerPage && line.y >= headerY - 8) return false;
-    const norm = normalizeArabicForMatch(line.text);
-    if (!norm) return false;
-    if (/ssome\.uoh\.edu\.sa|ywlkssch/i.test(line.text)) return false;
-    if (norm.includes("ساعات التسجيل") || norm.includes("الرقم الجامعي")) return false;
-    if (norm.includes("السبت") && norm.includes("الاحد") && norm.includes("الاثنين")) return false;
-    return true;
-  });
+  // Assign each graphic checkmark (painted image / small vector path from getOperatorList)
+  // falling inside [zoneMinX, zoneMaxX] to its single closest course row within ±8pt vertically.
+  const graphicDaysByRowIdx = new Map<number, Set<ScheduleDayOfWeek>>();
+  if (dayColumns.length > 0 && graphicMarks.length > 0 && rowCandidates.length > 0) {
+    for (const mark of graphicMarks) {
+      if (mark.cx < zoneMinX || mark.cx > zoneMaxX) continue;
+      let bestRowIdx = -1;
+      let bestDistY = 8.0001;
+      for (let i = 0; i < rowCandidates.length; i++) {
+        const cand = rowCandidates[i];
+        if (cand.line.page !== mark.page) continue;
+        const dy = Math.abs(mark.cy - cand.line.y);
+        if (dy < bestDistY) {
+          bestDistY = dy;
+          bestRowIdx = i;
+        }
+      }
+      if (bestRowIdx >= 0) {
+        const day = nearestDayColumn(mark.cx, dayColumns);
+        const set = graphicDaysByRowIdx.get(bestRowIdx) ?? new Set<ScheduleDayOfWeek>();
+        set.add(day);
+        graphicDaysByRowIdx.set(bestRowIdx, set);
+      }
+    }
+  }
 
   const entries: ParsedScheduleEntry[] = [];
   let rowCounter = 0;
 
-  for (const line of dataLines) {
+  rowCandidates.forEach((cand, rowIdx) => {
+    const { line, courseCode, timeItems, typeItem, crnItem, sectionItem, creditsItem } = cand;
     const cleanLine = normalizeArabicDigits(line.text);
-    const codeMatch = /([A-Za-z]{2,6})\s*[-_]\s*(\d{2,4}[A-Za-z]?)/.exec(cleanLine) ??
-      /\b([A-Za-z]{2,6})\s+(\d{3,4}[A-Za-z]?)\b/.exec(cleanLine);
-    const timeMatches = [...cleanLine.matchAll(/\b(\d{1,2}:\d{2})\b/g)];
-    const crnMatch = /\b(\d{4,6})\b/.exec(cleanLine);
 
-    // Must look like a schedule row (has course code, CRN, or time pair)
-    if (!codeMatch && !crnMatch && timeMatches.length < 2) {
-      // Continuation line of previous course name?
-      if (entries.length > 0 && hasArabicChars(line.text) && line.text.length <= 80) {
-        const last = entries[entries.length - 1];
-        if (!last.courseName.includes(line.text.trim())) {
-          last.courseName = `${last.courseName} ${line.text.trim()}`.slice(0, 200);
-        }
-      }
-      continue;
-    }
-
-    const courseCode = codeMatch ? normalizeCourseCode(`${codeMatch[1]} ${codeMatch[2]}`) : null;
-
-    // Parse 24h start/end minutes directly
+    // Start & end time (24h direct)
     let startMinute: number | null = null;
     let endMinute: number | null = null;
-    if (timeMatches.length >= 2) {
-      try {
-        const m1 = parseTime24hToMinute(timeMatches[0][1]);
-        const m2 = parseTime24hToMinute(timeMatches[1][1]);
-        if (m1 !== m2) {
-          startMinute = Math.min(m1, m2);
-          endMinute = Math.max(m1, m2);
-        }
-      } catch {
-        // Keep null -> flagged with ROW_MISSING_TIME
+    if (timeItems.length >= 2) {
+      const mins = timeItems.map((t) => t.minute);
+      const minM = Math.min(...mins);
+      const maxM = Math.max(...mins);
+      if (maxM > minM) {
+        startMinute = minM;
+        endMinute = maxM;
       }
     }
 
-    // Separate items inside the 7-day checkbox zone vs metadata items
-    const matchedDaysSet = new Set<ScheduleDayOfWeek>();
+    // Font-agnostic checkmark detection:
+    // 1. Any non-whitespace text token inside [zoneMinX, zoneMaxX] (excluding known meta tokens).
+    // 2. Any graphic checkmark image/path matched to this row from `page.getOperatorList()`.
+    const matchedDaysSet = new Set<ScheduleDayOfWeek>(graphicDaysByRowIdx.get(rowIdx) ?? []);
     const nonDayItems: PdfTextItem[] = [];
 
     for (const item of line.items) {
-      const trimmed = item.str.trim();
+      const trimmed = item.str.replace(BIDI_INVISIBLE_RE, "").trim();
       if (!trimmed) continue;
+
+      const isKnownMetaToken =
+        item === cand.codeItem ||
+        item === typeItem ||
+        item === crnItem ||
+        item === sectionItem ||
+        item === creditsItem ||
+        timeItems.some((t) => t.item === item);
+
       const cx = itemCenterX(item);
-      if (cx >= zoneMinX && cx <= zoneMaxX) {
-        const cleanTok = normalizeArabicDigits(trimmed);
-        if (CHECKMARK_TOKEN_RE.test(cleanTok) || cleanTok.length <= 2) {
-          matchedDaysSet.add(nearestDayColumn(cx, dayColumns));
-          continue;
-        }
+      if (
+        !isKnownMetaToken &&
+        dayColumns.length > 0 &&
+        cx >= zoneMinX &&
+        cx <= zoneMaxX &&
+        !CLASSIC_TIME_RE.test(normalizeArabicDigits(trimmed))
+      ) {
+        matchedDaysSet.add(nearestDayColumn(cx, dayColumns));
+        continue;
       }
       nonDayItems.push(item);
     }
 
-    // Helper to pick item closest to a detected header column X
-    const findItemNearCol = (colKey: string, maxDist = 45): PdfTextItem | null => {
+    const findItemNearHeader = (colKey: string, maxDist = 45): PdfTextItem | null => {
       const targetX = otherColumns.get(colKey);
       if (targetX === undefined) return null;
       let best: PdfTextItem | null = null;
@@ -1173,68 +2368,163 @@ function parseClassicGridPdf(
       return best;
     };
 
-    const crnItem = findItemNearCol("crn", 45);
-    const crnRaw = crnItem ? normalizeArabicDigits(crnItem.str).trim() : null;
-    const crn = crnRaw && /^\d{4,6}$/.test(crnRaw) ? crnRaw : crnMatch?.[1] ?? null;
+    // CRN
+    const crnFromHeader = findItemNearHeader("crn", 45);
+    const crnCand =
+      crnItem?.str ??
+      crnFromHeader?.str ??
+      /\b(\d{4,6})\b/.exec(cleanLine)?.[1] ??
+      null;
+    const crnClean = crnCand ? normalizeArabicDigits(crnCand).trim() : null;
+    const crn = crnClean && /^\d{4,6}$/.test(crnClean) && !isLikelyCalendarYear(crnClean) ? crnClean : null;
 
-    const creditsItem = findItemNearCol("credits", 35);
+    // Credits
+    const credHeaderItem = findItemNearHeader("credits", 35);
+    const credSource = creditsItem ?? credHeaderItem;
     let creditHours: number | null = null;
-    if (creditsItem) {
-      const n = extractNumber(creditsItem.str);
+    if (credSource) {
+      const n = extractNumber(credSource.str);
       if (n !== null && n <= 12) creditHours = n;
     }
 
-    const buildingItem = findItemNearCol("building", 45);
-    const building =
-      buildingItem?.str.trim().slice(0, 80) ??
-      (/\b([A-Z]{2,6}-[A-Z0-9]{1,4})\b/.exec(cleanLine)?.[1] ?? null);
+    // Building & Room: two tokens between times and sessionType (or via Layer 1 header X)
+    let building: string | null = null;
+    let room: string | null = null;
 
-    const roomItem = findItemNearCol("room", 35);
-    const room = roomItem?.str.trim().slice(0, 40) ?? null;
+    const bldHeaderItem = findItemNearHeader("building", 45);
+    const roomHeaderItem = findItemNearHeader("room", 35);
+    if (bldHeaderItem) building = bldHeaderItem.str.trim().slice(0, 80);
+    if (roomHeaderItem) room = roomHeaderItem.str.trim().slice(0, 40);
 
-    const sectionItem = findItemNearCol("section", 35);
+    if ((!building || !room) && timeItems.length > 0) {
+      const outerTimeX = isRtl
+        ? Math.min(...timeItems.map((t) => itemCenterX(t.item)))
+        : Math.max(...timeItems.map((t) => itemCenterX(t.item)));
+      const typeX = typeItem ? itemCenterX(typeItem) : null;
+
+      const locCandidates = nonDayItems
+        .filter((item) => {
+          if (
+            item === cand.codeItem ||
+            item === crnItem ||
+            item === sectionItem ||
+            item === creditsItem ||
+            item === typeItem
+          ) {
+            return false;
+          }
+          if (timeItems.some((t) => t.item === item)) return false;
+          const cx = itemCenterX(item);
+          if (isRtl) {
+            if (cx >= outerTimeX - 2) return false;
+            if (typeX !== null && cx <= typeX + 2) return false;
+          } else {
+            if (cx <= outerTimeX + 2) return false;
+            if (typeX !== null && cx >= typeX - 2) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => (isRtl ? itemCenterX(b) - itemCenterX(a) : itemCenterX(a) - itemCenterX(b)));
+
+      if (!building && locCandidates[0]) {
+        building = locCandidates[0].str.trim().slice(0, 80);
+      }
+      if (!room && locCandidates[1]) {
+        room = locCandidates[1].str.trim().slice(0, 40);
+      }
+    }
+
+    if (!building) {
+      const bMatch = /\b([A-Z]{2,6}-[A-Z0-9]{1,4})\b/.exec(cleanLine);
+      if (bMatch && normalizeCourseCode(bMatch[1]) !== courseCode) {
+        building = bMatch[1];
+      }
+    }
+
+    // Section
+    const secHeaderItem = findItemNearHeader("section", 35);
+    const secSource = sectionItem ?? secHeaderItem;
     let section: string | null = null;
-    if (sectionItem) {
-      const s = normalizeArabicDigits(sectionItem.str).trim();
+    if (secSource) {
+      const s = normalizeArabicDigits(secSource.str).trim();
       if (/^\d{1,4}$/.test(s)) section = s;
     }
     if (!section) {
-      // Fallback: find a 2-3 digit token distinct from CRN and room
       const secCandidates = [...cleanLine.matchAll(/\b(\d{2,3})\b/g)]
         .map((m) => m[1])
         .filter((v) => v !== crn && v !== room);
       section = secCandidates[0] ?? null;
     }
 
-    const typeItem = findItemNearCol("type", 50);
+    // Session Type
+    const typeHeaderItem = findItemNearHeader("type", 50);
     const sessionType = parseSessionTypeFromText(
-      typeItem?.str ?? cleanLine,
+      typeItem?.str ?? typeHeaderItem?.str ?? cleanLine,
       creditHours,
     );
 
-    // Course name: prefer Arabic items outside day zone (and not matching type/building)
-    const arabicNameItems = nonDayItems.filter((item) => {
-      const s = item.str.trim();
-      if (!hasArabicChars(s)) return false;
-      const n = normalizeArabicForMatch(s);
-      if (n === "محاضره" || n === "معمل" || n === "مختبر" || n === "نظري" || n === "عملي") {
+    // Course Name: tokens between section/code and credits (or Arabic tokens outside day zone)
+    const leftBound =
+      creditsItem && (sectionItem || cand.codeItem)
+        ? Math.min(itemCenterX(creditsItem), itemCenterX((sectionItem ?? cand.codeItem)!))
+        : null;
+    const rightBound =
+      creditsItem && (sectionItem || cand.codeItem)
+        ? Math.max(itemCenterX(creditsItem), itemCenterX((sectionItem ?? cand.codeItem)!))
+        : null;
+
+    let nameItems = nonDayItems.filter((item) => {
+      if (
+        item === cand.codeItem ||
+        item === crnItem ||
+        item === sectionItem ||
+        item === creditsItem ||
+        item === typeItem ||
+        item === bldHeaderItem ||
+        item === roomHeaderItem ||
+        timeItems.some((t) => t.item === item)
+      ) {
         return false;
       }
-      return true;
+      if (leftBound !== null && rightBound !== null) {
+        const cx = itemCenterX(item);
+        return cx > leftBound + 2 && cx < rightBound - 2;
+      }
+      const s = item.str.trim();
+      if (!hasArabicChars(s)) return false;
+      return !matchesArabicKeyword(s, ["محاضرة", "معمل", "مختبر", "نظري", "عملي"]);
     });
+
+    if (nameItems.length === 0) {
+      nameItems = nonDayItems.filter((item) => {
+        const s = item.str.trim();
+        if (!hasArabicChars(s)) return false;
+        return !matchesArabicKeyword(s, ["محاضرة", "معمل", "مختبر", "نظري", "عملي"]);
+      });
+    }
+
+    const contLines = continuationLinesByRowIndex.get(rowIdx) ?? [];
+    const baseName = joinVisualLineItems(nameItems);
+    const contText = contLines.map((l) => l.text).join(" ").trim();
     const courseName =
-      joinVisualLineItems(arabicNameItems) ||
+      [baseName, contText].filter(Boolean).join(" ").trim() ||
       courseCode ||
       (crn ? `CRN ${crn}` : "Untitled Course");
 
+    // Preserve row even when no day checkmark was readable (needsReview = true, ROW_MISSING_DAY)
     const days: Array<ScheduleDayOfWeek | null> =
       matchedDaysSet.size > 0 ? [...matchedDaysSet] : [null];
+    const missingLocation = !building?.trim() && !room?.trim();
 
     for (const dayOfWeek of days) {
       const reviewReasons: string[] = [];
       if (!dayOfWeek) reviewReasons.push("ROW_MISSING_DAY");
       if (startMinute === null || endMinute === null || endMinute <= startMinute) {
         reviewReasons.push("ROW_MISSING_TIME");
+      }
+      const blockingNeedsReview = reviewReasons.length > 0;
+      if (missingLocation) {
+        reviewReasons.push("ROW_MISSING_LOCATION");
       }
 
       entries.push({
@@ -1252,11 +2542,11 @@ function parseClassicGridPdf(
         building,
         room,
         instructor: null,
-        needsReview: reviewReasons.length > 0,
+        needsReview: blockingNeedsReview,
         reviewReasons,
       });
     }
-  }
+  });
 
   return finalizeParseResult({
     source: "PDF_CLASSIC_GRID",
@@ -1311,8 +2601,24 @@ function finalizeParseResult(params: {
     });
   }
 
+  const missingLocationCount = params.entries.filter(
+    (e) => !e.campus?.trim() && !e.building?.trim() && !e.room?.trim(),
+  ).length;
+  if (missingLocationCount > 0) {
+    warnings.push({
+      code: "ROW_MISSING_LOCATION",
+      detail: `${missingLocationCount} session(s) have no room/building — mark as Online if remote`,
+    });
+  }
+
   const validEntries = params.entries.filter(
-    (e): e is ParsedScheduleEntry & { dayOfWeek: ScheduleDayOfWeek; startMinute: number; endMinute: number } =>
+    (
+      e,
+    ): e is ParsedScheduleEntry & {
+      dayOfWeek: ScheduleDayOfWeek;
+      startMinute: number;
+      endMinute: number;
+    } =>
       e.dayOfWeek !== null &&
       e.startMinute !== null &&
       e.endMinute !== null &&
@@ -1340,13 +2646,136 @@ function finalizeParseResult(params: {
   };
 }
 
+// ─── PDF Operator-List CTM Graphic Mark Extractor ───────────────────────────
+
+type AffineMatrix = [number, number, number, number, number, number];
+
+function multiplyAffine(m1: AffineMatrix, m2: AffineMatrix): AffineMatrix {
+  return [
+    m1[0] * m2[0] + m1[2] * m2[1],
+    m1[1] * m2[0] + m1[3] * m2[1],
+    m1[0] * m2[2] + m1[2] * m2[3],
+    m1[1] * m2[2] + m1[3] * m2[3],
+    m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
+    m1[1] * m2[4] + m1[3] * m2[5] + m1[5],
+  ];
+}
+
+interface PdfOpsConstants {
+  save: number;
+  restore: number;
+  transform: number;
+  paintImageXObject: number;
+  paintInlineImageXObject: number;
+  paintImageMaskXObject: number;
+  constructPath: number;
+  rectangle: number;
+}
+
+/**
+ * Lightweight CTM (Current Transformation Matrix) walker over `page.getOperatorList()`
+ * to locate small icon-sized image XObjects or non-rectangle vector checkmark paths (3..28pt).
+ */
+async function extractPageGraphicMarks(
+  page: {
+    getOperatorList: () => Promise<{ fnArray: number[]; argsArray: unknown[] }>;
+  },
+  pageNum: number,
+  ops: PdfOpsConstants,
+): Promise<PdfGraphicMark[]> {
+  const marks: PdfGraphicMark[] = [];
+  try {
+    const opList = await page.getOperatorList();
+    let ctm: AffineMatrix = [1, 0, 0, 1, 0, 0];
+    const stack: AffineMatrix[] = [];
+
+    for (let i = 0; i < opList.fnArray.length; i++) {
+      const fn = opList.fnArray[i];
+      const args = opList.argsArray[i];
+
+      if (fn === ops.save) {
+        stack.push([...ctm]);
+      } else if (fn === ops.restore) {
+        ctm = stack.pop() ?? [1, 0, 0, 1, 0, 0];
+      } else if (fn === ops.transform && Array.isArray(args) && args.length >= 6) {
+        const nextM: AffineMatrix = [
+          Number(args[0]),
+          Number(args[1]),
+          Number(args[2]),
+          Number(args[3]),
+          Number(args[4]),
+          Number(args[5]),
+        ];
+        if (nextM.every((n) => Number.isFinite(n))) {
+          ctm = multiplyAffine(ctm, nextM);
+        }
+      } else if (
+        fn === ops.paintImageXObject ||
+        fn === ops.paintInlineImageXObject ||
+        fn === ops.paintImageMaskXObject
+      ) {
+        const width = Math.hypot(ctm[0], ctm[1]);
+        const height = Math.hypot(ctm[2], ctm[3]);
+        if (width >= 3 && width <= 28 && height >= 3 && height <= 28) {
+          const cx = ctm[4] + (ctm[0] + ctm[2]) / 2;
+          const cy = ctm[5] + (ctm[1] + ctm[3]) / 2;
+          if (Number.isFinite(cx) && Number.isFinite(cy)) {
+            marks.push({ page: pageNum, cx, cy, width, height });
+          }
+        }
+      } else if (fn === ops.constructPath && Array.isArray(args) && args.length >= 2) {
+        const pathOps = Array.isArray(args[0]) ? (args[0] as number[]) : null;
+        const coords = Array.isArray(args[1]) ? (args[1] as number[]) : null;
+        // Skip pure single-rectangle cell borders; inspect non-rectangle icon/checkmark vector paths
+        if (
+          pathOps &&
+          coords &&
+          coords.length >= 4 &&
+          pathOps.some((op) => op !== ops.rectangle)
+        ) {
+          let minX = Infinity;
+          let maxX = -Infinity;
+          let minY = Infinity;
+          let maxY = -Infinity;
+          for (let j = 0; j + 1 < coords.length; j += 2) {
+            const rx = Number(coords[j]);
+            const ry = Number(coords[j + 1]);
+            if (!Number.isFinite(rx) || !Number.isFinite(ry)) continue;
+            const px = ctm[0] * rx + ctm[2] * ry + ctm[4];
+            const py = ctm[1] * rx + ctm[3] * ry + ctm[5];
+            if (px < minX) minX = px;
+            if (px > maxX) maxX = px;
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+          }
+          const width = maxX - minX;
+          const height = maxY - minY;
+          if (width >= 3 && width <= 28 && height >= 3 && height <= 28) {
+            marks.push({
+              page: pageNum,
+              cx: (minX + maxX) / 2,
+              cy: (minY + maxY) / 2,
+              width,
+              height,
+            });
+          }
+        }
+      }
+    }
+  } catch {
+    // Non-fatal: graphic mark fallback is best-effort
+  }
+  return marks;
+}
+
 // ─── Main Entry Points ───────────────────────────────────────────────────────
 
-/** Pure parser accepting pre-extracted PDF text items (used directly in unit tests). */
+/** Pure parser accepting pre-extracted PDF text items and optional graphic marks (used in unit tests). */
 export function parseUohScheduleItems(
   items: readonly PdfTextItem[],
   pageCount: number,
   initialWarnings: SchedulePdfWarning[] = [],
+  graphicMarks: readonly PdfGraphicMark[] = [],
 ): ParseSchedulePdfResult {
   const source = detectSchedulePdfFormat(items);
   if (!source) {
@@ -1367,12 +2796,13 @@ export function parseUohScheduleItems(
   if (source === "PDF_SSB_DETAIL") {
     return parseSsbDetailPdf(items, pageCount, initialWarnings);
   }
-  return parseClassicGridPdf(items, pageCount, initialWarnings);
+  return parseClassicGridPdf(items, pageCount, initialWarnings, graphicMarks);
 }
 
 /**
  * Parses an uploaded University of Ha'il schedule PDF buffer (Banner 9 SSB Detail or
- * Banner Classic Grid) using coordinate-aware text extraction via `unpdf`.
+ * Banner Classic Grid) using coordinate-aware text extraction and operator-list checkmark
+ * detection via `unpdf`.
  * Never throws on unsupported/scanned PDFs — returns `UNSUPPORTED_OR_SCANNED_PDF` warning instead.
  */
 export async function parseUohSchedulePdf(
@@ -1383,6 +2813,18 @@ export async function parseUohSchedulePdf(
 
   try {
     pdf = await getDocumentProxy(data);
+    const pdfjs = await getResolvedPDFJS();
+    const opsConstants: PdfOpsConstants = {
+      save: pdfjs.OPS.save,
+      restore: pdfjs.OPS.restore,
+      transform: pdfjs.OPS.transform,
+      paintImageXObject: pdfjs.OPS.paintImageXObject,
+      paintInlineImageXObject: pdfjs.OPS.paintInlineImageXObject,
+      paintImageMaskXObject: pdfjs.OPS.paintImageMaskXObject,
+      constructPath: pdfjs.OPS.constructPath,
+      rectangle: pdfjs.OPS.rectangle,
+    };
+
     const pageCount = pdf.numPages;
     const pagesToRead = Math.min(pageCount, MAX_PDF_PAGES);
     const initialWarnings: SchedulePdfWarning[] = [];
@@ -1395,6 +2837,8 @@ export async function parseUohSchedulePdf(
     }
 
     const items: PdfTextItem[] = [];
+    const graphicMarks: PdfGraphicMark[] = [];
+
     for (let pageNum = 1; pageNum <= pagesToRead; pageNum++) {
       const page = await pdf.getPage(pageNum);
       const textContent = await page.getTextContent();
@@ -1418,9 +2862,12 @@ export async function parseUohSchedulePdf(
           }
         }
       }
+
+      const pageMarks = await extractPageGraphicMarks(page, pageNum, opsConstants);
+      graphicMarks.push(...pageMarks);
     }
 
-    return parseUohScheduleItems(items, pageCount, initialWarnings);
+    return parseUohScheduleItems(items, pageCount, initialWarnings, graphicMarks);
   } catch {
     return {
       source: null,

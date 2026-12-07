@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   BookOpen,
@@ -42,28 +44,35 @@ import { ManualClassDialog } from "./_components/ManualClassDialog";
 
 export default function SchedulePage() {
   const s = useSchedulePage();
+  const router = useRouter();
   const { t, lang, dir } = s;
+
+  useEffect(() => {
+    if (!s.authLoading && s.user && !s.isStudent) {
+      router.replace("/transport");
+    }
+  }, [router, s.authLoading, s.isStudent, s.user]);
 
   if (s.authLoading || s.loading) {
     return <SchedulePageSkeleton />;
   }
 
-  // Non-student roles (ADMIN / STAFF) see a clear informational state instead of a raw 403
+  // Non-student roles (ADMIN / STAFF) redirect cleanly to /transport (with manual fallback button)
   if (!s.isStudent) {
     return (
       <div className="mx-auto max-w-[1200px] space-y-5" data-testid="schedule-staff-notice">
         <PageHeader title={t("class_schedule")} subtitle={t("sched_page_subtitle")} />
         <EmptyState
-          icon={CalendarDays}
+          icon={Bus}
           title={t("sched_staff_view_title")}
           description={t("sched_staff_view_desc")}
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
               <Button asChild variant="pillPrimary">
-                <Link href="/">{t("dashboard")}</Link>
+                <Link href="/transport">{t("transport_and_schedules")}</Link>
               </Button>
               <Button asChild variant="pillSecondary">
-                <Link href="/students">{t("students")}</Link>
+                <Link href="/">{t("dashboard")}</Link>
               </Button>
             </div>
           }

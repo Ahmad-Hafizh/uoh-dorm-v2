@@ -16,7 +16,7 @@
 Menyediakan platform manajemen asrama mahasiswa internasional terpadu yang sepenuhnya berbasis **API + PostgreSQL (Neon)** untuk mengelola data kependudukan mahasiswa, validitas dokumen (Paspor & Iqomah/Visa Pelajar), layanan permintaan dokumen resmi (*Watsa'iq*), perizinan keluar/cuti (*Permissions*) dengan verifikasi geofence GPS, tiket pengaduan/helpdesk (*Complaints*), pengumuman (*Announcements*) dengan bukti baca (*read receipts*), serta formulir digital & presensi QR/GPS (*Forms*).
 
 ### Peningkatan Arsitektur `v1` → `v2`
-- **100% API + PostgreSQL (Tanpa Demo JSON Store / Dual-Write):** Menghapus total arsitektur hybrid Hono JSON store dan bridge cookie `demo_user` dari `v1`; seluruh 53 route API membaca dan menulis langsung ke Neon PostgreSQL melalui **Prisma v7 (`7.10.1`)** dan `@prisma/adapter-pg`.
+- **100% API + PostgreSQL (Tanpa Demo JSON Store / Dual-Write):** Menghapus total arsitektur hybrid Hono JSON store dan bridge cookie `demo_user` dari `v1`; seluruh 61 route API membaca dan menulis langsung ke Neon PostgreSQL melalui **Prisma v7 (`7.10.1`)** dan `@prisma/adapter-pg`.
 - **Autentikasi & Otorisasi Kuat (Better Auth `1.7.26`):** Login dual-identifier (`username` digit University ID untuk mahasiswa, `email` untuk staf/admin), karantina wajib ganti password awal (`mustChangePassword`), dan verifikasi sesi langsung ke database (`disableCookieCache: true`) pada setiap endpoint API.
 - **Pluggable File Storage:** Metadata terpusat di tabel `FileRecord` dengan adapter `local` atau `gdrive`, verifikasi *magic bytes*, kuota penyimpanan per mahasiswa, kontrol akses anti-IDOR, dan pembersihan otomatis file yang tidak lagi direferensikan.
 - **Unified Documents Catalog + Student Vault:** Katalog tipe dokumen terpadu untuk dokumen milik mahasiswa maupun layanan pengajuan dokumen resmi, dengan *auto-delivery* ke vault saat permintaan `COMPLETED` dan partial unique index PostgreSQL untuk mencegah permintaan duplikat aktif.
@@ -70,6 +70,11 @@ Role disimpan dalam huruf besar di basis data (`Role`: `ADMIN`, `STAFF`, `STUDEN
 | Settings — Print/System (`GET/PATCH /api/settings/system`) | ✅ / ✅ | ✅ / ✅ | ✅ / ❌ (`403`) | ❌ (`401`) |
 | Settings — Geofence, Permissions Note, Profile Edit Policy (`GET` / `PATCH`) | ✅ / ✅ | ✅ / ❌ (`403`) | ✅ / ❌ (`403`) | ❌ (`401`) |
 | Files — Upload & Download (`/api/files/*`) | ✅ (semua) | ✅ (semua) | ✅ (IDOR-scoped + kuota) | ❌ (`401`) |
+| Academic Terms — Baca (`GET /api/academic-terms`) | ✅ | ✅ | ✅ | ❌ (`401`) |
+| Academic Terms — Kelola (`POST /api/academic-terms`, `PATCH/DELETE /api/academic-terms/[id]`) | ✅ | ❌ (`403`) | ❌ (`403`) | ❌ (`401`) |
+| Student Schedule — Pribadi & Parse PDF (`GET/PUT/DELETE /api/schedules/me`, `POST /api/schedules/parse-pdf`) | ❌ (`403`) | ❌ (`403`) | ✅ (session-only) | ❌ (`401`) |
+| Student Schedule — Inspeksi Staf (`GET /api/schedules/[studentId]`) | ✅ | ✅ | ❌ (`403`) | ❌ (`401`) |
+| Transport Analytics & Excel Export (`GET /api/schedules/transport-analytics`, `.../export`) | ✅ | ✅ | ❌ (`403`) | ❌ (`401`) |
 
 ---
 
@@ -79,7 +84,7 @@ Perlindungan halaman optimistik ditangani oleh `proxy.ts` (bukan batas keamanan 
 - **Open Routes:** `/f` (termasuk `/f/[id]`) terbuka untuk tamu dan pengguna login tanpa redirect.
 - **Public Guest-Only Routes:** `/login` (pengguna login dialihkan ke `/change-password` bila `mustChangePassword` aktif, atau ke `/`).
 - **Karantina Password Awal:** Pengguna dengan `mustChangePassword: true` dikunci ke `/change-password` hingga mengganti password.
-- **Role-Restricted Routes:** `/students` (`ADMIN`, `STAFF`), `/staff` (`ADMIN`), dan seluruh subpath `/forms/*` (`/forms/new`, `/forms/[id]`, `/forms/[id]/responses` → `ADMIN`, `STAFF`; sedangkan `/forms` tepat tetap dapat diakses `STUDENT`).
+- **Role-Restricted Routes:** `/students` (`ADMIN`, `STAFF`), `/staff` (`ADMIN`), `/transport` (`ADMIN`, `STAFF`; `STUDENT` dialihkan ke `/schedule`), dan seluruh subpath `/forms/*` (`/forms/new`, `/forms/[id]`, `/forms/[id]/responses` → `ADMIN`, `STAFF`; sedangkan `/forms` tepat tetap dapat diakses `STUDENT`).
 
 ### Peta Seluruh Halaman (`app/**/page.tsx`)
 
@@ -100,6 +105,8 @@ Perlindungan halaman optimistik ditangani oleh `proxy.ts` (bukan batas keamanan 
 | `/forms/[id]/responses` | `app/(app)/forms/[id]/responses/page.tsx` | `ADMIN`, `STAFF` | Tabel respons, grafik ringkasan, daftar *non-responders*, manual entry, cetak laporan A4, export `.xlsx` & `.csv` |
 | `/f/[id]` | `app/f/[id]/page.tsx` | Public / All Auth | Halaman pengisian publik/QR, verifikasi GPS geofence, tampilan kuota penuh, upload file (`file` field), dan edit respons mahasiswa |
 | `/profile` | `app/(app)/profile/page.tsx` | All Auth | Profil & status akun mahasiswa (tunduk pada `ProfileEditPolicy`), serta perubahan password mandiri |
+| `/schedule` | `app/(app)/schedule/page.tsx` | `STUDENT` (`ADMIN`/`STAFF` → `/transport`) | Jadwal kuliah mingguan mahasiswa, impor PDF UoH dual-format (Banner 9 SSB & Classic), input manual, toggle `needsTransport`, arsip PDF, dan export `.ics` reminder |
+| `/transport` | `app/(app)/transport/page.tsx` | `ADMIN`, `STAFF` (`STUDENT` → `/schedule`) | Analitik permintaan bus mingguan & per tanggal (integrasi izin `APPROVED`/`ACTIVE`), estimator armada, drill-down gelombang, kepatuhan mahasiswa, export Excel 4 sheet, dan manajemen `AcademicTerm` (`ADMIN`) |
 
 ---
 
@@ -196,13 +203,22 @@ Perlindungan halaman optimistik ditangani oleh `proxy.ts` (bukan batas keamanan 
   - `/api/settings/profile-permissions` (`GET` all auth; `PATCH` `ADMIN`): Kebijakan field profil yang boleh diedit mahasiswa (`ProfileEditPolicy`).
   - `/api/settings/geofence` & `/api/settings/permissions` (`GET` all auth; `PATCH` `ADMIN`): Koordinat/radius geofence asrama dan catatan persetujuan default izin keluar.
 
+### 4.11 Class Schedules, UoH PDF Import & Bus Transport Analytics (`/schedule`, `/transport`)
+- **Semester Akademik (`AcademicTerm`):** Dikelola oleh `ADMIN` melalui tab *Academic Terms* di `/transport`. Partial unique index PostgreSQL `academic_term_single_active_unique` menjamin paling banyak 1 semester aktif secara atomik; semester aktif atau yang masih memiliki jadwal mahasiswa tidak dapat dihapus (`409 Conflict`). Admin juga dapat menerbitkan pengumuman kategori `TRANSPORT` (*Announce Schedule Collection*) langsung via `POST /api/announcements`.
+- **Dual-Format UoH PDF Parser (`lib/schedule/pdf-parser.ts`, `POST /api/schedules/parse-pdf`):** Menggunakan `unpdf` (serverless-safe, `serverExternalPackages: ["unpdf"]`, maksimal 5 halaman, <= 2 MB, verifikasi magic bytes `%PDF-`, rate limit 10 req / 5 menit per user) dengan ekstraksi koordinat `(x, y)`:
+  - **Model A (`PDF_SSB_DETAIL` — Banner 9 SSB `reg.uoh.edu.sa`):** Berhenti sebelum ringkasan total jam / halaman visual grid (`هذا عرض عام لجدولك`), memecah multi-block pertemuan per CRN, mendisambiguasi rentang jam 12-jam Arab/RTL (`parseArabic12hRange`), dan memetakan 3 segmen lokasi (`campus`, `building`, `room`).
+  - **Model B (`PDF_CLASSIC_GRID` — Banner Classic `ssome.uoh.edu.sa`):** Memetakan 7 kolom hari berbasis koordinat `x`, cross-check `studentUniversityId` (`UNIVERSITY_ID_MISMATCH`), dan tetap mempertahankan baris tanpa centang terbaca dengan `needsReview: true` (`ROW_MISSING_DAY`) agar mahasiswa dapat melengkapi sebelum simpan.
+- **Halaman `/schedule` & Export `.ics` (`lib/schedule/ics.ts`):** Grid mingguan responsif (Minggu–Kamis otomatis meluas ke Jumat/Sabtu bila ada sesi) dengan deteksi overlap non-blocking, dialog import 3 langkah (Upload → Review editable → Simpan atomik + arsip `FileRecord` `kind: "schedule"`), tambah/edit kelas manual, toggle `needsTransport`, serta export kalender RFC 5545 `.ics` bertimezone `Asia/Riyadh` dengan `VALARM` 15 menit.
+- **Analitik Bus Admin/Staff (`/transport`, `lib/server/transport-analytics.ts`):** Mendukung mode **Weekly Pattern** dan **Specific Date** (otomatis menyaring mahasiswa dengan `Permission` `APPROVED`/`ACTIVE` pada tanggal target ke panel *Excluded — Approved Permissions*), filter gedung dinamis, bucketing **Bus Waves** vs **30-Min Slots**, pengaturan armada/gelombang lokal (`localStorage`), deteksi *Long Gap* (>= 180 menit), *Weekly Demand Heatmap*, *Wave Drill-Down Sheet*, inspeksi jadwal per mahasiswa (`GET /api/schedules/[studentId]`), dan export Excel 4 worksheet (`Summary & Waves`, `Weekly Matrix`, `Student Roster`, `Missing Schedules`).
+- **Integrasi Dashboard & Direktori:** Student Dashboard (`/`) menampilkan quick action `/schedule`, slim alert bila semester aktif belum punya jadwal, dan `TodayClassWidget` berbasis waktu `Asia/Riyadh`. Admin Dashboard (`/`) menampilkan `AdminTransportSummaryCard` (kepatuhan & puncak bus hari ini) dengan tautan langsung ke `/transport?tab=waves` dan `/transport?tab=compliance&filter=missing`. `StudentQuickViewDrawer` (`/students`) menampilkan ringkasan jadwal Minggu–Kamis mahasiswa.
+
 ---
 
 ## 5. Data Model & Database Schema
 
 Seluruh model didefinisikan pada `prisma/schema.prisma` dengan generator Prisma v7 (`provider = "prisma-client"`, output `../prisma/generated/prisma`) dan konfigurasi CLI di `prisma7.config.ts`.
 
-### Enums (10)
+### Enums (13)
 - `Role`: `ADMIN`, `STAFF`, `STUDENT`
 - `ResidenceStatus`: `INSIDE_SAKAN`, `OUTSIDE_SAKAN`
 - `AcademicStatus`: `ACTIVE`, `ON_LEAVE`
@@ -213,8 +229,11 @@ Seluruh model didefinisikan pada `prisma/schema.prisma` dengan generator Prisma 
 - `ComplaintPriority`: `LOW`, `MEDIUM`, `HIGH`, `URGENT`
 - `PermissionType`: `OUT_OF_TOWN`, `OVERNIGHT`, `VACATION`
 - `PermissionStatus`: `PENDING`, `APPROVED`, `ACTIVE`, `COMPLETED`, `REJECTED`, `CANCELLED`
+- `DayOfWeek`: `SUNDAY`, `MONDAY`, `TUESDAY`, `WEDNESDAY`, `THURSDAY`, `FRIDAY`, `SATURDAY`
+- `ScheduleSource`: `MANUAL`, `PDF_SSB_DETAIL`, `PDF_CLASSIC_GRID`
+- `ScheduleSessionType`: `LECTURE`, `LABORATORY`, `TUTORIAL`, `OTHER`
 
-### Models (17)
+### Models (23 — 20 Domain + 3 Better Auth)
 
 | Model (`@@map`) | Kunci & Relasi Utama | Catatan & Constraint Khusus |
 | :--- | :--- | :--- |
@@ -233,12 +252,15 @@ Seluruh model didefinisikan pada `prisma/schema.prisma` dengan generator Prisma 
 | `Complaint` (`complaint`) | PK `id`; unique `ticketSeq` (autoincrement), `ticketNumber`; FK `categoryId (Restrict)`, `studentId (Cascade)`, `assignedToId (SetNull)` | `attachments String[]`, `status`, `priority` |
 | `ComplaintMessage` (`complaint_message`) | PK `id`; FK `complaintId (Cascade)`, `senderId (Cascade)` | `attachments String[]`, `isInternalNote` |
 | `Permission` (`permission`) | PK `id`; FK `studentId (Cascade)`, `handledById (SetNull)` | `startDate`/`endDate (@db.Date)`, `startedAt`, `returnedAt`, koordinat & jarak return GPS |
+| `AcademicTerm` (`academic_term`) | PK `id`; unique `code`; 1:N `StudentSchedule` | **Partial Unique Index SQL:** `academic_term_single_active_unique` pada `("isActive") WHERE "isActive" = true` |
+| `StudentSchedule` (`student_schedule`) | PK `id`; FK `studentId → Student.userId (Cascade)`, `termId (Cascade)`, `sourceFileId → FileRecord (SetNull)`; 1:N `ScheduleEntry` | Unique `[studentId, termId]`; `needsTransport`, `source`, `totalCredits` (unik per CRN); index `[termId, needsTransport]`, `[sourceFileId]` |
+| `ScheduleEntry` (`schedule_entry`) | PK `id`; FK `scheduleId (Cascade)` | **Check Constraint SQL:** `schedule_entry_valid_minutes_check` (`0 <= startMinute < 1440`, `startMinute < endMinute <= 1440`); index `[scheduleId, dayOfWeek]`, `[dayOfWeek, startMinute]`, `[dayOfWeek, endMinute]`, `[building]` |
 | `FileRecord` (`file_record`) | PK `id`; FK `uploadedById → User (SetNull)` | `uploadedById` nullable (`onDelete: SetNull`, migrasi Wave 1) agar file sistem tidak terhapus saat staf dihapus |
 | `SystemSetting` (`system_setting`) | PK `id = "global"` | Pengaturan kop cetak, `profileEditPermissions`, `permissionGeofence`, `permissionDefaultApprovalNote` |
 | `Session`, `Account`, `Verification` | Tabel inti Better Auth (`session`, `account`, `verification`) | Token unik, cascade delete terhadap `User` |
 
 ### Pola Migrasi Prisma 7 (Neon `-pooler`)
-Terdapat **20 migrasi** terurut di `prisma/migrations/` (hingga `20261203130500_file_record_uploaded_by_set_null` dan `20261203134500_forms_quota_announce_edit_response`).
+Terdapat **21 migrasi** terurut di `prisma/migrations/` (hingga `20261206150213_add_student_schedules`).
 - **DILARANG** menjalankan `prisma db push` karena akan menghapus partial unique index raw SQL `document_request_active_unique` (dari migrasi `20261125210000_document_request_active_unique`).
 - Karena `DATABASE_URL` menggunakan endpoint Neon `-pooler` (PgBouncer), `prisma migrate dev` dapat tertahan saat membuat shadow database. Alur resmi membuat migrasi baru:
   1. Ubah `prisma/schema.prisma`.
@@ -250,7 +272,7 @@ Terdapat **20 migrasi** terurut di `prisma/migrations/` (hingga `20261203130500_
 
 ## 6. API Contract & Security Boundaries
 
-### Ringkasan Seluruh Endpoint API (53 Route)
+### Ringkasan Seluruh Endpoint API (61 Route)
 
 | Endpoint | Methods | Role Guard | Perilaku Ringkas |
 | :--- | :--- | :--- | :--- |
@@ -308,6 +330,13 @@ Terdapat **20 migrasi** terurut di `prisma/migrations/` (hingga `20261203130500_
 | `/api/settings/geofence` | `GET`, `PATCH` | `GET`: All Auth; `PATCH`: `ADMIN` | Konfigurasi geofence asrama untuk return check-in izin |
 | `/api/settings/permissions` | `GET`, `PATCH` | `GET`: All Auth; `PATCH`: `ADMIN` | Catatan persetujuan default untuk izin keluar |
 | `/api/settings/profile-permissions` | `GET`, `PATCH` | `GET`: All Auth; `PATCH`: `ADMIN` | Kebijakan `ProfileEditPolicy` mahasiswa |
+| `/api/academic-terms` | `GET`, `POST` | `GET`: All Auth; `POST`: `ADMIN` | Daftar semester akademik & `activeTerm`; buat semester baru dengan switch atomik `isActive` |
+| `/api/academic-terms/[id]` | `PATCH`, `DELETE` | `ADMIN` | Ubah/aktifkan semester secara atomik; hapus semester non-aktif yang tidak memiliki jadwal (`409` bila aktif/terpakai) |
+| `/api/schedules/me` | `GET`, `PUT`, `DELETE` | `STUDENT` | Baca, upsert atomik (replace entries + `assertFilesOwnedBy` + cleanup PDF lama), dan hapus jadwal pribadi mahasiswa (session-only) |
+| `/api/schedules/parse-pdf` | `POST` | `STUDENT` | Parsing in-memory PDF jadwal UoH (Model A Banner 9 SSB & Model B Classic Grid, <= 2 MB, `%PDF-`, rate limit 10/5m) |
+| `/api/schedules/[studentId]` | `GET` | `ADMIN`, `STAFF` | Inspeksi profil ringkas, jadwal lengkap, overlaps, dan ringkasan harian Minggu–Kamis mahasiswa (`hasLongGap >= 180m`) |
+| `/api/schedules/transport-analytics` | `GET` | `ADMIN`, `STAFF` | Agregasi permintaan bus, gelombang berangkat/pulang, estimasi armada, eksklusi `Permission` (`DATE`), heatmap mingguan, & kepatuhan |
+| `/api/schedules/transport-analytics/export` | `GET` | `ADMIN`, `STAFF` | Export workbook `.xlsx` 4 sheet (`Summary & Waves`, `Weekly Matrix`, `Student Roster`, `Missing Schedules`) via `lib/excel.ts` |
 
 ### Kontrol Keamanan Aktual
 - **CSRF & Content-Type Enforcement (`lib/server/http.ts`):** Wrapper `handle()` memeriksa kecocokan `Origin`/`Referer` terhadap host request & `BETTER_AUTH_URL` untuk seluruh mutasi; `readJson()` mewajibkan `application/json` (menolak `text/plain` simple CSRF).
@@ -325,15 +354,15 @@ Terdapat **20 migrasi** terurut di `prisma/migrations/` (hingga `20261203130500_
   - Kompresi gambar sisi klien (`browser-image-compression`) sebelum upload multipart.
   - Verifikasi *magic bytes* server-side (`detectAllowedMime` di `lib/server/files.ts`): hanya mengizinkan `image/jpeg`, `image/png`, `image/gif`, `image/webp`, dan `application/pdf` hingga **10 MB**.
   - Kuota per mahasiswa: maksimal **100 file** dan **150 MB** total.
-  - `ALLOWED_KINDS` mencakup `passport`, `iqomah`, `document`, `general`, `request_attachment`, `request_result`, `letterhead`, `logo`, `announcement`, `announcements`, `complaint`, `permission_ticket`, dan **`form`** (mahasiswa tidak dapat menandai upload sebagai `letterhead`, `logo`, atau `request_result`).
+  - `ALLOWED_KINDS` mencakup `passport`, `iqomah`, `document`, `general`, `request_attachment`, `request_result`, `letterhead`, `logo`, `announcement`, `announcements`, `complaint`, `permission_ticket`, `form`, dan **`schedule`** (khusus `application/pdf` <= 2 MB; mahasiswa tidak dapat menandai upload sebagai `letterhead`, `logo`, atau `request_result`).
   - Rollback otomatis menghapus blob storage jika penulisan baris `FileRecord` ke DB gagal.
 - **Pluggable Adapters (`lib/server/storage/`):**
   - `local.ts`: Penyimpanan disk lokal pada `LOCAL_UPLOAD_DIR` (default `.uploads`) dengan proteksi path traversal.
   - `gdrive.ts`: Streaming langsung ke Google Drive API (OAuth2 Refresh Token untuk Drive personal atau Service Account JWT untuk Shared Drive) dengan allowlist host HTTPS Google dan timeout per operasi.
 - **IDOR Download & Cleanup (`lib/server/files.ts`):**
-  - `requireAccessibleFile` mengembalikan uniform `404` bila mahasiswa mencoba mengakses file yang bukan miliknya/tidak tertaut pada dokumen, permintaan, pengumuman, komplain, atau izin miliknya.
-  - `removeFileIfUnreferenced` memeriksa referensi di 7 sumber (`studentDocument`, `documentRequest`, `announcement`, `complaint`, `complaintMessage`, `permission`, dan **`form_submission`**) sebelum menghapus `FileRecord` dan blob fisiknya.
-- **Excel Export Pipeline (`lib/excel.ts`):** Menggunakan `exceljs` (dynamic import agar bundle klien ringan) untuk membangun workbook `.xlsx` dengan header tebal berwarna & *frozen top row* (`ySplit: 1`), perhitungan lebar kolom otomatis (10–50 karakter), deteksi teks Arab otomatis untuk `readingOrder: "rtl"` dan perataan kanan (serta `views: [{ rightToLeft: true }]` pada mode bahasa Arab), dan sanitasi formula injection di setiap sel.
+  - `requireAccessibleFile` mengembalikan uniform `404` bila mahasiswa mencoba mengakses file yang bukan miliknya/tidak tertaut pada dokumen, permintaan, pengumuman, komplain, izin, atau jadwal kuliah miliknya.
+  - `removeFileIfUnreferenced` memeriksa referensi di 8 sumber (`studentDocument`, `documentRequest`, `announcement`, `complaint`, `complaintMessage`, `permission`, `studentSchedule`, dan `form_submission`) sebelum menghapus `FileRecord` dan blob fisiknya.
+- **Excel Export Pipeline (`lib/excel.ts`):** Menggunakan `exceljs` (dynamic import agar bundle klien ringan) untuk membangun workbook `.xlsx` tunggal maupun multi-worksheet (`buildMultiSheetExcelBuffer`) dengan header tebal berwarna & *frozen top row* (`ySplit: 1`), perhitungan lebar kolom otomatis (10–50 karakter), deteksi teks Arab otomatis untuk `readingOrder: "rtl"` dan perataan kanan (serta `views: [{ rightToLeft: true }]` pada mode bahasa Arab), dan sanitasi formula injection di setiap sel.
 - **Print Settings (`lib/print-settings.ts` & `components/shared/PrintSettingsDialog.tsx`):** Menyediakan fallback standar `DEFAULT_SYSTEM_SETTINGS` yang dibagikan ke Students Print Builder, Form Report Print, dan Document Dossier Print.
 
 ---
@@ -371,7 +400,7 @@ Versi terverifikasi langsung dari `package.json`:
 | **Styling** | `tailwindcss`, `@tailwindcss/turbopack`, `tw-animate-css` | `4.3.3` |
 | **Komponen UI** | Radix UI primitives (`@radix-ui/react-*`), `lucide-react`, `cmdk`, `sonner` | Radix v1–v2 / Lucide `0.516.0` |
 | **Drag & Drop / Map / QR** | `@dnd-kit/core`, `@dnd-kit/sortable`, `leaflet`, `qrcode` | DnD `6.3.1`/`10.0.0`, Leaflet `1.9.4`, QRCode `1.5.4` |
-| **Charts & Export** | `recharts`, `exceljs` | Recharts `3.6.0`, ExcelJS `^4.4.0` |
+| **Charts & Export** | `recharts`, `exceljs`, `unpdf` (`serverExternalPackages`) | Recharts `3.6.0`, ExcelJS `^4.4.0`, unpdf `^2.2.3` |
 | **Data & Validation** | `axios`, `@tanstack/react-query`, `react-hook-form`, `zod` | Axios `1.21.1`, RQ `5.108.0`, RHF `7.56.2`, Zod `4.6.7` |
 | **ORM & Database** | `prisma`, `@prisma/client`, `@prisma/adapter-pg`, `pg` (Neon PostgreSQL) | Prisma `7.10.1`, `pg` `8.23.1` |
 | **Authentication** | `better-auth` (`admin`, `username`, `nextCookies`) | `1.7.26` |

@@ -6,6 +6,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   FileUp,
+  Info,
+  Laptop,
   Loader2,
   Plus,
   Trash2,
@@ -18,6 +20,7 @@ import {
   ALL_DAYS,
   computeUniqueTotalCredits,
   formatMinuteTo24h,
+  isOnlineScheduleEntry,
   type ScheduleDayOfWeek,
 } from "@/lib/schedule/time";
 import {
@@ -75,6 +78,7 @@ const WARNING_KEY_MAP: Record<SchedulePdfWarningCode, string> = {
   CREDITS_MISMATCH: "sched_warn_credits_mismatch",
   ROW_MISSING_DAY: "sched_warn_row_missing_day",
   ROW_MISSING_TIME: "sched_warn_row_missing_time",
+  ROW_MISSING_LOCATION: "sched_warn_row_missing_location",
   SCHEDULE_OVERLAP: "sched_warn_schedule_overlap",
 };
 
@@ -105,7 +109,7 @@ export function ImportSchedulePdfDialog({
   hasExistingSchedule,
   onSaveImport,
 }: ImportSchedulePdfDialogProps) {
-  const { t, dir } = useI18n();
+  const { t, lang, dir } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [step, setStep] = useState<"upload" | "review">("upload");
@@ -172,6 +176,7 @@ export function ImportSchedulePdfDialog({
           room: e.room ?? "",
           instructor: e.instructor ?? "",
           color: "",
+          missingLocationHint: e.reviewReasons.includes("ROW_MISSING_LOCATION"),
         })),
       );
       setStep("review");
@@ -194,6 +199,26 @@ export function ImportSchedulePdfDialog({
     value: EditableScheduleRow[K],
   ) => {
     setRows((prev) => prev.map((r) => (r.tempId === tempId ? { ...r, [field]: value } : r)));
+  };
+
+  const toggleRowOnline = (tempId: string) => {
+    setRows((prev) =>
+      prev.map((r) => {
+        if (r.tempId !== tempId) return r;
+        const currentlyOnline = isOnlineScheduleEntry(r);
+        if (!currentlyOnline) {
+          const nextBuilding =
+            r.building && isOnlineScheduleEntry({ building: r.building }) ? r.building : "Online";
+          return { ...r, building: nextBuilding, room: "" };
+        }
+        return {
+          ...r,
+          building: isOnlineScheduleEntry({ building: r.building }) ? "" : r.building,
+          room: isOnlineScheduleEntry({ room: r.room }) ? "" : r.room,
+          campus: isOnlineScheduleEntry({ campus: r.campus }) ? "" : r.campus,
+        };
+      }),
+    );
   };
 
   const removeRow = (tempId: string) => {
@@ -230,6 +255,35 @@ export function ImportSchedulePdfDialog({
     }
   };
 
+  const formatWarningText = (w: { code: SchedulePdfWarningCode; detail?: string }): string => {
+    const base = t(WARNING_KEY_MAP[w.code]);
+    if (w.code === "ROW_MISSING_LOCATION") {
+      const countMatch = w.detail ? /(\d+)/.exec(w.detail) : null;
+      const count = countMatch ? Number(countMatch[1]) : rows.filter((r) => r.missingLocationHint).length;
+      if (count > 0) {
+        return base.replace("{count}", String(count));
+      }
+      return base.replace("{count}", "1");
+    }
+    if (w.code === "CREDITS_MISMATCH") {
+      const nums = w.detail ? [...w.detail.matchAll(/(\d+(?:\.\d+)?)/g)].map((m) => m[1]) : [];
+      if (nums.length >= 2) {
+        return `${base} (${nums[0]} / ${nums[1]})`;
+      }
+      return base;
+    }
+    if (w.code === "ROW_MISSING_DAY" || w.code === "ROW_MISSING_TIME" || w.code === "SCHEDULE_OVERLAP") {
+      const countMatch = w.detail ? /(\d+)/.exec(w.detail) : null;
+      if (countMatch) {
+        return `${base} (${countMatch[1]})`;
+      }
+      return base;
+    }
+    if (lang === "en" && w.detail) {
+      return `${base} (${w.detail})`;
+    }
+    return base;
+  };
   const formatLabel =
     parseResult?.source === "PDF_SSB_DETAIL"
       ? t("sched_format_ssb")
@@ -380,27 +434,30 @@ export function ImportSchedulePdfDialog({
             {/* Parser Warnings */}
             {parseResult && parseResult.warnings.length > 0 && (
               <div className="space-y-2">
-                {parseResult.warnings.map((w, idx) => (
-                  <Alert
-                    key={`${w.code}-${idx}`}
-                    variant={
-                      w.code === "UNSUPPORTED_OR_SCANNED_PDF" || w.code === "UNIVERSITY_ID_MISMATCH"
-                        ? "destructive"
-                        : "warning"
-                    }
-                    size="slim"
-                  >
-                    <AlertTriangle className="h-4 w-4" />
-                    <div className="text-xs">
-                      <span className="font-semibold">{t(WARNING_KEY_MAP[w.code])}</span>
-                      {w.detail && (
-                        <span className="ms-1.5 opacity-80" dir="ltr">
-                          ({w.detail})
-                        </span>
+                {parseResult.warnings.map((w, idx) => {
+                  const isInfoHint = w.code === "ROW_MISSING_LOCATION";
+                  const isError =
+                    w.code === "UNSUPPORTED_OR_SCANNED_PDF" || w.code === "UNIVERSITY_ID_MISMATCH";
+                  return (
+                    <Alert
+                      key={`${w.code}-${idx}`}
+                      variant={isError ? "destructive" : isInfoHint ? "default" : "warning"}
+                      size="slim"
+                      className={
+                        isInfoHint
+                          ? "border-sky-200 bg-sky-50/80 text-sky-900 [&>svg]:text-sky-600"
+                          : undefined
+                      }
+                    >
+                      {isInfoHint ? (
+                        <Info className="h-4 w-4" />
+                      ) : (
+                        <AlertTriangle className="h-4 w-4" />
                       )}
-                    </div>
-                  </Alert>
-                ))}
+                      <div className="text-xs font-medium">{formatWarningText(w)}</div>
+                    </Alert>
+                  );
+                })}
               </div>
             )}
 
@@ -436,6 +493,12 @@ export function ImportSchedulePdfDialog({
                   {rows.map((row, idx) => {
                     const check = validations[idx];
                     const needsFix = check && !check.valid;
+                    const isOnline = isOnlineScheduleEntry(row);
+                    const hasLocationHint =
+                      Boolean(row.missingLocationHint) &&
+                      !isOnline &&
+                      !row.building.trim() &&
+                      !row.room.trim();
 
                     return (
                       <div
@@ -444,7 +507,9 @@ export function ImportSchedulePdfDialog({
                           "rounded-2xl border p-3 space-y-2.5 transition-colors",
                           needsFix
                             ? "border-amber-300 bg-amber-50/60"
-                            : "border-slate-200 bg-white",
+                            : isOnline
+                              ? "border-sky-200/90 bg-sky-50/25"
+                              : "border-slate-200 bg-white",
                         )}
                       >
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 items-start">
@@ -557,7 +622,7 @@ export function ImportSchedulePdfDialog({
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-7 items-center">
                           <Input
                             dir="ltr"
                             value={row.crn}
@@ -575,16 +640,45 @@ export function ImportSchedulePdfDialog({
                           <Input
                             value={row.building}
                             onChange={(e) => updateRow(row.tempId, "building", e.target.value)}
-                            className="h-8 text-xs"
+                            disabled={isOnline}
+                            className={cn(
+                              "h-8 text-xs",
+                              hasLocationHint && "border-sky-300 bg-sky-50/60",
+                              isOnline && "bg-slate-100 text-slate-500",
+                            )}
                             placeholder={t("sched_field_building")}
                           />
                           <Input
                             dir="ltr"
                             value={row.room}
                             onChange={(e) => updateRow(row.tempId, "room", e.target.value)}
-                            className="h-8 text-xs"
+                            disabled={isOnline}
+                            className={cn(
+                              "h-8 text-xs",
+                              hasLocationHint && "border-sky-300 bg-sky-50/60",
+                              isOnline && "bg-slate-100 text-slate-500",
+                            )}
                             placeholder={t("sched_field_room")}
                           />
+                          <button
+                            type="button"
+                            onClick={() => toggleRowOnline(row.tempId)}
+                            aria-pressed={isOnline}
+                            data-testid={`import-row-online-toggle-${idx}`}
+                            className={cn(
+                              "inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-semibold transition-colors",
+                              isOnline
+                                ? "border-sky-300 bg-sky-100 text-sky-800 hover:bg-sky-200/70"
+                                : hasLocationHint
+                                  ? "border-sky-300 bg-white text-sky-700 hover:bg-sky-50"
+                                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
+                            )}
+                          >
+                            <Laptop className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">
+                              {isOnline ? t("sched_online_badge") : t("sched_mark_online")}
+                            </span>
+                          </button>
                           <Select
                             dir={dir}
                             value={row.sessionType}
@@ -610,6 +704,13 @@ export function ImportSchedulePdfDialog({
                             placeholder={t("sched_field_instructor")}
                           />
                         </div>
+
+                        {hasLocationHint && (
+                          <p className="flex items-center gap-1.5 text-[11px] font-medium text-sky-700">
+                            <Info className="h-3.5 w-3.5 shrink-0" />
+                            <span>{t("sched_missing_location_hint")}</span>
+                          </p>
+                        )}
                       </div>
                     );
                   })}

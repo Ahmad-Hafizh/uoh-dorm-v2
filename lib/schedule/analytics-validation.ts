@@ -1,0 +1,453 @@
+import { z } from "zod";
+import {
+  ALL_DAYS,
+  formatMinuteTo24h,
+  isOnlineScheduleEntry,
+  LONG_GAP_THRESHOLD_MINUTES,
+  parseTime24hToMinute,
+  SAUDI_ACADEMIC_DAYS,
+  type ScheduleDayOfWeek,
+} from "@/lib/schedule/time";
+
+export { isOnlineScheduleEntry };
+
+export const AFTER_LAST_WAVE_KEY = "AFTER_LAST_WAVE";
+export const DEFAULT_RETURN_WAVES = [720, 780, 840, 900] as const; // 12:00, 13:00, 14:00, 15:00
+export const ALT_RETURN_WAVES = [720, 780, 900] as const; // 12:00, 13:00, 15:00
+export const DEFAULT_BUS_CAPACITIES = [55, 45, 30] as const;
+
+export const TRANSPORT_MODES = ["WEEKLY", "DATE"] as const;
+export const TRANSPORT_BUCKET_MODES = ["WAVE", "EXACT_30M"] as const;
+
+export type TransportMode = (typeof TRANSPORT_MODES)[number];
+export type TransportBucketMode = (typeof TRANSPORT_BUCKET_MODES)[number];
+export type BusAllocationStatus = "OK" | "NEAR_FULL" | "OVER_CAPACITY";
+
+export interface BusAllocationEstimate {
+  riderCount: number;
+  busesNeeded: number;
+  allocatedBuses: number[];
+  allocatedCapacity: number;
+  totalFleetCapacity: number;
+  remainingSeats: number;
+  overflowRiders: number;
+  loadPercent: number;
+  status: BusAllocationStatus;
+}
+
+/**
+ * Pure fleet allocation estimator: sorts bus capacities descending and allocates buses
+ * greedily until allocatedCapacity >= riderCount or the entire fleet is used.
+ */
+export function estimateBusAllocation(
+  riderCount: number,
+  busCapacities: readonly number[],
+): BusAllocationEstimate {
+  const safeRiders = Math.max(0, Math.floor(riderCount));
+  const sortedFleet = [...busCapacities]
+    .filter((c) => Number.isInteger(c) && c > 0)
+    .sort((a, b) => b - a);
+
+  const totalFleetCapacity = sortedFleet.reduce((sum, c) => sum + c, 0);
+
+  if (safeRiders === 0) {
+    return {
+      riderCount: 0,
+      busesNeeded: 0,
+      allocatedBuses: [],
+      allocatedCapacity: 0,
+      totalFleetCapacity,
+      remainingSeats: 0,
+      overflowRiders: 0,
+      loadPercent: 0,
+      status: "OK",
+    };
+  }
+
+  const allocatedBuses: number[] = [];
+  let allocatedCapacity = 0;
+
+  for (const cap of sortedFleet) {
+    allocatedBuses.push(cap);
+    allocatedCapacity += cap;
+    if (allocatedCapacity >= safeRiders) break;
+  }
+
+  const overflowRiders = Math.max(0, safeRiders - totalFleetCapacity);
+  const remainingSeats = Math.max(0, allocatedCapacity - safeRiders);
+  const loadPercent =
+    allocatedCapacity > 0 ? Math.round((safeRiders / allocatedCapacity) * 100) : 100;
+
+  let status: BusAllocationStatus = "OK";
+  if (safeRiders > totalFleetCapacity) {
+    status = "OVER_CAPACITY";
+  } else if (loadPercent >= 85) {
+    status = "NEAR_FULL";
+  }
+
+  return {
+    riderCount: safeRiders,
+    busesNeeded: allocatedBuses.length,
+    allocatedBuses,
+    allocatedCapacity,
+    totalFleetCapacity,
+    remainingSeats,
+    overflowRiders,
+    loadPercent,
+    status,
+  };
+}
+
+const WEEKDAY_SHORT_TO_ENUM: Record<string, ScheduleDayOfWeek> = {
+  Sun: "SUNDAY",
+  Mon: "MONDAY",
+  Tue: "TUESDAY",
+  Wed: "WEDNESDAY",
+  Thu: "THURSDAY",
+  Fri: "FRIDAY",
+  Sat: "SATURDAY",
+};
+
+/** Returns today's weekday in `Asia/Riyadh`, falling back to SUNDAY on Fri/Sat when requested. */
+export function getRiyadhTodayDayOfWeek(academicFallback = true): ScheduleDayOfWeek {
+  const weekday = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Riyadh",
+    weekday: "short",
+  }).format(new Date());
+  const mapped = WEEKDAY_SHORT_TO_ENUM[weekday] ?? "SUNDAY";
+  if (academicFallback && !SAUDI_ACADEMIC_DAYS.includes(mapped as (typeof SAUDI_ACADEMIC_DAYS)[number])) {
+    return "SUNDAY";
+  }
+  return mapped;
+}
+
+export interface RiyadhDateRange {
+  isoDate: string;
+  dayOfWeek: ScheduleDayOfWeek;
+  /** Instant of 00:00:00.000 Asia/Riyadh (+03:00) expressed in UTC. */
+  startUtc: Date;
+  /** Instant of 23:59:59.999 Asia/Riyadh (+03:00) expressed in UTC. */
+  endUtc: Date;
+  /** Midnight UTC representation of the calendar date for PostgreSQL `@db.Date` comparisons. */
+  dateOnlyUtc: Date;
+}
+
+/**
+ * Validates `YYYY-MM-DD` and converts it into both its `Asia/Riyadh` (+03:00) day bounds
+ * (`startUtc`..`endUtc`), its Riyadh weekday, and the UTC calendar date for `@db.Date` queries.
+ */
+export function getRiyadhDateRange(isoDate: string): RiyadhDateRange | null {
+  const trimmed = isoDate.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+
+  // Verify calendar rollover (e.g. reject 2026-02-31)
+  const dateOnlyUtc = new Date(Date.UTC(year, month - 1, day));
+  if (
+    dateOnlyUtc.getUTCFullYear() !== year ||
+    dateOnlyUtc.getUTCMonth() + 1 !== month ||
+    dateOnlyUtc.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  const startUtc = new Date(`${trimmed}T00:00:00.000+03:00`);
+  const endUtc = new Date(`${trimmed}T23:59:59.999+03:00`);
+  const riyadhNoon = new Date(`${trimmed}T12:00:00+03:00`);
+  const weekday = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Riyadh",
+    weekday: "short",
+  }).format(riyadhNoon);
+  const dayOfWeek = WEEKDAY_SHORT_TO_ENUM[weekday];
+  if (!dayOfWeek) return null;
+
+  return { isoDate: trimmed, dayOfWeek, startUtc, endUtc, dateOnlyUtc };
+}
+
+/** Validates YYYY-MM-DD as a real calendar date and derives its weekday in Asia/Riyadh (UTC+3). */
+export function parseRiyadhDateToDayOfWeek(isoDate: string): ScheduleDayOfWeek | null {
+  return getRiyadhDateRange(isoDate)?.dayOfWeek ?? null;
+}
+
+export interface DayStudentAggregation {
+  earliestStartMinute: number;
+  latestEndMinute: number;
+  firstBuilding: string | null;
+  lastBuilding: string | null;
+  maxGapMinutes: number;
+  gapWindow: string | null;
+  hasLongGap: boolean;
+  sessionCount: number;
+}
+
+/**
+ * Aggregates a student's sessions for a single weekday into earliest start, latest end,
+ * first/last buildings, and longest inter-class gap (`hasLongGap` when `>= 180` minutes).
+ */
+export function aggregateStudentDayEntries(
+  entries: ReadonlyArray<{ startMinute: number; endMinute: number; building: string | null }>,
+): DayStudentAggregation {
+  const sorted = [...entries].sort((a, b) =>
+    a.startMinute !== b.startMinute ? a.startMinute - b.startMinute : a.endMinute - b.endMinute,
+  );
+
+  const earliestStartMinute = sorted[0].startMinute;
+  const firstBuilding = sorted[0].building ?? null;
+
+  let latestEntry = sorted[0];
+  let runningMaxEnd = sorted[0].endMinute;
+  let maxGapMinutes = 0;
+  let gapStart = 0;
+  let gapEnd = 0;
+
+  for (let i = 1; i < sorted.length; i++) {
+    const cur = sorted[i];
+    if (cur.startMinute > runningMaxEnd) {
+      const gap = cur.startMinute - runningMaxEnd;
+      if (gap > maxGapMinutes) {
+        maxGapMinutes = gap;
+        gapStart = runningMaxEnd;
+        gapEnd = cur.startMinute;
+      }
+    }
+    if (cur.endMinute > runningMaxEnd) {
+      runningMaxEnd = cur.endMinute;
+    }
+    if (cur.endMinute >= latestEntry.endMinute) {
+      latestEntry = cur;
+    }
+  }
+
+  return {
+    earliestStartMinute,
+    latestEndMinute: latestEntry.endMinute,
+    firstBuilding,
+    lastBuilding: latestEntry.building ?? null,
+    maxGapMinutes,
+    gapWindow:
+      maxGapMinutes > 0
+        ? `${formatMinuteTo24h(gapStart)}–${formatMinuteTo24h(gapEnd)}`
+        : null,
+    hasLongGap: maxGapMinutes >= LONG_GAP_THRESHOLD_MINUTES,
+    sessionCount: sorted.length,
+  };
+}
+
+/** Maps a student's latest end minute to either the next return bus wave or a 30-min slot. */
+export function resolveReturnBucket(
+  latestEndMinute: number,
+  bucketMode: TransportBucketMode,
+  waves: readonly number[],
+): { key: string; minute: number | null; label: string } {
+  if (bucketMode === "EXACT_30M") {
+    const slot = Math.min(1440, Math.ceil(latestEndMinute / 30) * 30);
+    const label = formatMinuteTo24h(slot);
+    return { key: String(slot), minute: slot, label };
+  }
+
+  for (const w of waves) {
+    if (w >= latestEndMinute) {
+      const label = formatMinuteTo24h(w);
+      return { key: String(w), minute: w, label };
+    }
+  }
+
+  const lastLabel = waves.length > 0 ? formatMinuteTo24h(waves[waves.length - 1]) : "15:00";
+  return {
+    key: AFTER_LAST_WAVE_KEY,
+    minute: null,
+    label: `>${lastLabel}`,
+  };
+}
+
+export function resolveOutboundSlot(
+  earliestStartMinute: number,
+  bucketMode: TransportBucketMode,
+): { key: string; minute: number; label: string } {
+  const slot =
+    bucketMode === "EXACT_30M"
+      ? Math.floor(earliestStartMinute / 30) * 30
+      : earliestStartMinute;
+  const label = formatMinuteTo24h(slot);
+  return { key: String(slot), minute: slot, label };
+}
+
+export function normalizeBuildingKey(value: string): string {
+  return value.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+export function matchesBuildingFilter(
+  entryBuilding: string | null | undefined,
+  filterBuilding: string | null,
+): boolean {
+  if (!filterBuilding) return true;
+  if (!entryBuilding) return false;
+  return normalizeBuildingKey(entryBuilding) === normalizeBuildingKey(filterBuilding);
+}
+
+export function parseWavesCsv(raw: string): number[] | null {
+  const parts = raw
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0 || parts.length > 12) return null;
+
+  const set = new Set<number>();
+  for (const part of parts) {
+    if (/^\d{1,2}:\d{2}$/.test(part)) {
+      try {
+        const m = parseTime24hToMinute(part);
+        if (m < 0 || m > 1440) return null;
+        set.add(m);
+      } catch {
+        return null;
+      }
+    } else if (/^\d{1,4}$/.test(part)) {
+      const m = Number(part);
+      if (!Number.isInteger(m) || m < 0 || m > 1440) return null;
+      set.add(m);
+    } else {
+      return null;
+    }
+  }
+
+  return [...set].sort((a, b) => a - b);
+}
+
+export function parseBusCapacitiesCsv(raw: string): number[] | null {
+  const parts = raw
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0 || parts.length > 10) return null;
+
+  const capacities: number[] = [];
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const n = Number(part);
+    if (!Number.isInteger(n) || n < 1 || n > 120) return null;
+    capacities.push(n);
+  }
+  return capacities;
+}
+
+const rawAnalyticsQuerySchema = z.object({
+  termId: z.string().trim().min(1).max(128).optional(),
+  mode: z.enum(TRANSPORT_MODES).default("WEEKLY"),
+  day: z.enum([...ALL_DAYS, "ALL"] as const).optional(),
+  date: z.string().trim().optional(),
+  building: z.string().trim().max(80).optional(),
+  bucketMode: z.enum(TRANSPORT_BUCKET_MODES).default("WAVE"),
+  waves: z.string().trim().optional(),
+  busCapacities: z.string().trim().optional(),
+});
+
+export interface ParsedTransportAnalyticsQuery {
+  termId: string | null;
+  mode: TransportMode;
+  dayFilter: ScheduleDayOfWeek | "ALL";
+  selectedDay: ScheduleDayOfWeek;
+  date: string | null;
+  building: string | null;
+  bucketMode: TransportBucketMode;
+  waves: number[];
+  busCapacities: number[];
+}
+
+export function parseTransportAnalyticsQuery(
+  searchParams: URLSearchParams,
+): ParsedTransportAnalyticsQuery {
+  const raw = rawAnalyticsQuerySchema.parse({
+    termId: searchParams.get("termId") || undefined,
+    mode: (searchParams.get("mode")?.toUpperCase() as TransportMode | undefined) || undefined,
+    day: (searchParams.get("day")?.toUpperCase() as ScheduleDayOfWeek | "ALL" | undefined) || undefined,
+    date: searchParams.get("date") || undefined,
+    building: searchParams.get("building") || undefined,
+    bucketMode:
+      (searchParams.get("bucketMode")?.toUpperCase() as TransportBucketMode | undefined) ||
+      undefined,
+    waves: searchParams.get("waves") || undefined,
+    busCapacities: searchParams.get("busCapacities") || undefined,
+  });
+
+  const issues: z.ZodIssue[] = [];
+
+  let waves: number[] = [...DEFAULT_RETURN_WAVES];
+  if (raw.waves) {
+    const parsedWaves = parseWavesCsv(raw.waves);
+    if (!parsedWaves) {
+      issues.push({
+        code: "custom",
+        path: ["waves"],
+        message: "must be 1..12 comma-separated minutes or HH:MM values",
+      });
+    } else {
+      waves = parsedWaves;
+    }
+  }
+
+  let busCapacities: number[] = [...DEFAULT_BUS_CAPACITIES];
+  if (raw.busCapacities) {
+    const parsedCaps = parseBusCapacitiesCsv(raw.busCapacities);
+    if (!parsedCaps) {
+      issues.push({
+        code: "custom",
+        path: ["busCapacities"],
+        message: "must be 1..10 comma-separated integers between 1 and 120",
+      });
+    } else {
+      busCapacities = parsedCaps;
+    }
+  }
+
+  let date: string | null = null;
+  let dayFilter: ScheduleDayOfWeek | "ALL" = raw.day ?? getRiyadhTodayDayOfWeek(true);
+  let selectedDay: ScheduleDayOfWeek =
+    dayFilter === "ALL" ? getRiyadhTodayDayOfWeek(true) : dayFilter;
+
+  if (raw.mode === "DATE") {
+    if (!raw.date) {
+      issues.push({
+        code: "custom",
+        path: ["date"],
+        message: "date (YYYY-MM-DD) is required when mode is DATE",
+      });
+    } else {
+      const derived = parseRiyadhDateToDayOfWeek(raw.date);
+      if (!derived) {
+        issues.push({
+          code: "custom",
+          path: ["date"],
+          message: "must be a valid calendar date in YYYY-MM-DD format",
+        });
+      } else {
+        date = raw.date;
+        dayFilter = derived;
+        selectedDay = derived;
+      }
+    }
+  }
+
+  if (issues.length > 0) {
+    throw new z.ZodError(issues);
+  }
+
+  return {
+    termId: raw.termId ?? null,
+    mode: raw.mode,
+    dayFilter,
+    selectedDay,
+    date,
+    building: raw.building || null,
+    bucketMode: raw.bucketMode,
+    waves,
+    busCapacities,
+  };
+}
+
+export function formatWavesCsv(waves: readonly number[]): string {
+  return waves.map((m) => formatMinuteTo24h(m)).join(", ");
+}

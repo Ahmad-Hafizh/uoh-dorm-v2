@@ -22,6 +22,7 @@ const ROLE_RESTRICTED: Record<string, string[]> = {
   "/students": ["ADMIN", "STAFF"],
   "/staff": ["ADMIN"],
   "/forms/": ["ADMIN", "STAFF"],
+  "/transport": ["ADMIN", "STAFF"],
 };
 
 const matches = (pathname: string, route: string) =>
@@ -86,8 +87,12 @@ export async function proxy(request: NextRequest) {
   );
   if (restricted) {
     if (!user) return redirect("/login");
-    if (!ROLE_RESTRICTED[restricted].includes(user.role ?? ""))
+    if (!ROLE_RESTRICTED[restricted].includes(user.role ?? "")) {
+      if (restricted === "/transport" && user.role === "STUDENT") {
+        return redirect("/schedule");
+      }
       return redirect("/");
+    }
   }
 
   return NextResponse.next();

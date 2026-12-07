@@ -31,6 +31,24 @@ export const DAY_ORDER: Record<ScheduleDayOfWeek, number> = {
 
 export const LONG_GAP_THRESHOLD_MINUTES = 180;
 
+const ONLINE_SCHEDULE_ENTRY_RE = /\bonline\b|blackboard|عن\s*بعد|بلاك\s*بورد/i;
+
+/**
+ * Returns `true` for remote/online sessions (e.g. `Online`, `Online - Blackboard`, `عن بعد`)
+ * that do not require dormitory bus transportation. Safe to import from Client & Server components.
+ */
+export function isOnlineScheduleEntry(entry: {
+  campus?: string | null;
+  building?: string | null;
+  room?: string | null;
+}): boolean {
+  return (
+    (typeof entry.campus === "string" && ONLINE_SCHEDULE_ENTRY_RE.test(entry.campus)) ||
+    (typeof entry.building === "string" && ONLINE_SCHEDULE_ENTRY_RE.test(entry.building)) ||
+    (typeof entry.room === "string" && ONLINE_SCHEDULE_ENTRY_RE.test(entry.room))
+  );
+}
+
 /** Formats a minute-of-day integer (0..1440) into 24-hour "HH:MM" (e.g. 480 -> "08:00"). */
 export function formatMinuteTo24h(minute: number): string {
   if (!Number.isInteger(minute) || minute < 0 || minute > 1440) {

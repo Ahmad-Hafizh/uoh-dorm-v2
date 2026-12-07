@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, Clock, MapPin, User } from "lucide-react";
+import { AlertTriangle, Clock, Laptop, MapPin, User } from "lucide-react";
 import { useI18n } from "@/context/I18nContext";
 import {
   formatMinuteTo24h,
+  isOnlineScheduleEntry,
   SAUDI_ACADEMIC_DAYS,
   type ScheduleDayOfWeek,
   type ScheduleOverlap,
@@ -205,6 +206,7 @@ export function WeeklyTimetableGrid({
                 entry.courseCode || entry.crn || entry.courseName,
               );
               const isOverlap = overlapEntryIds.has(entry.id);
+              const isOnline = isOnlineScheduleEntry(entry);
               const location = [entry.building, entry.room].filter(Boolean).join(" · ");
 
               return (
@@ -235,6 +237,12 @@ export function WeeklyTimetableGrid({
                         {entry.sessionType !== "LECTURE" && (
                           <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-700 border border-slate-200/80">
                             {t(SESSION_TYPE_KEYS[entry.sessionType].short)}
+                          </span>
+                        )}
+                        {isOnline && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-sky-100/90 px-2 py-0.5 text-[10px] font-semibold text-sky-800 border border-sky-200/80">
+                            <Laptop className="h-3 w-3" />
+                            <span>{t("sched_online_badge")}</span>
                           </span>
                         )}
                         {isOverlap && (
@@ -383,6 +391,7 @@ export function WeeklyTimetableGrid({
                       entry.color,
                       entry.courseCode || entry.crn || entry.courseName,
                     );
+                    const isOnline = isOnlineScheduleEntry(entry);
                     const location = [entry.building, entry.room].filter(Boolean).join(" · ");
                     const isCompact = heightPx < 66;
 
@@ -416,6 +425,12 @@ export function WeeklyTimetableGrid({
                               {entry.courseCode || entry.crn || entry.startTime}
                             </span>
                             <div className="flex items-center gap-1 shrink-0">
+                              {isOnline && (
+                                <span className="inline-flex items-center gap-0.5 rounded bg-sky-100/90 px-1 py-0.5 text-[9px] font-bold text-sky-800 border border-sky-200/80">
+                                  <Laptop className="h-2.5 w-2.5" />
+                                  <span>{t("sched_online_badge")}</span>
+                                </span>
+                              )}
                               {entry.sessionType !== "LECTURE" && (
                                 <span className="rounded bg-white/90 px-1 py-0.5 text-[9px] font-bold uppercase text-slate-700 border border-slate-200/80">
                                   {t(SESSION_TYPE_KEYS[entry.sessionType].short)}

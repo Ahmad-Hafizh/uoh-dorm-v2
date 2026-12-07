@@ -1,14 +1,21 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
+  AlertTriangle,
+  ArrowRight,
   Building2,
+  Bus,
   Calendar,
+  CalendarDays,
   Copy,
   CreditCard,
   FileText,
   Globe,
   GraduationCap,
   KeyRound,
+  Loader2,
   Mail,
   MapPin,
   MessageCircle,
@@ -17,6 +24,9 @@ import {
   ShieldAlert,
   StickyNote,
 } from "lucide-react";
+import { api } from "@/lib/api";
+import { formatMinuteTo24h, type DailyScheduleSummary } from "@/lib/schedule/time";
+import { DAY_LABEL_KEYS } from "../../schedule/_lib/utils";
 import { useI18n } from "@/context/I18nContext";
 import { getCountryLabel } from "@/constants/countries";
 import { Button } from "@/components/ui/button";
@@ -38,6 +48,143 @@ import {
 } from "../_lib/expiry";
 import type { Student } from "../_lib/types";
 import { StudentWhatsAppMenu } from "./StudentWhatsAppMenu";
+
+interface StudentDrawerScheduleData {
+  term: { id: string; code: string; nameEn: string; nameAr: string } | null;
+  schedule: {
+    id: string;
+    needsTransport: boolean;
+    totalCredits: number | null;
+    entries: Array<{ id: string }>;
+  } | null;
+  dailySummaries: DailyScheduleSummary[];
+}
+
+function StudentDrawerScheduleSection({
+  studentId,
+  open,
+}: {
+  studentId: string;
+  open: boolean;
+}) {
+  const { t, lang } = useI18n();
+  const [schedData, setSchedData] = useState<StudentDrawerScheduleData | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!open || !studentId) return;
+    let active = true;
+    (async () => {
+      setLoading(true);
+      try {
+        const res = await api.get<StudentDrawerScheduleData>(
+          `/schedules/${encodeURIComponent(studentId)}`,
+        );
+        if (active) setSchedData(res.data);
+      } catch {
+        if (active) setSchedData(null);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [open, studentId]);
+
+  const hasLongGapAny = (schedData?.dailySummaries ?? []).some((d) => d.hasLongGap);
+  const termName = schedData?.term
+    ? lang === "ar"
+      ? schedData.term.nameAr
+      : schedData.term.nameEn
+    : null;
+
+  return (
+    <section
+      className="rounded-2xl border border-border-subtle bg-white p-4 shadow-control space-y-3"
+      data-testid="drawer-schedule-section"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+          <CalendarDays className="h-3.5 w-3.5 text-primary" />
+          <span>{t("class_schedule")}</span>
+        </h3>
+        <Link
+          href="/transport"
+          className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
+        >
+          <span>{t("trans_open_hub")}</span>
+          <ArrowRight className="h-3 w-3 rtl-flip" />
+        </Link>
+      </div>
+
+      {loading ? (
+        <div className="flex items-center justify-center py-4 text-slate-400">
+          <Loader2 className="h-4 w-4 animate-spin" />
+        </div>
+      ) : !schedData?.term ? (
+        <p className="text-xs text-slate-500">{t("sched_no_active_term_title")}</p>
+      ) : !schedData.schedule || schedData.schedule.entries.length === 0 ? (
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="text-slate-500">{termName}</span>
+          <StatusBadge tone="destructive" label={t("trans_status_missing")} dot />
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {termName && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                {termName}
+              </span>
+            )}
+            <StatusBadge
+              tone={schedData.schedule.needsTransport ? "info" : "neutral"}
+              label={
+                schedData.schedule.needsTransport
+                  ? t("sched_transport_on")
+                  : t("sched_transport_off")
+              }
+              dot
+              className="text-[10px]"
+            />
+            <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-primary tabular-nums">
+              <Bus className="h-3 w-3" />
+              {schedData.schedule.entries.length} {t("sched_sessions_unit")} ·{" "}
+              {schedData.schedule.totalCredits ?? 0} {t("sched_credits_unit")}
+            </span>
+            {hasLongGapAny && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200/80">
+                <AlertTriangle className="h-3 w-3" />
+                {t("trans_long_gap_short")}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-5 gap-1.5">
+            {schedData.dailySummaries.map((d) => (
+              <div
+                key={d.dayOfWeek}
+                className="rounded-xl border border-slate-100 bg-slate-50/70 p-2 text-center"
+              >
+                <div className="text-[10px] font-semibold text-slate-500">
+                  {t(DAY_LABEL_KEYS[d.dayOfWeek].short)}
+                </div>
+                {d.entryCount > 0 && d.earliestStartMinute != null && d.latestEndMinute != null ? (
+                  <div dir="ltr" className="mt-0.5 text-[10px] font-bold text-slate-800 tabular-nums leading-tight">
+                    <div>{formatMinuteTo24h(d.earliestStartMinute)}</div>
+                    <div className="text-slate-400">{formatMinuteTo24h(d.latestEndMinute)}</div>
+                  </div>
+                ) : (
+                  <div className="mt-1 text-[10px] text-slate-400">—</div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
 
 interface StudentQuickViewDrawerProps {
   student: Student | null;
@@ -522,6 +669,9 @@ export function StudentQuickViewDrawer({
               </div>
             </div>
           </section>
+
+          {/* Class Schedule & Transport Summary */}
+          <StudentDrawerScheduleSection studentId={student.id} open={open} />
         </div>
 
         {/* Footer */}
