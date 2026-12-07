@@ -5,6 +5,7 @@ import { AlertTriangle, Clock, Laptop, MapPin, User } from "lucide-react";
 import { useI18n } from "@/context/I18nContext";
 import {
   formatMinuteTo24h,
+  getRiyadhTodayIsoDate,
   isOnlineScheduleEntry,
   SAUDI_ACADEMIC_DAYS,
   type ScheduleDayOfWeek,
@@ -14,6 +15,7 @@ import { cn } from "@/lib/utils";
 import type { ScheduleEntryDto } from "../_lib/types";
 import {
   DAY_LABEL_KEYS,
+  formatShortMonthDay,
   getRiyadhNow,
   resolveEntryColor,
   SESSION_TYPE_KEYS,
@@ -101,7 +103,8 @@ export function WeeklyTimetableGrid({
   overlaps,
   onSelectEntry,
 }: WeeklyTimetableGridProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const riyadhTodayIso = useMemo(() => getRiyadhTodayIsoDate(), []);
 
   const visibleDays = useMemo<ScheduleDayOfWeek[]>(() => {
     const days: ScheduleDayOfWeek[] = [...SAUDI_ACADEMIC_DAYS];
@@ -208,6 +211,16 @@ export function WeeklyTimetableGrid({
               const isOverlap = overlapEntryIds.has(entry.id);
               const isOnline = isOnlineScheduleEntry(entry);
               const location = [entry.building, entry.room].filter(Boolean).join(" · ");
+              const hasPhysicalLocation =
+                Boolean(location) &&
+                !isOnlineScheduleEntry({
+                  campus: null,
+                  building: entry.building,
+                  room: entry.room,
+                });
+              const nextException = (entry.exceptions ?? []).find(
+                (ex) => ex.date >= riyadhTodayIso,
+              );
 
               return (
                 <button
@@ -245,6 +258,23 @@ export function WeeklyTimetableGrid({
                             <span>{t("sched_online_badge")}</span>
                           </span>
                         )}
+                        {nextException && (
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold border",
+                              nextException.type === "CANCELLED"
+                                ? "bg-rose-100/90 text-rose-800 border-rose-200"
+                                : "bg-amber-100/90 text-amber-800 border-amber-200",
+                            )}
+                          >
+                            <span>
+                              {nextException.type === "CANCELLED"
+                                ? t("sched_ex_badge_cancelled")
+                                : t("sched_ex_badge_online")}{" "}
+                              {formatShortMonthDay(nextException.date, lang)}
+                            </span>
+                          </span>
+                        )}
                         {isOverlap && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
                             <AlertTriangle className="h-3 w-3" />
@@ -266,11 +296,21 @@ export function WeeklyTimetableGrid({
                   </div>
 
                   <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
-                    {location && (
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                        <span dir="ltr">{location}</span>
+                    {isOnline && hasPhysicalLocation ? (
+                      <span className="inline-flex items-center gap-1 text-slate-500">
+                        <Laptop className="h-3.5 w-3.5 text-sky-600" />
+                        <span>{t("sched_online_badge")}</span>
+                        <span dir="ltr" className="text-slate-400">
+                          · ({location})
+                        </span>
                       </span>
+                    ) : (
+                      location && (
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                          <span dir="ltr">{location}</span>
+                        </span>
+                      )
                     )}
                     {entry.instructor && (
                       <span className="inline-flex items-center gap-1 truncate max-w-full">
@@ -393,6 +433,16 @@ export function WeeklyTimetableGrid({
                     );
                     const isOnline = isOnlineScheduleEntry(entry);
                     const location = [entry.building, entry.room].filter(Boolean).join(" · ");
+                    const hasPhysicalLocation =
+                      Boolean(location) &&
+                      !isOnlineScheduleEntry({
+                        campus: null,
+                        building: entry.building,
+                        room: entry.room,
+                      });
+                    const nextException = (entry.exceptions ?? []).find(
+                      (ex) => ex.date >= riyadhTodayIso,
+                    );
                     const isCompact = heightPx < 66;
 
                     return (
@@ -451,6 +501,21 @@ export function WeeklyTimetableGrid({
                           >
                             {entry.courseName}
                           </p>
+                          {nextException && (
+                            <span
+                              className={cn(
+                                "inline-flex max-w-full items-center truncate rounded px-1.5 py-0.5 text-[9px] font-bold border",
+                                nextException.type === "CANCELLED"
+                                  ? "bg-rose-100/95 text-rose-800 border-rose-200"
+                                  : "bg-amber-100/95 text-amber-800 border-amber-200",
+                              )}
+                            >
+                              {nextException.type === "CANCELLED"
+                                ? t("sched_ex_badge_cancelled")
+                                : t("sched_ex_badge_online")}{" "}
+                              {formatShortMonthDay(nextException.date, lang)}
+                            </span>
+                          )}
                         </div>
 
                         {!isCompact && (
@@ -458,10 +523,19 @@ export function WeeklyTimetableGrid({
                             <div dir="ltr" className="font-medium tabular-nums truncate">
                               {entry.startTime}–{entry.endTime}
                             </div>
-                            {location && (
-                              <div dir="ltr" className="truncate font-medium text-slate-500">
-                                {location}
+                            {isOnline && hasPhysicalLocation ? (
+                              <div className="truncate font-medium text-slate-500">
+                                <span>{t("sched_online_badge")}</span>{" "}
+                                <span dir="ltr" className="text-slate-400">
+                                  · ({location})
+                                </span>
                               </div>
+                            ) : (
+                              location && (
+                                <div dir="ltr" className="truncate font-medium text-slate-500">
+                                  {location}
+                                </div>
+                              )
                             )}
                           </div>
                         )}

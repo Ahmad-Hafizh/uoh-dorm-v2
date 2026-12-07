@@ -1,11 +1,19 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { Laptop, Loader2, Trash2 } from "lucide-react";
+import { CalendarOff, Laptop, Loader2, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "@/context/I18nContext";
-import { ALL_DAYS, isOnlineScheduleEntry } from "@/lib/schedule/time";
-import { SCHEDULE_SESSION_TYPES } from "@/lib/schedule/validation";
+import {
+  ALL_DAYS,
+  getNextOccurrenceDateInRiyadh,
+  isOnlineScheduleEntry,
+} from "@/lib/schedule/time";
+import {
+  SCHEDULE_EXCEPTION_TYPES,
+  SCHEDULE_SESSION_TYPES,
+  type ScheduleExceptionTypeValue,
+} from "@/lib/schedule/validation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,8 +48,16 @@ interface ManualClassDialogProps {
   onOpenChange: (open: boolean) => void;
   editingEntry: ScheduleEntryDto | null;
   saving: boolean;
+  exceptionBusy?: boolean;
   onSubmit: (values: ManualEntryFormValues, editId?: string | null) => Promise<boolean>;
   onDelete: (entryId: string) => Promise<boolean>;
+  onAddException?: (params: {
+    entryId: string;
+    date: string;
+    type: ScheduleExceptionTypeValue;
+    reason?: string | null;
+  }) => Promise<boolean>;
+  onDeleteException?: (exceptionId: string, entryId: string) => Promise<boolean>;
 }
 
 const DEFAULT_VALUES: ManualEntryFormValues = {
@@ -57,6 +73,7 @@ const DEFAULT_VALUES: ManualEntryFormValues = {
   building: "",
   room: "",
   campus: "",
+  isOnline: false,
   instructor: "",
   color: "",
 };
@@ -66,10 +83,42 @@ export function ManualClassDialog({
   onOpenChange,
   editingEntry,
   saving,
+  exceptionBusy = false,
   onSubmit,
   onDelete,
+  onAddException,
+  onDeleteException,
 }: ManualClassDialogProps) {
   const { t, dir } = useI18n();
+
+  const [exDraft, setExDraft] = useState<{
+    entryId: string | null;
+    date: string;
+    type: ScheduleExceptionTypeValue;
+    reason: string;
+  }>({
+    entryId: null,
+    date: "",
+    type: "CANCELLED",
+    reason: "",
+  });
+
+  const defaultExDate = editingEntry ? getNextOccurrenceDateInRiyadh(editingEntry.dayOfWeek) : "";
+  const isCurrentExDraft = exDraft.entryId === (editingEntry?.id ?? null);
+  const exDate = isCurrentExDraft ? exDraft.date : defaultExDate;
+  const exType: ScheduleExceptionTypeValue = isCurrentExDraft ? exDraft.type : "CANCELLED";
+  const exReason = isCurrentExDraft ? exDraft.reason : "";
+
+  const updateExDraft = (
+    patch: Partial<{ date: string; type: ScheduleExceptionTypeValue; reason: string }>,
+  ) => {
+    setExDraft({
+      entryId: editingEntry?.id ?? null,
+      date: patch.date ?? exDate,
+      type: patch.type ?? exType,
+      reason: patch.reason ?? exReason,
+    });
+  };
 
   const {
     register,
@@ -89,32 +138,17 @@ export function ManualClassDialog({
   const watchedBuilding = useWatch({ control, name: "building" });
   const watchedRoom = useWatch({ control, name: "room" });
   const watchedCampus = useWatch({ control, name: "campus" });
+  const watchedIsOnline = useWatch({ control, name: "isOnline" });
 
   const isOnline = isOnlineScheduleEntry({
+    isOnline: watchedIsOnline,
     building: watchedBuilding,
     room: watchedRoom,
     campus: watchedCampus,
   });
 
   const handleToggleOnline = (checked: boolean) => {
-    if (checked) {
-      const nextBuilding =
-        watchedBuilding && isOnlineScheduleEntry({ building: watchedBuilding })
-          ? watchedBuilding
-          : "Online";
-      setValue("building", nextBuilding, { shouldDirty: true });
-      setValue("room", "", { shouldDirty: true });
-    } else {
-      if (isOnlineScheduleEntry({ building: watchedBuilding })) {
-        setValue("building", "", { shouldDirty: true });
-      }
-      if (isOnlineScheduleEntry({ room: watchedRoom })) {
-        setValue("room", "", { shouldDirty: true });
-      }
-      if (isOnlineScheduleEntry({ campus: watchedCampus })) {
-        setValue("campus", "", { shouldDirty: true });
-      }
-    }
+    setValue("isOnline", checked, { shouldDirty: true });
   };
 
   useEffect(() => {
@@ -133,6 +167,7 @@ export function ManualClassDialog({
         building: editingEntry.building ?? "",
         room: editingEntry.room ?? "",
         campus: editingEntry.campus ?? "",
+        isOnline: Boolean(editingEntry.isOnline),
         instructor: editingEntry.instructor ?? "",
         color: editingEntry.color ?? "",
       });
@@ -140,6 +175,19 @@ export function ManualClassDialog({
       reset(DEFAULT_VALUES);
     }
   }, [editingEntry, open, reset]);
+
+  const handleAddSingleDateException = async () => {
+    if (!editingEntry || !onAddException || !exDate) return;
+    const ok = await onAddException({
+      entryId: editingEntry.id,
+      date: exDate,
+      type: exType,
+      reason: exReason.trim() || null,
+    });
+    if (ok) {
+      updateExDraft({ reason: "" });
+    }
+  };
 
   const handleFormSubmit = handleSubmit(async (values) => {
     await onSubmit(values, editingEntry?.id ?? null);
@@ -316,10 +364,6 @@ export function ManualClassDialog({
               <Input
                 id="sched-building"
                 placeholder="SHAR-M"
-                readOnly={isOnline}
-                aria-disabled={isOnline}
-                tabIndex={isOnline ? -1 : undefined}
-                className={cn(isOnline && "pointer-events-none bg-slate-100 text-slate-500 opacity-75")}
                 {...register("building")}
               />
             </div>
@@ -329,10 +373,6 @@ export function ManualClassDialog({
                 id="sched-room"
                 dir="ltr"
                 placeholder="247"
-                readOnly={isOnline}
-                aria-disabled={isOnline}
-                tabIndex={isOnline ? -1 : undefined}
-                className={cn(isOnline && "pointer-events-none bg-slate-100 text-slate-500 opacity-75")}
                 {...register("room")}
               />
             </div>
@@ -420,6 +460,154 @@ export function ManualClassDialog({
             </div>
           </DialogFooter>
         </form>
+
+        {/* Single-Date Change (Cancel / Move Online) — only for saved entries */}
+        {editingEntry && onAddException && onDeleteException && (
+          <div
+            className="mt-2 border-t border-slate-200 pt-4 space-y-3"
+            data-testid="class-single-date-exception-section"
+          >
+            <div className="flex items-start gap-2.5 text-start">
+              <div className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-700">
+                <CalendarOff className="h-3.5 w-3.5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-xs font-bold text-slate-900">
+                  {t("sched_ex_section_title")}
+                </h3>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  {t("sched_ex_section_desc")}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 space-y-2.5">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="space-y-1 text-start">
+                  <Label htmlFor="sched-ex-date" className="text-[11px]">
+                    {t("sched_ex_date_label")}
+                  </Label>
+                  <Input
+                    id="sched-ex-date"
+                    type="date"
+                    dir="ltr"
+                    value={exDate}
+                    onChange={(e) => updateExDraft({ date: e.target.value })}
+                    className="h-8 text-xs bg-white"
+                    data-testid="class-exception-date-input"
+                  />
+                </div>
+                <div className="space-y-1 text-start">
+                  <Label className="text-[11px]">{t("sched_ex_type_label")}</Label>
+                  <Select
+                    dir={dir}
+                    value={exType}
+                    onValueChange={(v) => updateExDraft({ type: v as ScheduleExceptionTypeValue })}
+                  >
+                    <SelectTrigger className="h-8 rounded-lg bg-white text-xs" data-testid="class-exception-type-select">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SCHEDULE_EXCEPTION_TYPES.map((typeVal) => (
+                        <SelectItem key={typeVal} value={typeVal}>
+                          {typeVal === "CANCELLED"
+                            ? t("sched_ex_type_cancelled")
+                            : t("sched_ex_type_online")}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <div className="flex-1 space-y-1 text-start">
+                  <Label htmlFor="sched-ex-reason" className="text-[11px]">
+                    {t("sched_ex_reason_label")}
+                  </Label>
+                  <Input
+                    id="sched-ex-reason"
+                    value={exReason}
+                    onChange={(e) => updateExDraft({ reason: e.target.value })}
+                    placeholder={t("sched_ex_reason_placeholder")}
+                    maxLength={200}
+                    className="h-8 text-xs bg-white"
+                    data-testid="class-exception-reason-input"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="pillSecondary"
+                  disabled={exceptionBusy || !exDate}
+                  onClick={() => void handleAddSingleDateException()}
+                  className="h-8 shrink-0 gap-1 text-xs"
+                  data-testid="class-exception-add-btn"
+                >
+                  {exceptionBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Plus className="h-3.5 w-3.5" />
+                  )}
+                  <span>{t("sched_ex_add_btn")}</span>
+                </Button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 text-start">
+              <p className="text-[11px] font-semibold text-slate-600">
+                {t("sched_ex_active_list")} ({editingEntry.exceptions?.length ?? 0})
+              </p>
+              {!editingEntry.exceptions || editingEntry.exceptions.length === 0 ? (
+                <p className="text-[11px] text-slate-400">{t("sched_ex_empty")}</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {editingEntry.exceptions.map((ex) => (
+                    <div
+                      key={ex.id}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0 flex flex-wrap items-center gap-1.5">
+                        <span dir="ltr" className="font-mono font-semibold text-slate-800 tabular-nums">
+                          {ex.date}
+                        </span>
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                            ex.type === "CANCELLED"
+                              ? "bg-rose-50 text-rose-700 border border-rose-200"
+                              : "bg-sky-50 text-sky-700 border border-sky-200",
+                          )}
+                        >
+                          {ex.type === "CANCELLED"
+                            ? t("sched_ex_type_cancelled")
+                            : t("sched_ex_type_online")}
+                        </span>
+                        {ex.reason && (
+                          <span className="text-[11px] text-slate-500 truncate max-w-[240px]">
+                            — {ex.reason}
+                          </span>
+                        )}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        disabled={exceptionBusy}
+                        onClick={() => void onDeleteException(ex.id, editingEntry.id)}
+                        aria-label={t("delete")}
+                        className="h-7 w-7 shrink-0 text-slate-400 hover:text-rose-600"
+                        data-testid={`class-exception-delete-${ex.id}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

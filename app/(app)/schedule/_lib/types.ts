@@ -1,5 +1,10 @@
 import type { ScheduleDayOfWeek, ScheduleOverlap } from "@/lib/schedule/time";
-import type { ScheduleSessionTypeValue, ScheduleSourceValue } from "@/lib/schedule/validation";
+import type {
+  CampusOverrideTypeValue,
+  ScheduleExceptionTypeValue,
+  ScheduleSessionTypeValue,
+  ScheduleSourceValue,
+} from "@/lib/schedule/validation";
 import type { ParseSchedulePdfResult } from "@/lib/schedule/pdf-parser";
 
 export interface AcademicTermDto {
@@ -24,6 +29,31 @@ export interface ScheduleSourceFileDto {
   createdAt: string;
 }
 
+export interface ScheduleEntryExceptionDto {
+  id: string;
+  entryId: string;
+  date: string;
+  type: ScheduleExceptionTypeValue;
+  reason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CampusDayOverrideDto {
+  id: string;
+  termId: string;
+  date: string;
+  type: CampusOverrideTypeValue;
+  building: string | null;
+  titleEn: string;
+  titleAr: string;
+  notes: string | null;
+  createdById: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ScheduleEntryDto {
   id: string;
   scheduleId: string;
@@ -41,8 +71,10 @@ export interface ScheduleEntryDto {
   campus: string | null;
   building: string | null;
   room: string | null;
+  isOnline: boolean;
   instructor: string | null;
   color: string | null;
+  exceptions: ScheduleEntryExceptionDto[];
   createdAt: string;
   updatedAt: string;
 }
@@ -73,6 +105,7 @@ export interface MyScheduleResponse {
   term: AcademicTermDto | null;
   schedule: StudentScheduleDto | null;
   overlaps: ScheduleOverlap[];
+  campusOverrides: CampusDayOverrideDto[];
 }
 
 export type ParseSchedulePdfResponse = ParseSchedulePdfResult;
@@ -91,6 +124,7 @@ export interface EditableScheduleRow {
   campus: string;
   building: string;
   room: string;
+  isOnline: boolean;
   instructor: string;
   color: string;
   missingLocationHint?: boolean;
@@ -109,6 +143,7 @@ export interface ManualEntryFormValues {
   building: string;
   room: string;
   campus: string;
+  isOnline: boolean;
   instructor: string;
   color: string;
   missingLocationHint?: boolean;

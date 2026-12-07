@@ -34,19 +34,62 @@ export const LONG_GAP_THRESHOLD_MINUTES = 180;
 const ONLINE_SCHEDULE_ENTRY_RE = /\bonline\b|blackboard|عن\s*بعد|بلاك\s*بورد/i;
 
 /**
- * Returns `true` for remote/online sessions (e.g. `Online`, `Online - Blackboard`, `عن بعد`)
+ * Returns `true` for remote/online sessions — either explicitly flagged (`entry.isOnline === true`)
+ * or carrying an online location marker (e.g. `Online`, `Online - Blackboard`, `عن بعد`) —
  * that do not require dormitory bus transportation. Safe to import from Client & Server components.
  */
 export function isOnlineScheduleEntry(entry: {
+  isOnline?: boolean | null;
   campus?: string | null;
   building?: string | null;
   room?: string | null;
 }): boolean {
+  if (entry.isOnline === true) return true;
   return (
     (typeof entry.campus === "string" && ONLINE_SCHEDULE_ENTRY_RE.test(entry.campus)) ||
     (typeof entry.building === "string" && ONLINE_SCHEDULE_ENTRY_RE.test(entry.building)) ||
     (typeof entry.room === "string" && ONLINE_SCHEDULE_ENTRY_RE.test(entry.room))
   );
+}
+
+/** Returns today's calendar date (`YYYY-MM-DD`) in `Asia/Riyadh` (UTC+3). */
+export function getRiyadhTodayIsoDate(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Riyadh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const year = parts.find((p) => p.type === "year")?.value ?? "1970";
+  const month = parts.find((p) => p.type === "month")?.value ?? "01";
+  const day = parts.find((p) => p.type === "day")?.value ?? "01";
+  return `${year}-${month}-${day}`;
+}
+
+/** Adds signed calendar days to a `YYYY-MM-DD` string using UTC calendar arithmetic. */
+export function addDaysToIsoDate(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  const yy = String(dt.getUTCFullYear()).padStart(4, "0");
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}`;
+}
+
+/**
+ * Returns the nearest date (`YYYY-MM-DD`, today or upcoming within 0..6 days)
+ * in `Asia/Riyadh` whose weekday matches `targetDay`.
+ */
+export function getNextOccurrenceDateInRiyadh(
+  targetDay: ScheduleDayOfWeek,
+  fromIso?: string,
+): string {
+  const baseIso = fromIso ?? getRiyadhTodayIsoDate();
+  const [y, m, d] = baseIso.split("-").map(Number);
+  const baseUtcDay = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=Sun..6=Sat
+  const targetIdx = DAY_ORDER[targetDay];
+  const delta = (targetIdx - baseUtcDay + 7) % 7;
+  return addDaysToIsoDate(baseIso, delta);
 }
 
 /** Formats a minute-of-day integer (0..1440) into 24-hour "HH:MM" (e.g. 480 -> "08:00"). */

@@ -251,6 +251,20 @@ export function StudentComplianceTab({
                       <TableCell>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <StatusBadge tone={badge.tone} label={badge.label} dot />
+                          {item.overriddenByCampus && (
+                            <StatusBadge
+                              tone="warning"
+                              label={t("trans_overridden_by_campus_badge")}
+                              className="text-[10px] py-0 px-1.5"
+                            />
+                          )}
+                          {item.classExceptionsCount > 0 && (
+                            <StatusBadge
+                              tone="info"
+                              label={`${item.classExceptionsCount} ${t("trans_class_ex_badge")}`}
+                              className="text-[10px] py-0 px-1.5"
+                            />
+                          )}
                           {item.hasLongGap && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200/80">
                               <AlertTriangle className="h-3 w-3" />

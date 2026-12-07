@@ -143,9 +143,26 @@ export const GET = handle(async () => {
     prisma.academicTerm.findFirst({
       where: { isActive: true },
       include: {
+        campusOverrides: todayUtc
+          ? {
+              where: { date: todayUtc },
+              orderBy: [{ building: "asc" }, { createdAt: "asc" }],
+            }
+          : false,
         schedules: {
           where: { studentId: userId },
-          include: { entries: true },
+          include: {
+            entries: {
+              include: {
+                exceptions: todayUtc
+                  ? {
+                      where: { date: todayUtc },
+                      take: 1,
+                    }
+                  : false,
+              },
+            },
+          },
           take: 1,
         },
       },
@@ -270,6 +287,7 @@ export const GET = handle(async () => {
 
   const activeSchedule = activeTermWithSchedule?.schedules[0] ?? null;
   const sortedScheduleEntries = sortScheduleEntries(activeSchedule?.entries ?? []);
+  const todayOverrides = activeTermWithSchedule?.campusOverrides ?? [];
   const schedule_summary = activeTermWithSchedule
     ? {
         active_term: {
@@ -286,23 +304,44 @@ export const GET = handle(async () => {
         },
         has_schedule: sortedScheduleEntries.length > 0,
         needs_transport: activeSchedule?.needsTransport ?? true,
-        entries: sortedScheduleEntries.map((e) => ({
-          id: e.id,
-          crn: e.crn,
-          courseCode: e.courseCode,
-          section: e.section,
-          courseName: e.courseName,
-          sessionType: e.sessionType,
-          dayOfWeek: e.dayOfWeek,
-          startMinute: e.startMinute,
-          endMinute: e.endMinute,
-          startTime: formatMinuteTo24h(e.startMinute),
-          endTime: formatMinuteTo24h(e.endMinute),
-          campus: e.campus,
-          building: e.building,
-          room: e.room,
-          instructor: e.instructor,
+        today_campus_overrides: todayOverrides.map((ov) => ({
+          id: ov.id,
+          date: formatIsoDateOnly(ov.date),
+          type: ov.type,
+          building: ov.building,
+          title_en: ov.titleEn,
+          title_ar: ov.titleAr,
+          notes: ov.notes,
         })),
+        entries: sortedScheduleEntries.map((e) => {
+          const todayEx = e.exceptions?.[0] ?? null;
+          return {
+            id: e.id,
+            crn: e.crn,
+            courseCode: e.courseCode,
+            section: e.section,
+            courseName: e.courseName,
+            sessionType: e.sessionType,
+            dayOfWeek: e.dayOfWeek,
+            startMinute: e.startMinute,
+            endMinute: e.endMinute,
+            startTime: formatMinuteTo24h(e.startMinute),
+            endTime: formatMinuteTo24h(e.endMinute),
+            campus: e.campus,
+            building: e.building,
+            room: e.room,
+            isOnline: e.isOnline,
+            instructor: e.instructor,
+            todayException: todayEx
+              ? {
+                  id: todayEx.id,
+                  date: formatIsoDateOnly(todayEx.date),
+                  type: todayEx.type,
+                  reason: todayEx.reason,
+                }
+              : null,
+          };
+        }),
       }
     : null;
 

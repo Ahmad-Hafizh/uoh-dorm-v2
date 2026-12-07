@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Clock,
   FileText,
+  Laptop,
   Loader2,
   MapPin,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import { api } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
 import {
   formatMinuteTo24h,
+  isOnlineScheduleEntry,
   type DailyScheduleSummary,
   type ScheduleOverlap,
 } from "@/lib/schedule/time";
@@ -200,6 +202,7 @@ export function StudentScheduleInspectDialog({
             <div className="space-y-2">
               {data.schedule.entries.map((entry) => {
                 const loc = [entry.building, entry.room].filter(Boolean).join(" · ");
+                const online = isOnlineScheduleEntry(entry);
                 return (
                   <div
                     key={entry.id}
@@ -222,6 +225,29 @@ export function StudentScheduleInspectDialog({
                         <span className="rounded-full border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
                           {t(SESSION_TYPE_KEYS[entry.sessionType].short)}
                         </span>
+                        {online && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-sky-100/90 px-2 py-0.5 text-[10px] font-semibold text-sky-800 border border-sky-200/80">
+                            <Laptop className="h-3 w-3" />
+                            <span>{t("sched_online_badge")}</span>
+                          </span>
+                        )}
+                        {(entry.exceptions ?? []).map((ex) => (
+                          <span
+                            key={ex.id}
+                            className={
+                              ex.type === "CANCELLED"
+                                ? "rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 border border-rose-200 tabular-nums"
+                                : "rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200 tabular-nums"
+                            }
+                          >
+                            {ex.type === "CANCELLED"
+                              ? t("sched_ex_badge_cancelled")
+                              : t("sched_ex_badge_online")}{" "}
+                            <span dir="ltr" className="inline-block">
+                              {ex.date}
+                            </span>
+                          </span>
+                        ))}
                       </div>
                       <p className="mt-1 text-sm font-semibold text-slate-900">
                         {entry.courseName}

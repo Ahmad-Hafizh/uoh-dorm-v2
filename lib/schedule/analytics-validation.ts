@@ -288,6 +288,133 @@ export function matchesBuildingFilter(
   return normalizeBuildingKey(entryBuilding) === normalizeBuildingKey(filterBuilding);
 }
 
+export interface BusFilterEntryLike {
+  id: string;
+  dayOfWeek: ScheduleDayOfWeek;
+  startMinute: number;
+  endMinute: number;
+  campus?: string | null;
+  building: string | null;
+  room?: string | null;
+  isOnline?: boolean | null;
+}
+
+export interface BusCampusOverrideLike {
+  type: "SUSPENDED" | "ONLINE_ONLY";
+  building: string | null;
+}
+
+export interface BusEntryExceptionLike {
+  entryId: string;
+  type: "CANCELLED" | "ONLINE";
+}
+
+export interface EffectiveBusEntriesResult<T extends BusFilterEntryLike> {
+  entries: T[];
+  overriddenByCampusCount: number;
+  excludedOnlineCount: number;
+  excludedExceptionCount: number;
+  cancelledExceptionCount: number;
+  onlineExceptionCount: number;
+  excludedExceptionTypes: Array<"CANCELLED" | "ONLINE">;
+}
+
+/**
+ * Pure 3-layer bus-eligibility filter for a student's schedule entries on a single weekday:
+ * - Layer 1 (always): excludes `isOnlineScheduleEntry(entry)` (`entry.isOnline === true` or online text)
+ *   and applies optional `buildingFilter`.
+ * - In `WEEKLY` mode: ignores Layer 2 (`ScheduleEntryException`) and Layer 3 (`CampusDayOverride`)
+ *   so routine weekly bus projections remain pure.
+ * - In `DATE` mode:
+ *   - Layer 3: campus-wide override (`building === null`) excludes all sessions; building-specific
+ *     override excludes entries whose normalized building matches.
+ *   - Layer 2: per-entry `CANCELLED` or `ONLINE` exception excludes that specific entry.
+ */
+export function filterEffectiveInPersonEntriesForBus<T extends BusFilterEntryLike>(params: {
+  entries: readonly T[];
+  dayOfWeek: ScheduleDayOfWeek;
+  mode: TransportMode;
+  buildingFilter?: string | null;
+  campusOverrides?: readonly BusCampusOverrideLike[];
+  entryExceptionsByEntryId?: ReadonlyMap<string, BusEntryExceptionLike>;
+}): EffectiveBusEntriesResult<T> {
+  const {
+    entries,
+    dayOfWeek,
+    mode,
+    buildingFilter = null,
+    campusOverrides = [],
+    entryExceptionsByEntryId,
+  } = params;
+
+  const hasCampusWideOverride =
+    mode === "DATE" && campusOverrides.some((ov) => ov.building === null);
+  const overriddenBuildingKeys =
+    mode === "DATE"
+      ? new Set(
+          campusOverrides
+            .filter((ov): ov is BusCampusOverrideLike & { building: string } => Boolean(ov.building))
+            .map((ov) => normalizeBuildingKey(ov.building)),
+        )
+      : new Set<string>();
+
+  const kept: T[] = [];
+  let overriddenByCampusCount = 0;
+  let excludedOnlineCount = 0;
+  let excludedExceptionCount = 0;
+  let cancelledExceptionCount = 0;
+  let onlineExceptionCount = 0;
+  const exceptionTypesSet = new Set<"CANCELLED" | "ONLINE">();
+
+  for (const entry of entries) {
+    if (entry.dayOfWeek !== dayOfWeek) continue;
+
+    if (isOnlineScheduleEntry(entry)) {
+      excludedOnlineCount++;
+      continue;
+    }
+
+    if (!matchesBuildingFilter(entry.building, buildingFilter)) {
+      continue;
+    }
+
+    if (mode === "DATE") {
+      if (hasCampusWideOverride) {
+        overriddenByCampusCount++;
+        continue;
+      }
+      if (
+        entry.building &&
+        overriddenBuildingKeys.has(normalizeBuildingKey(entry.building))
+      ) {
+        overriddenByCampusCount++;
+        continue;
+      }
+
+      const ex = entryExceptionsByEntryId?.get(entry.id);
+      if (ex) {
+        excludedExceptionCount++;
+        if (ex.type === "CANCELLED") cancelledExceptionCount++;
+        else onlineExceptionCount++;
+        exceptionTypesSet.add(ex.type);
+        continue;
+      }
+    }
+
+    kept.push(entry);
+  }
+
+  return {
+    entries: kept,
+    overriddenByCampusCount,
+    excludedOnlineCount,
+    excludedExceptionCount,
+    cancelledExceptionCount,
+    onlineExceptionCount,
+    excludedExceptionTypes: [...exceptionTypesSet],
+  };
+}
+
 export function parseWavesCsv(raw: string): number[] | null {
   const parts = raw
     .split(",")

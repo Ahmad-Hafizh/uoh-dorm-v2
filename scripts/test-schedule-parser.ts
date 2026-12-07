@@ -711,6 +711,7 @@ test("Model A English LTR mobile print: no URL, glued CRN+date, multi-day split,
   assert.equal(result.entries[0].campus, "Business Admin-Male");
   assert.equal(result.entries[0].building, "BA - ED College - Male");
   assert.equal(result.entries[0].room, "F-128");
+  assert.equal(result.entries[0].isOnline, false);
 
   assert.equal(result.entries[1].courseCode, "ENGL 1004");
   assert.equal(result.entries[1].dayOfWeek, "SUNDAY");
@@ -719,15 +720,18 @@ test("Model A English LTR mobile print: no URL, glued CRN+date, multi-day split,
   assert.equal(result.entries[1].campus, "Undeclared");
   assert.equal(result.entries[1].building, "Online - Blackboard");
   assert.equal(result.entries[1].room, null);
+  assert.equal(result.entries[1].isOnline, true);
 
   assert.equal(result.entries[2].courseCode, "ENGL 1004");
   assert.equal(result.entries[2].dayOfWeek, "TUESDAY");
   assert.equal(result.entries[2].crn, "18971");
   assert.equal(result.entries[2].building, "Online - Blackboard");
+  assert.equal(result.entries[2].isOnline, true);
 
   assert.equal(result.entries[3].courseCode, "ARB 100");
   assert.equal(result.entries[3].section, "13");
   assert.equal(result.entries[3].building, null);
+  assert.equal(result.entries[3].isOnline, false);
   assert.equal(result.entries[3].needsReview, false);
   assert.deepEqual(result.entries[3].reviewReasons, ["ROW_MISSING_LOCATION"]);
   assert.equal(result.entries[3].instructor, "Elmokhtar, Abdelrahman / ABDELRAHMAN ELMAKKAWI");

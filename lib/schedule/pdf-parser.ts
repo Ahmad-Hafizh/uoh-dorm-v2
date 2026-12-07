@@ -2,6 +2,7 @@ import { getDocumentProxy, getResolvedPDFJS } from "unpdf";
 import {
   computeUniqueTotalCredits,
   detectScheduleOverlaps,
+  isOnlineScheduleEntry,
   parseTime24hToMinute,
   type ScheduleDayOfWeek,
 } from "@/lib/schedule/time";
@@ -43,6 +44,7 @@ export interface ParsedScheduleEntry {
   campus: string | null;
   building: string | null;
   room: string | null;
+  isOnline: boolean;
   instructor: string | null;
   needsReview: boolean;
   reviewReasons: string[];
@@ -1673,6 +1675,7 @@ function parseSsbDetailPdf(
         campus: null,
         building: null,
         room: null,
+        isOnline: false,
         instructor: null,
         needsReview: true,
         reviewReasons,
@@ -1716,6 +1719,11 @@ function parseSsbDetailPdf(
           campus: block.campus,
           building: block.building,
           room: block.room,
+          isOnline: isOnlineScheduleEntry({
+            campus: block.campus,
+            building: block.building,
+            room: block.room,
+          }),
           instructor: block.instructor,
           needsReview: blockingNeedsReview,
           reviewReasons,
@@ -2541,6 +2549,7 @@ function parseClassicGridPdf(
         campus: null,
         building,
         room,
+        isOnline: isOnlineScheduleEntry({ campus: null, building, room }),
         instructor: null,
         needsReview: blockingNeedsReview,
         reviewReasons,

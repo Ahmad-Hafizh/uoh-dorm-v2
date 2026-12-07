@@ -11,6 +11,7 @@ import {
   DEFAULT_BUS_CAPACITIES,
   DEFAULT_RETURN_WAVES,
   estimateBusAllocation,
+  filterEffectiveInPersonEntriesForBus,
   getRiyadhDateRange,
   getRiyadhTodayDayOfWeek,
   isOnlineScheduleEntry,
@@ -22,16 +23,53 @@ import {
   type ParsedTransportAnalyticsQuery,
 } from "@/lib/schedule/analytics-validation";
 import { formatIsoDateOnly, todayInRiyadhIso } from "@/lib/server/permissions";
-import { toAcademicTermDto } from "@/lib/server/schedules";
+import { formatDateOnlyUtc, toAcademicTermDto } from "@/lib/server/schedules";
 
 export {
   AFTER_LAST_WAVE_KEY,
   aggregateStudentDayEntries,
+  filterEffectiveInPersonEntriesForBus,
   isOnlineScheduleEntry,
   matchesBuildingFilter,
   resolveOutboundSlot,
   resolveReturnBucket,
 };
+
+export interface ActiveCampusOverrideDto {
+  id: string;
+  termId: string;
+  date: string;
+  type: "SUSPENDED" | "ONLINE_ONLY";
+  building: string | null;
+  titleEn: string;
+  titleAr: string;
+  notes: string | null;
+}
+
+export interface ClassExceptionStudentItemDto {
+  exceptionId: string;
+  studentId: string;
+  universityId: string | null;
+  name: string;
+  arabicName: string | null;
+  roomNumber: string | null;
+  entryId: string;
+  courseCode: string | null;
+  courseName: string;
+  startTime: string;
+  endTime: string;
+  building: string | null;
+  type: "CANCELLED" | "ONLINE";
+  reason: string | null;
+}
+
+export interface ClassExceptionsSummaryDto {
+  totalCount: number;
+  cancelledCount: number;
+  onlineCount: number;
+  affectedStudentsCount: number;
+  items: ClassExceptionStudentItemDto[];
+}
 
 export interface AnalyticsStudentRef {
   studentId: string;
@@ -55,6 +93,8 @@ export interface AnalyticsStudentRef {
   returnWaveKey: string;
   returnWaveLabel: string;
   sessionCount: number;
+  classExceptionsCount: number;
+  classExceptionTypes: Array<"CANCELLED" | "ONLINE">;
 }
 
 export interface ExcludedLeaveStudentRef extends AnalyticsStudentRef {
@@ -115,6 +155,9 @@ export interface ComplianceDirectoryItemDto {
   maxGapMinutes: number;
   gapWindow: string | null;
   hasLongGap: boolean;
+  overriddenByCampus: boolean;
+  classExceptionsCount: number;
+  classExceptionTypes: Array<"CANCELLED" | "ONLINE">;
 }
 
 export interface TransportAnalyticsResponse {
@@ -131,6 +174,8 @@ export interface TransportAnalyticsResponse {
     busCapacities: number[];
   };
   availableBuildings: string[];
+  activeCampusOverrides: ActiveCampusOverrideDto[];
+  classExceptionsSummary: ClassExceptionsSummaryDto;
   summary: {
     totalActiveStudents: number;
     submittedCount: number;
@@ -189,6 +234,14 @@ export async function getTransportAnalytics(
         busCapacities: query.busCapacities,
       },
       availableBuildings: [],
+      activeCampusOverrides: [],
+      classExceptionsSummary: {
+        totalCount: 0,
+        cancelledCount: 0,
+        onlineCount: 0,
+        affectedStudentsCount: 0,
+        items: [],
+      },
       summary: {
         totalActiveStudents: 0,
         submittedCount: 0,
@@ -209,8 +262,12 @@ export async function getTransportAnalytics(
     };
   }
 
-  // Fetch active students + their schedule for targetTerm, and (when mode=DATE) overlapping APPROVED permissions
-  const [students, approvedPermissions] = await Promise.all([
+  const riyadhRange =
+    query.mode === "DATE" && query.date ? getRiyadhDateRange(query.date) : null;
+
+  // Fetch active students + their schedule for targetTerm, and (when mode=DATE)
+  // overlapping APPROVED permissions, CampusDayOverrides, and ScheduleEntryExceptions
+  const [students, approvedPermissions, rawCampusOverrides, rawEntryExceptions] = await Promise.all([
     prisma.student.findMany({
       where: { academicStatus: "ACTIVE" },
       select: {
@@ -230,12 +287,16 @@ export async function getTransportAnalytics(
             totalCredits: true,
             entries: {
               select: {
+                id: true,
+                courseCode: true,
+                courseName: true,
                 dayOfWeek: true,
                 startMinute: true,
                 endMinute: true,
                 campus: true,
                 building: true,
                 room: true,
+                isOnline: true,
               },
             },
           },
@@ -243,34 +304,75 @@ export async function getTransportAnalytics(
       },
       orderBy: [{ user: { name: "asc" } }],
     }),
-    query.mode === "DATE" && query.date
-      ? (() => {
-          // Permission.startDate / endDate are PostgreSQL DATE (@db.Date); anchor via Asia/Riyadh date range
-          const riyadhRange = getRiyadhDateRange(query.date)!;
-          return prisma.permission.findMany({
-            where: {
-              status: { in: ["APPROVED", "ACTIVE"] },
-              startDate: { lte: riyadhRange.dateOnlyUtc },
-              endDate: { gte: riyadhRange.dateOnlyUtc },
+    riyadhRange
+      ? prisma.permission.findMany({
+          where: {
+            status: { in: ["APPROVED", "ACTIVE"] },
+            startDate: { lte: riyadhRange.dateOnlyUtc },
+            endDate: { gte: riyadhRange.dateOnlyUtc },
+          },
+          select: {
+            id: true,
+            studentId: true,
+            permissionType: true,
+            status: true,
+            destination: true,
+            overnightAddress: true,
+            startDate: true,
+            endDate: true,
+          },
+        })
+      : Promise.resolve([]),
+    riyadhRange
+      ? prisma.campusDayOverride.findMany({
+          where: {
+            termId: targetTerm.id,
+            date: riyadhRange.dateOnlyUtc,
+          },
+          orderBy: [{ building: "asc" }, { createdAt: "asc" }],
+        })
+      : Promise.resolve([]),
+    riyadhRange
+      ? prisma.scheduleEntryException.findMany({
+          where: {
+            date: riyadhRange.dateOnlyUtc,
+            entry: {
+              schedule: {
+                termId: targetTerm.id,
+              },
             },
-            select: {
-              id: true,
-              studentId: true,
-              permissionType: true,
-              status: true,
-              destination: true,
-              overnightAddress: true,
-              startDate: true,
-              endDate: true,
-            },
-          });
-        })()
+          },
+          select: {
+            id: true,
+            entryId: true,
+            type: true,
+            reason: true,
+          },
+        })
       : Promise.resolve([]),
   ]);
 
   const permissionMap = new Map(approvedPermissions.map((p) => [p.studentId, p]));
+  const activeCampusOverrides: ActiveCampusOverrideDto[] = rawCampusOverrides.map((ov) => ({
+    id: ov.id,
+    termId: ov.termId,
+    date: formatDateOnlyUtc(ov.date),
+    type: ov.type,
+    building: ov.building,
+    titleEn: ov.titleEn,
+    titleAr: ov.titleAr,
+    notes: ov.notes,
+  }));
+  const exceptionByEntryId = new Map(
+    rawEntryExceptions.map((ex) => [ex.entryId, ex]),
+  );
 
-  // Collect all distinct buildings across the term (case- and whitespace-deduplicated)
+  const classExceptionItems: ClassExceptionStudentItemDto[] = [];
+  const classExceptionAffectedStudents = new Set<string>();
+  let classExceptionCancelledCount = 0;
+  let classExceptionOnlineCount = 0;
+
+  // Collect all distinct physical buildings across the term (case- and whitespace-deduplicated)
   const buildingMap = new Map<string, string>();
   let hasFridayEntries = false;
   let hasSaturdayEntries = false;
@@ -278,14 +380,18 @@ export async function getTransportAnalytics(
   for (const st of students) {
     const entries = st.schedules[0]?.entries ?? [];
     for (const entry of entries) {
-      if (isOnlineScheduleEntry(entry)) continue;
       const cleaned = entry.building?.trim().replace(/\s+/g, " ");
-      if (cleaned) {
+      if (
+        cleaned &&
+        !isOnlineScheduleEntry({ campus: null, building: cleaned, room: null })
+      ) {
         const key = normalizeBuildingKey(cleaned);
         if (!buildingMap.has(key)) buildingMap.set(key, cleaned);
       }
-      if (entry.dayOfWeek === "FRIDAY") hasFridayEntries = true;
-      if (entry.dayOfWeek === "SATURDAY") hasSaturdayEntries = true;
+      if (!isOnlineScheduleEntry(entry)) {
+        if (entry.dayOfWeek === "FRIDAY") hasFridayEntries = true;
+        if (entry.dayOfWeek === "SATURDAY") hasSaturdayEntries = true;
+      }
     }
   }
   const availableBuildings = [...buildingMap.values()].sort((a, b) => a.localeCompare(b));
@@ -335,25 +441,20 @@ export async function getTransportAnalytics(
     if (hasSubmitted) submittedCount++;
     else missingScheduleCount++;
 
-    // Group entries by day (applying optional building filter)
-    const entriesByDay = new Map<
-      ScheduleDayOfWeek,
-      Array<{ startMinute: number; endMinute: number; building: string | null }>
-    >();
-
-    for (const e of allEntries) {
-      // Online/Blackboard classes remain in the student's schedule & .ics, but require no bus seat
-      if (isOnlineScheduleEntry(e)) continue;
-      if (!matchesBuildingFilter(e.building, query.building)) continue;
-      const list = entriesByDay.get(e.dayOfWeek) ?? [];
-      list.push({ startMinute: e.startMinute, endMinute: e.endMinute, building: e.building });
-      entriesByDay.set(e.dayOfWeek, list);
-    }
-
-    // Populate weekly matrix (always reflects schedule pattern across days)
+    // Populate weekly matrix (WEEKLY pattern on other days; 3-layer DATE filters on selectedDay in DATE mode)
     for (const day of matrixDays) {
-      const dayEntries = entriesByDay.get(day);
-      if (!dayEntries || dayEntries.length === 0) continue;
+      const effectiveMode =
+        query.mode === "DATE" && day === query.selectedDay ? "DATE" : "WEEKLY";
+      const filtered = filterEffectiveInPersonEntriesForBus({
+        entries: allEntries,
+        dayOfWeek: day,
+        mode: effectiveMode,
+        buildingFilter: query.building,
+        campusOverrides: activeCampusOverrides,
+        entryExceptionsByEntryId: exceptionByEntryId,
+      });
+
+      if (filtered.entries.length === 0) continue;
       const bucket = matrixByDay.get(day)!;
 
       if (sched && !sched.needsTransport) {
@@ -362,11 +463,11 @@ export async function getTransportAnalytics(
       }
 
       // In DATE mode, exclude approved-leave students only on the selected date's weekday
-      if (query.mode === "DATE" && day === query.selectedDay && permissionMap.has(st.userId)) {
+      if (effectiveMode === "DATE" && permissionMap.has(st.userId)) {
         continue;
       }
 
-      const agg = aggregateStudentDayEntries(dayEntries);
+      const agg = aggregateStudentDayEntries(filtered.entries);
       bucket.totalRiders++;
       if (agg.hasLongGap) bucket.longGapCount++;
 
@@ -380,8 +481,49 @@ export async function getTransportAnalytics(
       );
     }
 
-    // Populate selectedDay detail & compliance directory
-    const selectedEntries = entriesByDay.get(query.selectedDay) ?? [];
+    // Collect single-date class exception items for selectedDay in DATE mode
+    if (query.mode === "DATE") {
+      for (const e of allEntries) {
+        if (e.dayOfWeek !== query.selectedDay) continue;
+        if (isOnlineScheduleEntry(e)) continue;
+        if (!matchesBuildingFilter(e.building, query.building)) continue;
+        const ex = exceptionByEntryId.get(e.id);
+        if (!ex) continue;
+        classExceptionAffectedStudents.add(st.userId);
+        if (ex.type === "CANCELLED") classExceptionCancelledCount++;
+        else classExceptionOnlineCount++;
+        classExceptionItems.push({
+          exceptionId: ex.id,
+          studentId: st.userId,
+          universityId: st.user.universityId,
+          name: st.user.name,
+          arabicName: st.arabicName,
+          roomNumber: st.roomNumber,
+          entryId: e.id,
+          courseCode: e.courseCode,
+          courseName: e.courseName,
+          startTime: formatMinuteTo24h(e.startMinute),
+          endTime: formatMinuteTo24h(e.endMinute),
+          building: e.building,
+          type: ex.type,
+          reason: ex.reason,
+        });
+      }
+    }
+
+    // Populate selectedDay detail & compliance directory using 3-layer bus filtering
+    const selectedFiltered = filterEffectiveInPersonEntriesForBus({
+      entries: allEntries,
+      dayOfWeek: query.selectedDay,
+      mode: query.mode,
+      buildingFilter: query.building,
+      campusOverrides: activeCampusOverrides,
+      entryExceptionsByEntryId: exceptionByEntryId,
+    });
+    const selectedEntries = selectedFiltered.entries;
+    const overriddenByCampus = selectedFiltered.overriddenByCampusCount > 0;
+    const classExceptionsCount = selectedFiltered.excludedExceptionCount;
+    const classExceptionTypes = selectedFiltered.excludedExceptionTypes;
 
     if (!hasSubmitted) {
       complianceDirectory.push({
@@ -407,6 +549,9 @@ export async function getTransportAnalytics(
         maxGapMinutes: 0,
         gapWindow: null,
         hasLongGap: false,
+        overriddenByCampus: false,
+        classExceptionsCount: 0,
+        classExceptionTypes: [],
       });
       continue;
     }
@@ -436,6 +581,9 @@ export async function getTransportAnalytics(
         maxGapMinutes: 0,
         gapWindow: null,
         hasLongGap: false,
+        overriddenByCampus,
+        classExceptionsCount,
+        classExceptionTypes,
       });
       continue;
     }
@@ -465,6 +613,8 @@ export async function getTransportAnalytics(
       returnWaveKey: retBucket.key,
       returnWaveLabel: retBucket.label,
       sessionCount: agg.sessionCount,
+      classExceptionsCount,
+      classExceptionTypes,
     };
 
     if (!sched!.needsTransport) {
@@ -492,6 +642,9 @@ export async function getTransportAnalytics(
         maxGapMinutes: baseRef.maxGapMinutes,
         gapWindow: baseRef.gapWindow,
         hasLongGap: baseRef.hasLongGap,
+        overriddenByCampus,
+        classExceptionsCount,
+        classExceptionTypes,
       });
       continue;
     }
@@ -530,6 +683,9 @@ export async function getTransportAnalytics(
         maxGapMinutes: baseRef.maxGapMinutes,
         gapWindow: baseRef.gapWindow,
         hasLongGap: baseRef.hasLongGap,
+        overriddenByCampus,
+        classExceptionsCount,
+        classExceptionTypes,
       });
       continue;
     }
@@ -558,6 +714,9 @@ export async function getTransportAnalytics(
       maxGapMinutes: baseRef.maxGapMinutes,
       gapWindow: baseRef.gapWindow,
       hasLongGap: baseRef.hasLongGap,
+      overriddenByCampus,
+      classExceptionsCount,
+      classExceptionTypes,
     });
   }
 
@@ -712,6 +871,14 @@ export async function getTransportAnalytics(
       busCapacities: query.busCapacities,
     },
     availableBuildings,
+    activeCampusOverrides,
+    classExceptionsSummary: {
+      totalCount: classExceptionItems.length,
+      cancelledCount: classExceptionCancelledCount,
+      onlineCount: classExceptionOnlineCount,
+      affectedStudentsCount: classExceptionAffectedStudents.size,
+      items: classExceptionItems,
+    },
     summary: {
       totalActiveStudents,
       submittedCount,
@@ -760,6 +927,7 @@ export interface AdminScheduleDashboardSummary {
     busesNeeded: number;
     status: BusAllocationEstimate["status"];
   } | null;
+  todayCampusOverrides: ActiveCampusOverrideDto[];
 }
 
 /**
@@ -805,5 +973,6 @@ export async function getAdminScheduleDashboardSummary(): Promise<AdminScheduleD
           status: analytics.summary.peakReturnWave.status,
         }
       : null,
+    todayCampusOverrides: analytics.activeCampusOverrides,
   };
 }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   Building2,
   Calendar,
+  CloudLightning,
   Download,
   RefreshCw,
   RotateCcw,
@@ -78,6 +79,17 @@ export function TransportHeaderToolbar({ state }: TransportHeaderToolbarProps) {
         }
         actions={
           <>
+            <Button
+              type="button"
+              variant="pillSecondary"
+              onClick={() => state.setTab("overrides")}
+              className="gap-1.5 border-amber-200 bg-amber-50/70 text-amber-900 hover:bg-amber-100/80"
+              data-testid="transport-campus-suspension-quick-btn"
+            >
+              <CloudLightning className="h-3.5 w-3.5 text-amber-600" />
+              <span>{t("trans_ov_quick_btn")}</span>
+            </Button>
+
             <Popover open={popoverOpen} onOpenChange={handleOpenSettings}>
               <PopoverTrigger asChild>
                 <Button

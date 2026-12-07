@@ -7,6 +7,7 @@ import {
   DEFAULT_RETURN_WAVES,
   aggregateStudentDayEntries,
   estimateBusAllocation,
+  filterEffectiveInPersonEntriesForBus,
   getRiyadhDateRange,
   isOnlineScheduleEntry,
   matchesBuildingFilter,
@@ -291,6 +292,194 @@ await test("isOnlineScheduleEntry excludes Online - Blackboard / Arabic remote c
   const tuesdayAgg = aggregateStudentDayEntries(tuesdayInPerson);
   assert.equal(tuesdayAgg.latestEndMinute, 710);
   assert.equal(resolveReturnBucket(tuesdayAgg.latestEndMinute, "WAVE", DEFAULT_RETURN_WAVES).label, "12:00");
+});
+
+// 6. Layer 1: explicit ScheduleEntry.isOnline = true preserves building while excluding from bus demand
+await test("Layer 1: entry.isOnline = true with building = 'Shariah Male' is excluded from bus while building stays intact", () => {
+  const entry = {
+    id: "e-shar-240",
+    dayOfWeek: "TUESDAY" as const,
+    startMinute: 480,
+    endMinute: 650,
+    campus: "Shariah - Male",
+    building: "Shariah Male",
+    room: "230",
+    isOnline: true,
+  };
+
+  assert.equal(isOnlineScheduleEntry(entry), true);
+  assert.equal(entry.building, "Shariah Male");
+  assert.equal(entry.room, "230");
+
+  const filtered = filterEffectiveInPersonEntriesForBus({
+    entries: [entry],
+    dayOfWeek: "TUESDAY",
+    mode: "WEEKLY",
+  });
+  assert.equal(filtered.entries.length, 0);
+  assert.equal(filtered.excludedOnlineCount, 1);
+});
+
+// 7. Layer 2: DATE mode with ScheduleEntryException (CANCELLED & ONLINE) shifts outbound/return bus times
+await test("Layer 2: DATE mode with CANCELLED & ONLINE ScheduleEntryException shifts student departure/return times", () => {
+  const tuesdayClasses = [
+    {
+      id: "shar-240",
+      dayOfWeek: "TUESDAY" as const,
+      startMinute: 480, // 08:00
+      endMinute: 650,   // 10:50
+      building: "Shariah Male",
+      isOnline: false,
+    },
+    {
+      id: "shar-201",
+      dayOfWeek: "TUESDAY" as const,
+      startMinute: 660, // 11:00
+      endMinute: 770,   // 12:50
+      building: "Shariah Male",
+      isOnline: false,
+    },
+    {
+      id: "shar-305",
+      dayOfWeek: "TUESDAY" as const,
+      startMinute: 840, // 14:00
+      endMinute: 890,   // 14:50
+      building: "Shariah Male",
+      isOnline: false,
+    },
+  ];
+
+  // Baseline without exceptions: 08:00 -> 14:50 (15:00 return wave)
+  const baseline = filterEffectiveInPersonEntriesForBus({
+    entries: tuesdayClasses,
+    dayOfWeek: "TUESDAY",
+    mode: "DATE",
+  });
+  const baseAgg = aggregateStudentDayEntries(baseline.entries);
+  assert.equal(baseAgg.earliestStartMinute, 480);
+  assert.equal(baseAgg.latestEndMinute, 890);
+
+  // SHAR 240 cancelled (08:00–10:50) + SHAR 305 moved ONLINE (14:00–14:50)
+  // => student departs at 11:00 (SHAR 201) and returns after 12:50 (13:00 wave)
+  const exceptionsMap = new Map([
+    ["shar-240", { entryId: "shar-240", type: "CANCELLED" as const }],
+    ["shar-305", { entryId: "shar-305", type: "ONLINE" as const }],
+  ]);
+
+  const withExceptions = filterEffectiveInPersonEntriesForBus({
+    entries: tuesdayClasses,
+    dayOfWeek: "TUESDAY",
+    mode: "DATE",
+    entryExceptionsByEntryId: exceptionsMap,
+  });
+
+  assert.equal(withExceptions.entries.length, 1);
+  assert.equal(withExceptions.entries[0].id, "shar-201");
+  assert.equal(withExceptions.cancelledExceptionCount, 1);
+  assert.equal(withExceptions.onlineExceptionCount, 1);
+
+  const shiftedAgg = aggregateStudentDayEntries(withExceptions.entries);
+  assert.equal(shiftedAgg.earliestStartMinute, 660); // 11:00
+  assert.equal(shiftedAgg.latestEndMinute, 770);     // 12:50
+  assert.equal(
+    resolveReturnBucket(shiftedAgg.latestEndMinute, "WAVE", DEFAULT_RETURN_WAVES).label,
+    "13:00",
+  );
+});
+
+// 8. Layer 3: DATE mode with CampusDayOverride (whole campus -> 0 buses; per-building -> excludes only that building)
+await test("Layer 3: DATE mode CampusDayOverride drops whole-campus demand to 0 buses and scopes per-building overrides accurately", () => {
+  const entries = [
+    {
+      id: "e-shariah",
+      dayOfWeek: "WEDNESDAY" as const,
+      startMinute: 480,
+      endMinute: 590,
+      building: "Shariah Male",
+      isOnline: false,
+    },
+    {
+      id: "e-eng",
+      dayOfWeek: "WEDNESDAY" as const,
+      startMinute: 600,
+      endMinute: 710,
+      building: "Engineering Male",
+      isOnline: false,
+    },
+  ];
+
+  // Whole-campus Ta'liq Dirosah (building: null) -> 0 riders, 0 buses
+  const wholeCampus = filterEffectiveInPersonEntriesForBus({
+    entries,
+    dayOfWeek: "WEDNESDAY",
+    mode: "DATE",
+    campusOverrides: [{ type: "SUSPENDED", building: null }],
+  });
+  assert.equal(wholeCampus.entries.length, 0);
+  assert.equal(wholeCampus.overriddenByCampusCount, 2);
+  assert.equal(estimateBusAllocation(wholeCampus.entries.length, DEFAULT_BUS_CAPACITIES).busesNeeded, 0);
+
+  // Per-building override ("  shariah   male ") -> excludes Shariah Male, keeps Engineering Male
+  const perBuilding = filterEffectiveInPersonEntriesForBus({
+    entries,
+    dayOfWeek: "WEDNESDAY",
+    mode: "DATE",
+    campusOverrides: [{ type: "ONLINE_ONLY", building: "  shariah   male " }],
+  });
+  assert.equal(perBuilding.entries.length, 1);
+  assert.equal(perBuilding.entries[0].id, "e-eng");
+  assert.equal(perBuilding.overriddenByCampusCount, 1);
+});
+
+// 9. WEEKLY mode purity: unaffected by ScheduleEntryException or CampusDayOverride
+await test("WEEKLY mode remains pure and ignores single-date exceptions and campus day overrides", () => {
+  const entries = [
+    {
+      id: "e-1",
+      dayOfWeek: "TUESDAY" as const,
+      startMinute: 480,
+      endMinute: 650,
+      building: "Shariah Male",
+      isOnline: false,
+    },
+    {
+      id: "e-2",
+      dayOfWeek: "TUESDAY" as const,
+      startMinute: 660,
+      endMinute: 770,
+      building: "Shariah Male",
+      isOnline: false,
+    },
+    {
+      id: "e-3-online",
+      dayOfWeek: "TUESDAY" as const,
+      startMinute: 780,
+      endMinute: 890,
+      building: "Shariah Male",
+      isOnline: true,
+    },
+  ];
+
+  const weekly = filterEffectiveInPersonEntriesForBus({
+    entries,
+    dayOfWeek: "TUESDAY",
+    mode: "WEEKLY",
+    campusOverrides: [{ type: "SUSPENDED", building: null }],
+    entryExceptionsByEntryId: new Map([
+      ["e-1", { entryId: "e-1", type: "CANCELLED" as const }],
+      ["e-2", { entryId: "e-2", type: "ONLINE" as const }],
+    ]),
+  });
+
+  // Only Layer 1 (e-3-online) is excluded in WEEKLY mode; e-1 and e-2 stay intact
+  assert.equal(weekly.entries.length, 2);
+  assert.deepEqual(
+    weekly.entries.map((e) => e.id),
+    ["e-1", "e-2"],
+  );
+  assert.equal(weekly.overriddenByCampusCount, 0);
+  assert.equal(weekly.excludedExceptionCount, 0);
+  assert.equal(weekly.excludedOnlineCount, 1);
 });
 
 console.log(`\nAll ${passed} tests passed!`);

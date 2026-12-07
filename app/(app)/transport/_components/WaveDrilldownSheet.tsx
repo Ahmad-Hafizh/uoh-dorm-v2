@@ -153,6 +153,13 @@ export function WaveDrilldownSheet({
                         </span>
                       </span>
                     )}
+                    {st.classExceptionsCount > 0 && (
+                      <StatusBadge
+                        tone="info"
+                        label={`${st.classExceptionsCount} ${t("trans_class_ex_badge")}`}
+                        className="text-[10px] py-0 px-1.5"
+                      />
+                    )}
                   </div>
                 </div>
               );

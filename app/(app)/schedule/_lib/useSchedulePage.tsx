@@ -11,13 +11,19 @@ import {
   type ScheduleOverlap,
 } from "@/lib/schedule/time";
 import { downloadScheduleIcs } from "@/lib/schedule/ics";
-import type { ScheduleEntryInput, ScheduleSourceValue } from "@/lib/schedule/validation";
+import type {
+  ScheduleEntryInput,
+  ScheduleExceptionTypeValue,
+  ScheduleSourceValue,
+} from "@/lib/schedule/validation";
 import type {
   AcademicTermDto,
   AcademicTermsListResponse,
+  CampusDayOverrideDto,
   ManualEntryFormValues,
   MyScheduleResponse,
   ScheduleEntryDto,
+  ScheduleEntryExceptionDto,
   StudentScheduleDto,
 } from "./types";
 import { dtoToUpsertEntry, getRiyadhNow, manualValuesToUpsertEntry } from "./utils";
@@ -34,6 +40,8 @@ export function useSchedulePage() {
   const [currentTerm, setCurrentTerm] = useState<AcademicTermDto | null>(null);
   const [schedule, setSchedule] = useState<StudentScheduleDto | null>(null);
   const [overlaps, setOverlaps] = useState<ScheduleOverlap[]>([]);
+  const [campusOverrides, setCampusOverrides] = useState<CampusDayOverrideDto[]>([]);
+  const [exceptionBusy, setExceptionBusy] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -65,6 +73,7 @@ export function useSchedulePage() {
         setCurrentTerm(schedRes.data.term);
         setSchedule(schedRes.data.schedule);
         setOverlaps(schedRes.data.overlaps ?? []);
+        setCampusOverrides(schedRes.data.campusOverrides ?? []);
         if (termIdOverride === undefined && schedRes.data.term) {
           setSelectedTermId(schedRes.data.term.id);
         }
@@ -124,6 +133,7 @@ export function useSchedulePage() {
           term: AcademicTermDto;
           schedule: StudentScheduleDto;
           overlaps: ScheduleOverlap[];
+          campusOverrides?: CampusDayOverrideDto[];
         }>("/schedules/me", {
           termId: targetTermId,
           needsTransport: payload.needsTransport,
@@ -135,6 +145,9 @@ export function useSchedulePage() {
         setCurrentTerm(res.data.term);
         setSchedule(res.data.schedule);
         setOverlaps(res.data.overlaps ?? []);
+        if (res.data.campusOverrides) {
+          setCampusOverrides(res.data.campusOverrides);
+        }
         return true;
       } catch (e) {
         toast.error(
@@ -276,6 +289,114 @@ export function useSchedulePage() {
     }
   }, [activeTerm?.id, currentTerm?.id, selectedTermId, t]);
 
+  const handleAddException = useCallback(
+    async (params: {
+      entryId: string;
+      date: string;
+      type: ScheduleExceptionTypeValue;
+      reason?: string | null;
+    }) => {
+      setExceptionBusy(true);
+      try {
+        const res = await api.post<{ exception: ScheduleEntryExceptionDto }>(
+          "/schedules/me/exceptions",
+          {
+            entryId: params.entryId,
+            date: params.date,
+            type: params.type,
+            reason: params.reason?.trim() || null,
+          },
+        );
+        const created = res.data.exception;
+        setSchedule((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            entries: prev.entries.map((entry) => {
+              if (entry.id !== params.entryId) return entry;
+              const remaining = (entry.exceptions ?? []).filter(
+                (ex) => ex.id !== created.id && ex.date !== created.date,
+              );
+              const nextExceptions = [...remaining, created].sort((a, b) =>
+                a.date.localeCompare(b.date),
+              );
+              return { ...entry, exceptions: nextExceptions };
+            }),
+          };
+        });
+        setEditingEntry((prev) => {
+          if (!prev || prev.id !== params.entryId) return prev;
+          const remaining = (prev.exceptions ?? []).filter(
+            (ex) => ex.id !== created.id && ex.date !== created.date,
+          );
+          const nextExceptions = [...remaining, created].sort((a, b) =>
+            a.date.localeCompare(b.date),
+          );
+          return { ...prev, exceptions: nextExceptions };
+        });
+        toast.success(t("sched_ex_added_toast"));
+        return true;
+      } catch (e) {
+        toast.error(
+          formatApiError(
+            axios.isAxiosError(e)
+              ? (e.response?.data as { detail?: string } | undefined)?.detail
+              : undefined,
+          ),
+        );
+        return false;
+      } finally {
+        setExceptionBusy(false);
+      }
+    },
+    [t],
+  );
+
+  const handleDeleteException = useCallback(
+    async (exceptionId: string, entryId: string) => {
+      setExceptionBusy(true);
+      try {
+        await api.delete(`/schedules/me/exceptions/${encodeURIComponent(exceptionId)}`);
+        setSchedule((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            entries: prev.entries.map((entry) =>
+              entry.id === entryId
+                ? {
+                    ...entry,
+                    exceptions: (entry.exceptions ?? []).filter((ex) => ex.id !== exceptionId),
+                  }
+                : entry,
+            ),
+          };
+        });
+        setEditingEntry((prev) =>
+          prev && prev.id === entryId
+            ? {
+                ...prev,
+                exceptions: (prev.exceptions ?? []).filter((ex) => ex.id !== exceptionId),
+              }
+            : prev,
+        );
+        toast.success(t("sched_ex_deleted_toast"));
+        return true;
+      } catch (e) {
+        toast.error(
+          formatApiError(
+            axios.isAxiosError(e)
+              ? (e.response?.data as { detail?: string } | undefined)?.detail
+              : undefined,
+          ),
+        );
+        return false;
+      } finally {
+        setExceptionBusy(false);
+      }
+    },
+    [t],
+  );
+
   const handleExportIcs = useCallback(() => {
     const entries = schedule?.entries ?? [];
     if (entries.length === 0) return;
@@ -335,6 +456,8 @@ export function useSchedulePage() {
     currentTerm,
     schedule,
     overlaps,
+    campusOverrides,
+    exceptionBusy,
     metrics,
     loading,
     refreshing,
@@ -356,6 +479,8 @@ export function useSchedulePage() {
     handleDeleteEntry,
     handleSaveImport,
     handleClearSchedule,
+    handleAddException,
+    handleDeleteException,
     handleExportIcs,
   };
 }

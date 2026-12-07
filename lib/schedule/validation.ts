@@ -3,9 +3,27 @@ import { ALL_DAYS } from "@/lib/schedule/time";
 
 export const SCHEDULE_SOURCES = ["MANUAL", "PDF_SSB_DETAIL", "PDF_CLASSIC_GRID"] as const;
 export const SCHEDULE_SESSION_TYPES = ["LECTURE", "LABORATORY", "TUTORIAL", "OTHER"] as const;
+export const SCHEDULE_EXCEPTION_TYPES = ["CANCELLED", "ONLINE"] as const;
+export const CAMPUS_OVERRIDE_TYPES = ["SUSPENDED", "ONLINE_ONLY"] as const;
 
 export type ScheduleSourceValue = (typeof SCHEDULE_SOURCES)[number];
 export type ScheduleSessionTypeValue = (typeof SCHEDULE_SESSION_TYPES)[number];
+export type ScheduleExceptionTypeValue = (typeof SCHEDULE_EXCEPTION_TYPES)[number];
+export type CampusOverrideTypeValue = (typeof CAMPUS_OVERRIDE_TYPES)[number];
+
+export const isoCalendarDateSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "must be in YYYY-MM-DD format")
+  .refine((value) => {
+    const [year, month, day] = value.split("-").map(Number);
+    const dt = new Date(Date.UTC(year, month - 1, day));
+    return (
+      dt.getUTCFullYear() === year &&
+      dt.getUTCMonth() + 1 === month &&
+      dt.getUTCDate() === day
+    );
+  }, "must be a valid calendar date");
 
 /** Normalizes course codes into canonical uppercase spacing (e.g. "SHAR-220" / "shar  220" -> "SHAR 220"). */
 export function normalizeCourseCode(raw: string): string {
@@ -104,6 +122,7 @@ export const scheduleEntryInputSchema = z
     campus: optionalTrimmedString(80),
     building: optionalTrimmedString(80),
     room: optionalTrimmedString(40),
+    isOnline: z.boolean().default(false),
     instructor: optionalTrimmedString(200),
     color: optionalTrimmedString(32),
   })
@@ -121,7 +140,26 @@ export const upsertMyScheduleSchema = z.object({
   entries: z.array(scheduleEntryInputSchema).max(60),
 });
 
+export const createScheduleExceptionSchema = z.object({
+  entryId: z.string().uuid("must be a valid entry ID"),
+  date: isoCalendarDateSchema,
+  type: z.enum(SCHEDULE_EXCEPTION_TYPES),
+  reason: optionalTrimmedString(200),
+});
+
+export const createCampusOverrideSchema = z.object({
+  termId: optionalTrimmedString(128),
+  date: isoCalendarDateSchema,
+  type: z.enum(CAMPUS_OVERRIDE_TYPES),
+  building: optionalTrimmedString(80),
+  titleEn: z.string().trim().min(1, "required").max(160),
+  titleAr: z.string().trim().min(1, "required").max(160),
+  notes: optionalTrimmedString(500),
+});
+
 export type CreateAcademicTermInput = z.infer<typeof createAcademicTermSchema>;
 export type UpdateAcademicTermInput = z.infer<typeof updateAcademicTermSchema>;
 export type ScheduleEntryInput = z.infer<typeof scheduleEntryInputSchema>;
 export type UpsertMyScheduleInput = z.infer<typeof upsertMyScheduleSchema>;
+export type CreateScheduleExceptionInput = z.infer<typeof createScheduleExceptionSchema>;
+export type CreateCampusOverrideInput = z.infer<typeof createCampusOverrideSchema>;

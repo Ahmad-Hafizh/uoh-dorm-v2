@@ -143,6 +143,43 @@ export const GET = handle(async (req: Request) => {
       loadPct: "",
       status: "",
     },
+    ...(data.filters.mode === "DATE" && data.activeCampusOverrides.length > 0
+      ? data.activeCampusOverrides.map((ov) => ({
+          section: isAr ? "معلومات التقرير" : "Report Metadata",
+          slot: isAr ? "تعليق الدراسة / استثناء الحرم" : "Campus Day Override",
+          riders: isAr
+            ? `${ov.building ?? "جميع المباني"} — ${ov.titleAr}`
+            : `${ov.building ?? "All Campus"} — ${ov.titleEn}`,
+          longGap: "",
+          buses: "",
+          capacity: "",
+          loadPct: "",
+          status:
+            ov.type === "SUSPENDED"
+              ? isAr
+                ? "تعليق الدراسة"
+                : "Suspended"
+              : isAr
+                ? "تحويل عن بعد"
+                : "Online Only",
+        }))
+      : []),
+    ...(data.filters.mode === "DATE" && data.classExceptionsSummary.totalCount > 0
+      ? [
+          {
+            section: isAr ? "معلومات التقرير" : "Report Metadata",
+            slot: isAr ? "استثناءات المحاضرات ليوم محدد" : "Single-Date Class Exceptions",
+            riders: data.classExceptionsSummary.totalCount,
+            longGap: "",
+            buses: "",
+            capacity: "",
+            loadPct: "",
+            status: isAr
+              ? `${data.classExceptionsSummary.cancelledCount} إلغاء · ${data.classExceptionsSummary.onlineCount} عن بعد`
+              : `${data.classExceptionsSummary.cancelledCount} Cancelled · ${data.classExceptionsSummary.onlineCount} Online`,
+          },
+        ]
+      : []),
     // Visual separator row between Report Metadata and operational wave rows
     {
       section: "",

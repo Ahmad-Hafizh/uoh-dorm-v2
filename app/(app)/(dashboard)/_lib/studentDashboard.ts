@@ -16,7 +16,24 @@ export interface DashboardScheduleEntry {
   campus: string | null;
   building: string | null;
   room: string | null;
+  isOnline?: boolean;
   instructor: string | null;
+  todayException?: {
+    id: string;
+    date: string;
+    type: "CANCELLED" | "ONLINE";
+    reason: string | null;
+  } | null;
+}
+
+export interface DashboardTodayCampusOverride {
+  id: string;
+  date: string;
+  type: "SUSPENDED" | "ONLINE_ONLY";
+  building: string | null;
+  title_en: string;
+  title_ar: string;
+  notes: string | null;
 }
 
 export interface DashboardScheduleSummary {
@@ -30,6 +47,7 @@ export interface DashboardScheduleSummary {
   };
   has_schedule: boolean;
   needs_transport: boolean;
+  today_campus_overrides?: DashboardTodayCampusOverride[];
   entries: DashboardScheduleEntry[];
 }
 export interface AnnouncementFormStatus {

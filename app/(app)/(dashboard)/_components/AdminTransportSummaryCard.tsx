@@ -42,6 +42,9 @@ export function AdminTransportSummaryCard({ summary }: AdminTransportSummaryCard
   const termLabel =
     lang === "ar" ? summary.activeTerm.nameAr : summary.activeTerm.nameEn;
   const peak = summary.todayPeakReturnWave;
+  const todayOverrides = summary.todayCampusOverrides ?? [];
+  const wholeCampusOverride = todayOverrides.find((ov) => ov.building === null) ?? null;
+  const activeTodayOverride = wholeCampusOverride ?? todayOverrides[0] ?? null;
   const peakTone =
     peak?.status === "OVER_CAPACITY"
       ? "destructive"
@@ -71,6 +74,15 @@ export function AdminTransportSummaryCard({ summary }: AdminTransportSummaryCard
               <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
                 {termLabel}
               </span>
+              {activeTodayOverride && (
+                <StatusBadge
+                  tone={activeTodayOverride.type === "SUSPENDED" ? "destructive" : "warning"}
+                  label={t("trans_admin_card_override_badge")}
+                  dot
+                  className="text-[10px]"
+                  data-testid="admin-card-campus-override-badge"
+                />
+              )}
             </div>
 
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600">

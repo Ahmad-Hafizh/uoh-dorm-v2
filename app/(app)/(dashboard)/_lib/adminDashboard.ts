@@ -137,6 +137,16 @@ export interface AdminScheduleSummary {
     busesNeeded: number;
     status: "OK" | "NEAR_FULL" | "OVER_CAPACITY";
   } | null;
+  todayCampusOverrides?: Array<{
+    id: string;
+    termId: string;
+    date: string;
+    type: "SUSPENDED" | "ONLINE_ONLY";
+    building: string | null;
+    titleEn: string;
+    titleAr: string;
+    notes: string | null;
+  }>;
 }
 
 export interface DashboardData {

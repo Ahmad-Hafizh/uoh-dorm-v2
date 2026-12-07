@@ -7,13 +7,27 @@ import { computeUniqueTotalCredits } from "@/lib/schedule/time";
 import { upsertMyScheduleSchema } from "@/lib/schedule/validation";
 import {
   assertFileIsPdf,
+  buildStudentScheduleInclude,
+  listUpcomingCampusOverrides,
   readTermIdParam,
   requireOwnStudentId,
   resolveOptionalTerm,
-  studentScheduleInclude,
   toAcademicTermDto,
   toStudentScheduleDto,
 } from "@/lib/server/schedules";
+import type { ScheduleExceptionType } from "@/prisma/generated/prisma/client";
+
+function entryPreserveKey(entry: {
+  dayOfWeek: string;
+  startMinute: number;
+  endMinute: number;
+  crn?: string | null;
+  courseCode?: string | null;
+  courseName: string;
+}): string {
+  const identity = (entry.crn ?? entry.courseCode ?? entry.courseName).trim().toLowerCase();
+  return `${entry.dayOfWeek}|${entry.startMinute}|${entry.endMinute}|${identity}`;
+}
 
 /**
  * GET /api/schedules/me — retrieve the signed-in student's schedule for `?termId=` or the active term.
@@ -32,13 +46,17 @@ export const GET = handle(async (req: Request) => {
       term: null,
       schedule: null,
       overlaps: [],
+      campusOverrides: [],
     });
   }
 
-  const record = await prisma.studentSchedule.findUnique({
-    where: { studentId_termId: { studentId, termId: targetTerm.id } },
-    include: studentScheduleInclude,
-  });
+  const [record, campusOverrides] = await Promise.all([
+    prisma.studentSchedule.findUnique({
+      where: { studentId_termId: { studentId, termId: targetTerm.id } },
+      include: buildStudentScheduleInclude(targetTerm.endDate),
+    }),
+    listUpcomingCampusOverrides(targetTerm.id, 30),
+  ]);
 
   if (!record) {
     return NextResponse.json({
@@ -46,6 +64,7 @@ export const GET = handle(async (req: Request) => {
       term: toAcademicTermDto(targetTerm),
       schedule: null,
       overlaps: [],
+      campusOverrides,
     });
   }
 
@@ -55,6 +74,7 @@ export const GET = handle(async (req: Request) => {
     term: toAcademicTermDto(targetTerm),
     schedule,
     overlaps,
+    campusOverrides,
   });
 });
 
@@ -84,8 +104,42 @@ export const PUT = handle(async (req: Request) => {
   const { saved, previousSourceFileId } = await prisma.$transaction(async (tx) => {
     const existing = await tx.studentSchedule.findUnique({
       where: { studentId_termId: { studentId, termId: targetTerm.id } },
-      select: { id: true, sourceFileId: true },
+      select: {
+        id: true,
+        sourceFileId: true,
+        entries: {
+          select: {
+            dayOfWeek: true,
+            startMinute: true,
+            endMinute: true,
+            crn: true,
+            courseCode: true,
+            courseName: true,
+            exceptions: {
+              select: {
+                date: true,
+                type: true,
+                reason: true,
+              },
+            },
+          },
+        },
+      },
     });
+
+    const preservedExceptionsByKey = new Map<
+      string,
+      Array<{ date: Date; type: ScheduleExceptionType; reason: string | null }>
+    >();
+    if (existing) {
+      for (const oldEntry of existing.entries) {
+        if (oldEntry.exceptions.length === 0) continue;
+        const key = entryPreserveKey(oldEntry);
+        if (!preservedExceptionsByKey.has(key)) {
+          preservedExceptionsByKey.set(key, oldEntry.exceptions);
+        }
+      }
+    }
 
     const upserted = await tx.studentSchedule.upsert({
       where: { studentId_termId: { studentId, termId: targetTerm.id } },
@@ -111,7 +165,7 @@ export const PUT = handle(async (req: Request) => {
     await tx.scheduleEntry.deleteMany({ where: { scheduleId: upserted.id } });
 
     if (input.entries.length > 0) {
-      await tx.scheduleEntry.createMany({
+      const createdEntries = await tx.scheduleEntry.createManyAndReturn({
         data: input.entries.map((entry) => ({
           scheduleId: upserted.id,
           crn: entry.crn ?? null,
@@ -126,15 +180,51 @@ export const PUT = handle(async (req: Request) => {
           campus: entry.campus ?? null,
           building: entry.building ?? null,
           room: entry.room ?? null,
+          isOnline: entry.isOnline ?? false,
           instructor: entry.instructor ?? null,
           color: entry.color ?? null,
         })),
+        select: {
+          id: true,
+          dayOfWeek: true,
+          startMinute: true,
+          endMinute: true,
+          crn: true,
+          courseCode: true,
+          courseName: true,
+        },
       });
+
+      if (preservedExceptionsByKey.size > 0) {
+        const toRestore: Array<{
+          entryId: string;
+          date: Date;
+          type: ScheduleExceptionType;
+          reason: string | null;
+        }> = [];
+        for (const createdEntry of createdEntries) {
+          const key = entryPreserveKey(createdEntry);
+          const matched = preservedExceptionsByKey.get(key);
+          if (!matched) continue;
+          preservedExceptionsByKey.delete(key);
+          for (const ex of matched) {
+            toRestore.push({
+              entryId: createdEntry.id,
+              date: ex.date,
+              type: ex.type,
+              reason: ex.reason,
+            });
+          }
+        }
+        if (toRestore.length > 0) {
+          await tx.scheduleEntryException.createMany({ data: toRestore, skipDuplicates: true });
+        }
+      }
     }
 
     const full = await tx.studentSchedule.findUniqueOrThrow({
       where: { id: upserted.id },
-      include: studentScheduleInclude,
+      include: buildStudentScheduleInclude(targetTerm.endDate),
     });
 
     return {
@@ -147,11 +237,13 @@ export const PUT = handle(async (req: Request) => {
     await removeFileIfUnreferenced(previousSourceFileId);
   }
 
+  const campusOverrides = await listUpcomingCampusOverrides(targetTerm.id, 30);
   const { schedule, overlaps } = toStudentScheduleDto(saved);
   return NextResponse.json({
     term: toAcademicTermDto(targetTerm),
     schedule,
     overlaps,
+    campusOverrides,
   });
 });
 

@@ -1,14 +1,19 @@
 import prisma from "@/lib/prisma";
 import { badRequest, notFound } from "@/lib/server/http";
 import {
+  addDaysToIsoDate,
   detectScheduleOverlaps,
   formatMinuteTo24h,
+  getRiyadhTodayIsoDate,
   sortScheduleEntries,
 } from "@/lib/schedule/time";
+import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import type {
   AcademicTerm,
+  CampusDayOverride,
   Prisma,
   ScheduleEntry,
+  ScheduleEntryException,
 } from "@/prisma/generated/prisma/client";
 
 export const academicTermInclude = {
@@ -18,6 +23,52 @@ export const academicTermInclude = {
 export type AcademicTermWithCount = Prisma.AcademicTermGetPayload<{
   include: typeof academicTermInclude;
 }>;
+
+export function formatDateOnlyUtc(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+export function getActiveExceptionWindow(termEndDate?: Date | null): { gte: Date; lte: Date } {
+  const todayIso = getRiyadhTodayIsoDate();
+  const minIso = addDaysToIsoDate(todayIso, -7);
+  const defaultMaxIso = addDaysToIsoDate(todayIso, 60);
+  const gte = getRiyadhDateRange(minIso)!.dateOnlyUtc;
+  let lte = getRiyadhDateRange(defaultMaxIso)!.dateOnlyUtc;
+  if (termEndDate && termEndDate.getTime() > lte.getTime()) {
+    lte = termEndDate;
+  }
+  return { gte, lte };
+}
+
+export function buildStudentScheduleInclude(termEndDate?: Date | null) {
+  const window = getActiveExceptionWindow(termEndDate);
+  return {
+    term: true,
+    sourceFile: {
+      select: {
+        id: true,
+        originalFilename: true,
+        contentType: true,
+        size: true,
+        kind: true,
+        createdAt: true,
+      },
+    },
+    entries: {
+      include: {
+        exceptions: {
+          where: {
+            date: {
+              gte: window.gte,
+              lte: window.lte,
+            },
+          },
+          orderBy: { date: "asc" as const },
+        },
+      },
+    },
+  } satisfies Prisma.StudentScheduleInclude;
+}
 
 export const studentScheduleInclude = {
   term: true,
@@ -31,12 +82,73 @@ export const studentScheduleInclude = {
       createdAt: true,
     },
   },
-  entries: true,
+  entries: {
+    include: {
+      exceptions: {
+        orderBy: { date: "asc" as const },
+      },
+    },
+  },
 } satisfies Prisma.StudentScheduleInclude;
 
 export type StudentScheduleWithRelations = Prisma.StudentScheduleGetPayload<{
   include: typeof studentScheduleInclude;
 }>;
+
+export type ScheduleEntryWithExceptions = ScheduleEntry & {
+  exceptions?: ScheduleEntryException[];
+};
+
+export function toScheduleExceptionDto(exception: ScheduleEntryException) {
+  return {
+    id: exception.id,
+    entryId: exception.entryId,
+    date: formatDateOnlyUtc(exception.date),
+    type: exception.type,
+    reason: exception.reason,
+    createdAt: exception.createdAt.toISOString(),
+    updatedAt: exception.updatedAt.toISOString(),
+  };
+}
+
+export function toCampusOverrideDto(
+  override: CampusDayOverride & { createdBy?: { id: string; name: string } | null },
+) {
+  return {
+    id: override.id,
+    termId: override.termId,
+    date: formatDateOnlyUtc(override.date),
+    type: override.type,
+    building: override.building,
+    titleEn: override.titleEn,
+    titleAr: override.titleAr,
+    notes: override.notes,
+    createdById: override.createdById,
+    createdByName: override.createdBy?.name ?? null,
+    createdAt: override.createdAt.toISOString(),
+    updatedAt: override.updatedAt.toISOString(),
+  };
+}
+
+export async function listUpcomingCampusOverrides(termId: string, daysAhead = 30) {
+  const todayIso = getRiyadhTodayIsoDate();
+  const endIso = addDaysToIsoDate(todayIso, daysAhead);
+  const gte = getRiyadhDateRange(todayIso)!.dateOnlyUtc;
+  const lte = getRiyadhDateRange(endIso)!.dateOnlyUtc;
+
+  const rows = await prisma.campusDayOverride.findMany({
+    where: {
+      termId,
+      date: { gte, lte },
+    },
+    include: {
+      createdBy: { select: { id: true, name: true } },
+    },
+    orderBy: [{ date: "asc" }, { createdAt: "asc" }],
+  });
+
+  return rows.map(toCampusOverrideDto);
+}
 
 export function toAcademicTermDto(term: AcademicTerm & { _count?: { schedules: number } }) {
   return {
@@ -53,7 +165,7 @@ export function toAcademicTermDto(term: AcademicTerm & { _count?: { schedules: n
   };
 }
 
-export function toScheduleEntryDto(entry: ScheduleEntry) {
+export function toScheduleEntryDto(entry: ScheduleEntryWithExceptions) {
   return {
     id: entry.id,
     scheduleId: entry.scheduleId,
@@ -71,8 +183,10 @@ export function toScheduleEntryDto(entry: ScheduleEntry) {
     campus: entry.campus,
     building: entry.building,
     room: entry.room,
+    isOnline: entry.isOnline,
     instructor: entry.instructor,
     color: entry.color,
+    exceptions: (entry.exceptions ?? []).map(toScheduleExceptionDto),
     createdAt: entry.createdAt.toISOString(),
     updatedAt: entry.updatedAt.toISOString(),
   };

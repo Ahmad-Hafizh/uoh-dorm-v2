@@ -131,6 +131,7 @@ export const manualEntryFormSchema = z
     building: z.string().trim().max(80),
     room: z.string().trim().max(40),
     campus: z.string().trim().max(80),
+    isOnline: z.boolean(),
     instructor: z.string().trim().max(200),
     color: z.string().trim().max(32),
   })
@@ -173,6 +174,7 @@ export function dtoToUpsertEntry(entry: ScheduleEntryDto): ScheduleEntryInput {
     campus: entry.campus,
     building: entry.building,
     room: entry.room,
+    isOnline: Boolean(entry.isOnline),
     instructor: entry.instructor,
     color: entry.color,
   };
@@ -196,6 +198,7 @@ export function manualValuesToUpsertEntry(values: ManualEntryFormValues): Schedu
     campus: values.campus.trim() || null,
     building: values.building.trim() || null,
     room: values.room.trim() || null,
+    isOnline: Boolean(values.isOnline),
     instructor: values.instructor.trim() || null,
     color: values.color.trim() || null,
   };
@@ -242,9 +245,22 @@ export function editableRowToUpsertEntry(row: EditableScheduleRow): ScheduleEntr
     campus: row.campus.trim() || null,
     building: row.building.trim() || null,
     room: row.room.trim() || null,
+    isOnline: Boolean(row.isOnline),
     instructor: row.instructor.trim() || null,
     color: row.color.trim() || null,
   };
+}
+
+/** Formats an ISO calendar date (`YYYY-MM-DD`) into a short localized month+day (e.g. "Dec 8" / "8 ديسمبر"). */
+export function formatShortMonthDay(isoDate: string, lang: "ar" | "en"): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!match) return isoDate;
+  const dt = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12));
+  return new Intl.DateTimeFormat(lang === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(dt);
 }
 
 // ─── Asia/Riyadh Live Clock & Current/Next Class Resolution ─────────────────

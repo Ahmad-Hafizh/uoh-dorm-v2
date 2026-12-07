@@ -55,6 +55,7 @@ model User {
   assignedComplaints        Complaint[]                   @relation("AssignedComplaints")
   complaintMessages         ComplaintMessage[]            @relation("ComplaintMessageSender")
   handledPermissions        Permission[]                  @relation("HandledPermissions")
+  createdCampusOverrides    CampusDayOverride[]           @relation("CreatedCampusOverrides")
 
   @@unique([email])
   @@map("user")
@@ -554,6 +555,16 @@ enum ScheduleSessionType {
   OTHER
 }
 
+enum ScheduleExceptionType {
+  CANCELLED
+  ONLINE
+}
+
+enum CampusOverrideType {
+  SUSPENDED
+  ONLINE_ONLY
+}
+
 model AcademicTerm {
   id        String    @id @default(uuid())
   code      String    @unique
@@ -563,7 +574,8 @@ model AcademicTerm {
   startDate DateTime?
   endDate   DateTime?
 
-  schedules StudentSchedule[]
+  schedules       StudentSchedule[]
+  campusOverrides CampusDayOverride[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -611,8 +623,11 @@ model ScheduleEntry {
   campus      String?
   building    String?
   room        String?
+  isOnline    Boolean             @default(false)
   instructor  String?
   color       String?
+
+  exceptions ScheduleEntryException[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -622,6 +637,43 @@ model ScheduleEntry {
   @@index([dayOfWeek, endMinute])
   @@index([building])
   @@map("schedule_entry")
+}
+
+model ScheduleEntryException {
+  id      String                @id @default(uuid())
+  entryId String
+  entry   ScheduleEntry         @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  date    DateTime              @db.Date
+  type    ScheduleExceptionType
+  reason  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([entryId, date])
+  @@index([date])
+  @@map("schedule_entry_exception")
+}
+
+model CampusDayOverride {
+  id          String             @id @default(uuid())
+  termId      String
+  term        AcademicTerm       @relation(fields: [termId], references: [id], onDelete: Cascade)
+  date        DateTime           @db.Date
+  type        CampusOverrideType
+  building    String?
+  titleEn     String
+  titleAr     String
+  notes       String?
+  createdById String?
+  createdBy   User?              @relation("CreatedCampusOverrides", fields: [createdById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([termId, date])
+  @@index([date])
+  @@map("campus_day_override")
 }
 
 // ─── Pluggable file storage metadata & system print settings ─────

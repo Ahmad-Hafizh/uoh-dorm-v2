@@ -3,9 +3,10 @@ import prisma from "@/lib/prisma";
 import { handle, notFound, requireRole } from "@/lib/server/http";
 import { computeDailySummaries } from "@/lib/schedule/time";
 import {
+  buildStudentScheduleInclude,
+  listUpcomingCampusOverrides,
   readTermIdParam,
   resolveOptionalTerm,
-  studentScheduleInclude,
   toAcademicTermDto,
   toStudentScheduleDto,
 } from "@/lib/server/schedules";
@@ -79,13 +80,17 @@ export const GET = handle(async (req: Request, { params }: Ctx) => {
       schedule: null,
       overlaps: [],
       dailySummaries: computeDailySummaries([]),
+      campusOverrides: [],
     });
   }
 
-  const record = await prisma.studentSchedule.findUnique({
-    where: { studentId_termId: { studentId: student.userId, termId: targetTerm.id } },
-    include: studentScheduleInclude,
-  });
+  const [record, campusOverrides] = await Promise.all([
+    prisma.studentSchedule.findUnique({
+      where: { studentId_termId: { studentId: student.userId, termId: targetTerm.id } },
+      include: buildStudentScheduleInclude(targetTerm.endDate),
+    }),
+    listUpcomingCampusOverrides(targetTerm.id, 30),
+  ]);
 
   if (!record) {
     return NextResponse.json({
@@ -95,6 +100,7 @@ export const GET = handle(async (req: Request, { params }: Ctx) => {
       schedule: null,
       overlaps: [],
       dailySummaries: computeDailySummaries([]),
+      campusOverrides,
     });
   }
 
@@ -108,5 +114,6 @@ export const GET = handle(async (req: Request, { params }: Ctx) => {
     schedule,
     overlaps,
     dailySummaries,
+    campusOverrides,
   });
 });

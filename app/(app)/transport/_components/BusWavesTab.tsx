@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Bus,
+  CalendarOff,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -55,6 +56,7 @@ export function BusWavesTab({
 }: BusWavesTabProps) {
   const { t, lang } = useI18n();
   const [excludedOpen, setExcludedOpen] = useState(true);
+  const [exceptionsOpen, setExceptionsOpen] = useState(true);
 
   const waveCols = analytics.weeklyMatrix[0]?.returnWaves ?? [];
   const maxMatrixCell = analytics.weeklyMatrix.reduce(
@@ -284,79 +286,169 @@ export function BusWavesTab({
 
       {/* 3. Excluded — Approved Permissions (DATE mode only) */}
       {analytics.filters.mode === "DATE" && (
-        <section
-          className="rounded-[20px] border border-emerald-200/80 bg-white shadow-card overflow-hidden"
-          data-testid="transport-excluded-permissions-panel"
-        >
-          <button
-            type="button"
-            onClick={() => setExcludedOpen((v) => !v)}
-            className="flex w-full items-center justify-between gap-3 bg-emerald-50/60 px-5 py-4 text-start transition-colors hover:bg-emerald-50"
+        <>
+          <section
+            className="rounded-[20px] border border-emerald-200/80 bg-white shadow-card overflow-hidden"
+            data-testid="transport-excluded-permissions-panel"
           >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-emerald-600 shadow-control">
-                <ShieldCheck className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold text-slate-900">
-                  {t("trans_excluded_leave_title")} ({analytics.excludedStudents.length})
-                </h3>
-                <p className="text-xs text-slate-600">{t("trans_excluded_leave_desc")}</p>
-              </div>
-            </div>
-            {excludedOpen ? (
-              <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
-            ) : (
-              <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
-            )}
-          </button>
-
-          {excludedOpen && (
-            <div className="p-4 sm:p-5">
-              {analytics.excludedStudents.length === 0 ? (
-                <p className="text-xs text-slate-500 text-center py-3">
-                  {t("trans_no_excluded_leave")}
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {analytics.excludedStudents.map((st) => {
-                    const displayName = lang === "ar" && st.arabicName ? st.arabicName : st.name;
-                    return (
-                      <div
-                        key={st.studentId}
-                        className="flex items-start justify-between gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-3 text-start"
-                      >
-                        <div className="min-w-0 space-y-1">
-                          <p className="text-xs font-semibold text-slate-900 truncate">
-                            {displayName}
-                          </p>
-                          <p className="text-[11px] text-slate-500 tabular-nums">
-                            {st.universityId ?? "—"}
-                            {st.roomNumber ? ` · ${t("room")} ${st.roomNumber}` : ""}
-                          </p>
-                          <p className="text-[11px] text-emerald-700 font-medium tabular-nums">
-                            <span dir="ltr" className="inline-block">
-                              {st.startDate} → {st.endDate}
-                            </span>
-                            {st.destination ? ` · ${st.destination}` : ""}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => onInspectStudent(st.studentId)}
-                          className="shrink-0 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-primary border border-slate-200 hover:bg-blue-50"
-                        >
-                          <Users className="h-3 w-3" />
-                          <span>{t("trans_view_schedule")}</span>
-                        </button>
-                      </div>
-                    );
-                  })}
+            <button
+              type="button"
+              onClick={() => setExcludedOpen((v) => !v)}
+              className="flex w-full items-center justify-between gap-3 bg-emerald-50/60 px-5 py-4 text-start transition-colors hover:bg-emerald-50"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-emerald-600 shadow-control">
+                  <ShieldCheck className="h-4 w-4" />
                 </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {t("trans_excluded_leave_title")} ({analytics.excludedStudents.length})
+                  </h3>
+                  <p className="text-xs text-slate-600">{t("trans_excluded_leave_desc")}</p>
+                </div>
+              </div>
+              {excludedOpen ? (
+                <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
               )}
-            </div>
-          )}
-        </section>
+            </button>
+
+            {excludedOpen && (
+              <div className="p-4 sm:p-5">
+                {analytics.excludedStudents.length === 0 ? (
+                  <p className="text-xs text-slate-500 text-center py-3">
+                    {t("trans_no_excluded_leave")}
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {analytics.excludedStudents.map((st) => {
+                      const displayName = lang === "ar" && st.arabicName ? st.arabicName : st.name;
+                      return (
+                        <div
+                          key={st.studentId}
+                          className="flex items-start justify-between gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-3 text-start"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <p className="text-xs font-semibold text-slate-900 truncate">
+                              {displayName}
+                            </p>
+                            <p className="text-[11px] text-slate-500 tabular-nums">
+                              {st.universityId ?? "—"}
+                              {st.roomNumber ? ` · ${t("room")} ${st.roomNumber}` : ""}
+                            </p>
+                            <p className="text-[11px] text-emerald-700 font-medium tabular-nums">
+                              <span dir="ltr" className="inline-block">
+                                {st.startDate} → {st.endDate}
+                              </span>
+                              {st.destination ? ` · ${st.destination}` : ""}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onInspectStudent(st.studentId)}
+                            className="shrink-0 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-primary border border-slate-200 hover:bg-blue-50"
+                          >
+                            <Users className="h-3 w-3" />
+                            <span>{t("trans_view_schedule")}</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* 4. Single-Date Class Exceptions (DATE mode only) */}
+          <section
+            className="rounded-[20px] border border-amber-200/80 bg-white shadow-card overflow-hidden"
+            data-testid="transport-class-exceptions-panel"
+          >
+            <button
+              type="button"
+              onClick={() => setExceptionsOpen((v) => !v)}
+              className="flex w-full items-center justify-between gap-3 bg-amber-50/60 px-5 py-4 text-start transition-colors hover:bg-amber-50"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-amber-600 shadow-control">
+                  <CalendarOff className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {t("trans_class_ex_title")} ({analytics.classExceptionsSummary.totalCount})
+                  </h3>
+                  <p className="text-xs text-slate-600">{t("trans_class_ex_desc")}</p>
+                </div>
+              </div>
+              {exceptionsOpen ? (
+                <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+              )}
+            </button>
+
+            {exceptionsOpen && (
+              <div className="p-4 sm:p-5">
+                {analytics.classExceptionsSummary.items.length === 0 ? (
+                  <p className="text-xs text-slate-500 text-center py-3">
+                    {t("trans_class_ex_empty")}
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {analytics.classExceptionsSummary.items.map((item) => {
+                      const displayName =
+                        lang === "ar" && item.arabicName ? item.arabicName : item.name;
+                      return (
+                        <div
+                          key={item.exceptionId}
+                          className="flex items-start justify-between gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-3 text-start"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="text-xs font-semibold text-slate-900 truncate">
+                                {displayName}
+                              </p>
+                              <StatusBadge
+                                tone={item.type === "CANCELLED" ? "destructive" : "info"}
+                                label={
+                                  item.type === "CANCELLED"
+                                    ? t("sched_ex_type_cancelled")
+                                    : t("sched_ex_type_online")
+                                }
+                                className="text-[10px] py-0 px-1.5"
+                              />
+                            </div>
+                            <p className="text-[11px] text-slate-600 truncate">
+                              {item.courseCode ? `${item.courseCode} — ` : ""}
+                              {item.courseName}
+                            </p>
+                            <p className="text-[11px] text-slate-500 tabular-nums">
+                              <span dir="ltr" className="inline-block">
+                                {item.startTime}–{item.endTime}
+                              </span>
+                              {item.building ? ` · ${item.building}` : ""}
+                              {item.reason ? ` · ${item.reason}` : ""}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onInspectStudent(item.studentId)}
+                            className="shrink-0 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-primary border border-slate-200 hover:bg-blue-50"
+                          >
+                            <Users className="h-3 w-3" />
+                            <span>{t("trans_view_schedule")}</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        </>
       )}
     </div>
   );

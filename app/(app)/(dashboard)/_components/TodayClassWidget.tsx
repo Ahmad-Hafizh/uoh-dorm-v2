@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, CalendarDays, Clock, Download, MapPin } from "lucide-react";
+import { ArrowRight, CalendarDays, Clock, Download, Laptop, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n } from "@/context/I18nContext";
 import { Button } from "@/components/ui/button";
 import { downloadScheduleIcs } from "@/lib/schedule/ics";
+import { isOnlineScheduleEntry } from "@/lib/schedule/time";
+import { normalizeBuildingKey } from "@/lib/schedule/analytics-validation";
 import {
   DAY_LABEL_KEYS,
   formatDurationShort,
@@ -30,10 +32,40 @@ export function TodayClassWidget({ scheduleSummary }: TodayClassWidgetProps) {
     return () => window.clearInterval(timer);
   }, []);
 
-  const live = resolveCurrentOrNextClass(scheduleSummary.entries, riyadhClock);
+  const todayOverrides = scheduleSummary.today_campus_overrides ?? [];
+
+  const matchingOverrideForEntry = (entry: DashboardScheduleSummary["entries"][number]) => {
+    if (entry.dayOfWeek !== riyadhClock.dayOfWeek) return null;
+    const whole = todayOverrides.find((ov) => ov.building === null);
+    if (whole) return whole;
+    if (!entry.building) return null;
+    const entryKey = normalizeBuildingKey(entry.building);
+    return (
+      todayOverrides.find(
+        (ov) => ov.building !== null && normalizeBuildingKey(ov.building) === entryKey,
+      ) ?? null
+    );
+  };
+
+  // Skip entries that are CANCELLED via single-date exception or SUSPENDED via CampusDayOverride today
+  const effectiveEntries = scheduleSummary.entries.filter((entry) => {
+    if (entry.dayOfWeek !== riyadhClock.dayOfWeek) return true;
+    if (entry.todayException?.type === "CANCELLED") return false;
+    const ov = matchingOverrideForEntry(entry);
+    if (ov?.type === "SUSPENDED") return false;
+    return true;
+  });
+
+  const live = resolveCurrentOrNextClass(effectiveEntries, riyadhClock);
   if (live.kind === "none") return null;
 
   const entry = live.entry;
+  const isTodayEntry = live.kind === "in_progress" || live.kind === "upcoming_today";
+  const matchedOv = isTodayEntry ? matchingOverrideForEntry(entry) : null;
+  const isMovedOnlineToday =
+    isTodayEntry &&
+    (entry.todayException?.type === "ONLINE" || matchedOv?.type === "ONLINE_ONLY");
+  const isOnline = isOnlineScheduleEntry(entry) || isMovedOnlineToday;
   const location = [entry.building, entry.room].filter(Boolean).join(" · ");
 
   const handleExportIcs = () => {
@@ -98,6 +130,20 @@ export function TodayClassWidget({ scheduleSummary }: TodayClassWidgetProps) {
               {live.kind === "next_day" && (
                 <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
                   {t(DAY_LABEL_KEYS[entry.dayOfWeek].full)}
+                </span>
+              )}
+
+              {isOnline && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-sky-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800 border border-sky-200/80"
+                  data-testid="today-widget-online-badge"
+                >
+                  <Laptop className="h-3 w-3" />
+                  <span>
+                    {isMovedOnlineToday
+                      ? t("sched_widget_online_today")
+                      : t("sched_online_badge")}
+                  </span>
                 </span>
               )}
             </div>

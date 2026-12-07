@@ -21,9 +21,13 @@ import type {
   TransportAnalyticsResponse,
   TransportBucketDto,
 } from "@/lib/server/transport-analytics";
-import type { AcademicTermDto, AcademicTermsListResponse } from "../../schedule/_lib/types";
+import type {
+  AcademicTermDto,
+  AcademicTermsListResponse,
+  CampusDayOverrideDto,
+} from "../../schedule/_lib/types";
 
-export type TransportTab = "waves" | "compliance" | "terms";
+export type TransportTab = "waves" | "compliance" | "overrides" | "terms";
 export type ComplianceFilter =
   | "all"
   | "submitted"
@@ -96,6 +100,7 @@ export function useTransportPage() {
   const initialTab = useMemo<TransportTab>(() => {
     const raw = (searchParams.get("tab") ?? "").toLowerCase();
     if (raw === "compliance") return "compliance";
+    if (raw === "overrides") return "overrides";
     if (raw === "terms") return "terms";
     return "waves";
   }, [searchParams]);
@@ -132,6 +137,7 @@ export function useTransportPage() {
   );
 
   const [analytics, setAnalytics] = useState<TransportAnalyticsResponse | null>(null);
+  const [campusOverrides, setCampusOverrides] = useState<CampusDayOverrideDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
@@ -189,12 +195,15 @@ export function useTransportPage() {
       if (!opts.silent) setRefreshing(true);
       try {
         const qs = buildQueryString(false);
-        const [termsRes, analyticsRes] = await Promise.all([
+        const ovQs = selectedTermId ? `?termId=${encodeURIComponent(selectedTermId)}` : "";
+        const [termsRes, analyticsRes, overridesRes] = await Promise.all([
           api.get<AcademicTermsListResponse>("/academic-terms"),
           api.get<TransportAnalyticsResponse>(`/schedules/transport-analytics?${qs}`),
+          api.get<{ overrides: CampusDayOverrideDto[] }>(`/schedules/overrides${ovQs}`),
         ]);
         setTerms(termsRes.data.terms);
         setAnalytics(analyticsRes.data);
+        setCampusOverrides(overridesRes.data.overrides ?? []);
         setError(false);
         setErrorDetail(null);
       } catch (e) {
@@ -208,7 +217,7 @@ export function useTransportPage() {
         setRefreshing(false);
       }
     },
-    [buildQueryString, isStaff],
+    [buildQueryString, isStaff, selectedTermId],
   );
 
   useEffect(() => {
@@ -306,6 +315,7 @@ export function useTransportPage() {
     updateFleetSettings,
     resetFleetSettings,
     analytics,
+    campusOverrides,
     loading,
     refreshing,
     error,

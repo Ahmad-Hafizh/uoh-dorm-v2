@@ -10,6 +10,7 @@ import {
   CalendarDays,
   CalendarPlus,
   Clock,
+  CloudLightning,
   Download,
   FileText,
   GraduationCap,
@@ -34,7 +35,11 @@ import { ErrorState } from "@/components/shared/ErrorState";
 import { FileViewButton } from "@/components/shared/FilePreview";
 import { KpiCard } from "@/components/shared/KpiCard";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { formatMinuteTo24h } from "@/lib/schedule/time";
+import {
+  addDaysToIsoDate,
+  formatMinuteTo24h,
+  getRiyadhTodayIsoDate,
+} from "@/lib/schedule/time";
 import { useSchedulePage } from "./_lib/useSchedulePage";
 import { DAY_LABEL_KEYS } from "./_lib/utils";
 import { SchedulePageSkeleton } from "./_components/SchedulePageSkeleton";
@@ -101,6 +106,11 @@ export default function SchedulePage() {
       ? s.currentTerm.nameAr || s.currentTerm.nameEn
       : s.currentTerm.nameEn || s.currentTerm.nameAr
     : null;
+  const todayIso = getRiyadhTodayIsoDate();
+  const next7Iso = addDaysToIsoDate(todayIso, 7);
+  const upcomingOverrides = s.campusOverrides.filter(
+    (ov) => ov.date >= todayIso && ov.date <= next7Iso,
+  );
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5" data-testid="schedule-page">
@@ -308,6 +318,55 @@ export default function SchedulePage() {
             </div>
           </div>
 
+          {/* 4b. Upcoming Ta'liq Dirosah / Campus Day Override Banner (today .. +7d) */}
+          {upcomingOverrides.length > 0 && (
+            <div className="space-y-2" data-testid="schedule-campus-override-banner">
+              {upcomingOverrides.map((ov) => {
+                const isToday = ov.date === todayIso;
+                const title = lang === "ar" ? ov.titleAr || ov.titleEn : ov.titleEn || ov.titleAr;
+                const scopeLabel = ov.building ?? t("sched_ov_banner_all_campus");
+                const typeLabel =
+                  ov.type === "SUSPENDED"
+                    ? t("sched_ov_type_suspended")
+                    : t("sched_ov_type_online_only");
+                const busNote =
+                  ov.type === "SUSPENDED"
+                    ? t("sched_ov_student_bus_note_suspended")
+                    : t("sched_ov_student_bus_note_online");
+                return (
+                  <Alert
+                    key={ov.id}
+                    variant={ov.type === "SUSPENDED" ? "destructive" : "warning"}
+                    size="slim"
+                  >
+                    <CloudLightning className="h-4 w-4" />
+                    <div className="space-y-1 text-start">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                        <span>{t("sched_ov_student_banner_title")}</span>
+                        {isToday && (
+                          <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-bold">
+                            {t("sched_ov_student_today_tag")}
+                          </span>
+                        )}
+                        <span dir="ltr" className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-mono tabular-nums">
+                          {ov.date}
+                        </span>
+                        <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold">
+                          {scopeLabel}
+                        </span>
+                        <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold">
+                          {typeLabel}
+                        </span>
+                      </div>
+                      <p className="text-xs font-semibold">{title}</p>
+                      <p className="text-[11px] opacity-90">{ov.notes || busNote}</p>
+                    </div>
+                  </Alert>
+                );
+              })}
+            </div>
+          )}
+
           {/* 5. Non-blocking Overlap Warning Banner */}
           {s.overlaps.length > 0 && (
             <Alert variant="warning" size="slim" data-testid="schedule-overlap-alert">
@@ -392,8 +451,11 @@ export default function SchedulePage() {
         }}
         editingEntry={s.editingEntry}
         saving={s.saving}
+        exceptionBusy={s.exceptionBusy}
         onSubmit={s.handleSaveManualEntry}
         onDelete={s.handleDeleteEntry}
+        onAddException={s.handleAddException}
+        onDeleteException={s.handleDeleteException}
       />
 
       <ConfirmDialog

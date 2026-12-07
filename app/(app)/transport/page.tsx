@@ -1,7 +1,8 @@
 "use client";
 
 import { Suspense } from "react";
-import { AlertTriangle, Bus, CalendarDays, CheckCircle2, Clock } from "lucide-react";
+import { AlertTriangle, Bus, CalendarDays, CheckCircle2, Clock, CloudLightning } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { KpiCard } from "@/components/shared/KpiCard";
@@ -12,13 +13,14 @@ import { useTransportPage, type TransportTab } from "./_lib/useTransportPage";
 import { TransportHeaderToolbar } from "./_components/TransportHeaderToolbar";
 import { BusWavesTab } from "./_components/BusWavesTab";
 import { StudentComplianceTab } from "./_components/StudentComplianceTab";
+import { CampusOverridesTab } from "./_components/CampusOverridesTab";
 import { AcademicTermsTab } from "./_components/AcademicTermsTab";
 import { WaveDrilldownSheet } from "./_components/WaveDrilldownSheet";
 import { StudentScheduleInspectDialog } from "./_components/StudentScheduleInspectDialog";
 
 function TransportPageInner() {
   const state = useTransportPage();
-  const { t, dir, analytics } = state;
+  const { t, lang, dir, analytics } = state;
 
   if (state.authLoading || state.loading || !state.isStaff) {
     return <SchedulePageSkeleton />;
@@ -39,6 +41,8 @@ function TransportPageInner() {
 
   const summary = analytics?.summary;
   const peak = summary?.peakReturnWave;
+  const activeOverrides = analytics?.activeCampusOverrides ?? [];
+  const hasWholeCampusOverride = activeOverrides.some((ov) => ov.building === null);
 
   const peakTone =
     peak?.status === "OVER_CAPACITY"
@@ -56,6 +60,44 @@ function TransportPageInner() {
   return (
     <div className="mx-auto max-w-[1200px] space-y-5" data-testid="transport-page">
       <TransportHeaderToolbar state={state} />
+
+      {/* Prominent Ta'liq Dirosah Banner in DATE mode */}
+      {state.mode === "DATE" && activeOverrides.length > 0 && (
+        <Alert
+          variant={activeOverrides.some((o) => o.type === "SUSPENDED") ? "destructive" : "warning"}
+          size="slim"
+          data-testid="transport-campus-override-banner"
+        >
+          <CloudLightning className="h-4 w-4" />
+          <div className="space-y-1.5 text-start">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+              <span>{t("trans_ov_banner_title")}</span>
+              {analytics?.filters.date && (
+                <span dir="ltr" className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-mono tabular-nums">
+                  {analytics.filters.date}
+                </span>
+              )}
+            </div>
+            <p className="text-xs">
+              {hasWholeCampusOverride
+                ? t("trans_ov_banner_all_desc")
+                : t("trans_ov_banner_building_desc")}
+            </p>
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {activeOverrides.map((ov) => (
+                <span
+                  key={ov.id}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/85 px-2.5 py-0.5 text-[11px] font-semibold text-slate-900"
+                >
+                  <span>{ov.building ?? t("sched_ov_banner_all_campus")}</span>
+                  <span>·</span>
+                  <span>{lang === "ar" ? ov.titleAr : ov.titleEn}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        </Alert>
+      )}
 
       {/* 4 Uniform KPI Cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
@@ -137,6 +179,14 @@ function TransportPageInner() {
           <TabsTrigger value="compliance" data-testid="transport-tab-compliance">
             {t("trans_tab_compliance")}
           </TabsTrigger>
+          <TabsTrigger value="overrides" data-testid="transport-tab-overrides">
+            <span>{t("trans_tab_overrides")}</span>
+            {state.campusOverrides.length > 0 && (
+              <span className="ms-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 tabular-nums">
+                {state.campusOverrides.length}
+              </span>
+            )}
+          </TabsTrigger>
           {state.isAdmin && (
             <TabsTrigger value="terms" data-testid="transport-tab-terms">
               {t("trans_tab_terms")}
@@ -176,6 +226,26 @@ function TransportPageInner() {
               search={state.complianceSearch}
               onSearchChange={state.setComplianceSearch}
               onInspectStudent={(sid) => state.setInspectStudentId(sid)}
+            />
+          )}
+        </TabsContent>
+
+        <TabsContent value="overrides" className="mt-0">
+          {!analytics?.term ? (
+            <EmptyState
+              icon={CalendarDays}
+              title={t("sched_no_active_term_title")}
+              description={t("trans_no_term_admin_hint")}
+            />
+          ) : (
+            <CampusOverridesTab
+              termId={analytics.term.id}
+              availableBuildings={analytics.availableBuildings}
+              overrides={state.campusOverrides}
+              defaultDate={state.date}
+              onRefresh={async () => {
+                await state.reload();
+              }}
             />
           )}
         </TabsContent>

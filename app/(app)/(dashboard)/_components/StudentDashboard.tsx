@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CalendarDays,
+  CloudLightning,
   FilePlus2,
   Plus,
   RefreshCw,
@@ -22,7 +23,7 @@ import { TodayClassWidget } from "./TodayClassWidget";
 
 export function StudentDashboard() {
   const state = useStudentDashboard();
-  const { data, t, user, refreshing, reload } = state;
+  const { data, t, lang, user, refreshing, reload } = state;
 
   if (state.error && !data) {
     return (
@@ -48,7 +49,13 @@ export function StudentDashboard() {
   const scheduleMissing = Boolean(
     data.schedule_summary?.active_term && !data.schedule_summary.has_schedule,
   );
-  const hasAnyAlert = docsIncomplete || iqomahCritical || passportCritical || scheduleMissing;
+  const todayCampusOverrides = data.schedule_summary?.today_campus_overrides ?? [];
+  const hasAnyAlert =
+    todayCampusOverrides.length > 0 ||
+    docsIncomplete ||
+    iqomahCritical ||
+    passportCritical ||
+    scheduleMissing;
 
   const firstName = (user || null)?.name?.split(" ")[0];
   const greeting = firstName ? `${t("hello")}, ${firstName}` : t("hello");
@@ -117,6 +124,51 @@ export function StudentDashboard() {
       {/* 2. Slim Contextual Alert Banner(s) */}
       {hasAnyAlert && (
         <div className="space-y-2.5">
+          {todayCampusOverrides.map((ov) => {
+            const title = lang === "ar" ? ov.title_ar || ov.title_en : ov.title_en || ov.title_ar;
+            const scopeLabel = ov.building ?? t("sched_ov_banner_all_campus");
+            const typeLabel =
+              ov.type === "SUSPENDED"
+                ? t("sched_ov_type_suspended")
+                : t("sched_ov_type_online_only");
+            const busNote =
+              ov.type === "SUSPENDED"
+                ? t("sched_ov_student_bus_note_suspended")
+                : t("sched_ov_student_bus_note_online");
+            return (
+              <Alert
+                key={ov.id}
+                variant={ov.type === "SUSPENDED" ? "destructive" : "warning"}
+                size="slim"
+                data-testid="student-dashboard-campus-override-alert"
+              >
+                <CloudLightning className="h-4 w-4" />
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-0.5 text-start">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                      <span>{t("sched_ov_student_banner_title")}</span>
+                      <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold">
+                        {scopeLabel}
+                      </span>
+                      <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold">
+                        {typeLabel}
+                      </span>
+                    </div>
+                    <p className="text-xs font-semibold">{title}</p>
+                    <p className="text-[11px] opacity-90">{ov.notes || busNote}</p>
+                  </div>
+                  <Link
+                    href="/schedule"
+                    className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold hover:underline"
+                  >
+                    <span>{t("sched_open_schedule")}</span>
+                    <ArrowRight className="h-3.5 w-3.5 rtl-flip" />
+                  </Link>
+                </div>
+              </Alert>
+            );
+          })}
+
           {docsIncomplete && (
             <Alert variant="destructive" size="slim" data-testid="docs-missing-alert">
               <AlertTriangle className="h-4 w-4" />

@@ -97,6 +97,7 @@ function createBlankRow(idx: number): EditableScheduleRow {
     campus: "",
     building: "",
     room: "",
+    isOnline: false,
     instructor: "",
     color: "",
   };
@@ -174,6 +175,7 @@ export function ImportSchedulePdfDialog({
           campus: e.campus ?? "",
           building: e.building ?? "",
           room: e.room ?? "",
+          isOnline: Boolean(e.isOnline),
           instructor: e.instructor ?? "",
           color: "",
           missingLocationHint: e.reviewReasons.includes("ROW_MISSING_LOCATION"),
@@ -207,15 +209,11 @@ export function ImportSchedulePdfDialog({
         if (r.tempId !== tempId) return r;
         const currentlyOnline = isOnlineScheduleEntry(r);
         if (!currentlyOnline) {
-          const nextBuilding =
-            r.building && isOnlineScheduleEntry({ building: r.building }) ? r.building : "Online";
-          return { ...r, building: nextBuilding, room: "" };
+          return { ...r, isOnline: true };
         }
         return {
           ...r,
-          building: isOnlineScheduleEntry({ building: r.building }) ? "" : r.building,
-          room: isOnlineScheduleEntry({ room: r.room }) ? "" : r.room,
-          campus: isOnlineScheduleEntry({ campus: r.campus }) ? "" : r.campus,
+          isOnline: false,
         };
       }),
     );
@@ -640,11 +638,9 @@ export function ImportSchedulePdfDialog({
                           <Input
                             value={row.building}
                             onChange={(e) => updateRow(row.tempId, "building", e.target.value)}
-                            disabled={isOnline}
                             className={cn(
                               "h-8 text-xs",
                               hasLocationHint && "border-sky-300 bg-sky-50/60",
-                              isOnline && "bg-slate-100 text-slate-500",
                             )}
                             placeholder={t("sched_field_building")}
                           />
@@ -652,11 +648,9 @@ export function ImportSchedulePdfDialog({
                             dir="ltr"
                             value={row.room}
                             onChange={(e) => updateRow(row.tempId, "room", e.target.value)}
-                            disabled={isOnline}
                             className={cn(
                               "h-8 text-xs",
                               hasLocationHint && "border-sky-300 bg-sky-50/60",
-                              isOnline && "bg-slate-100 text-slate-500",
                             )}
                             placeholder={t("sched_field_room")}
                           />
