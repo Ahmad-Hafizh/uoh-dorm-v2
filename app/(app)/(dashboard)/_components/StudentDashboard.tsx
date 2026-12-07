@@ -20,6 +20,7 @@ import { StudentDashboardSkeleton } from "./StudentDashboardSkeleton";
 import { IqomahStatusCard } from "./IqomahStatusCard";
 import { StudentHubCard } from "./StudentHubCard";
 import { TodayClassWidget } from "./TodayClassWidget";
+import { StudentBusBoardCard } from "./StudentBusBoardCard";
 
 export function StudentDashboard() {
   const state = useStudentDashboard();
@@ -299,6 +300,9 @@ export function StudentDashboard() {
       {data.schedule_summary?.has_schedule && (
         <TodayClassWidget scheduleSummary={data.schedule_summary} />
       )}
+
+      {/* 3c. Live Dormitory Bus Schedule Board + 1-Tap Check-in (renders only when Admin enabled) */}
+      <StudentBusBoardCard />
 
       {/* 4. Row 2 — Unified Full-Width Student Hub Card */}
       <StudentHubCard state={state} data={data} />

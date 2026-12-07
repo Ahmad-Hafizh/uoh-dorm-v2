@@ -6,6 +6,7 @@ import {
   Calendar,
   CloudLightning,
   Download,
+  MapPin,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -100,6 +101,11 @@ export function TransportHeaderToolbar({ state }: TransportHeaderToolbarProps) {
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5 text-slate-500" />
                   <span>{t("trans_fleet_settings")}</span>
+                  {state.isWhatIfActive && (
+                    <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                      {t("trans_what_if_active_badge")}
+                    </span>
+                  )}
                 </Button>
               </PopoverTrigger>
               <PopoverContent
@@ -179,7 +185,7 @@ export function TransportHeaderToolbar({ state }: TransportHeaderToolbarProps) {
                     className="gap-1 text-xs text-slate-600"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
-                    <span>{t("trans_reset_defaults")}</span>
+                    <span>{t("trans_reset_saved_fleet")}</span>
                   </Button>
                   <Button
                     type="button"
@@ -306,6 +312,31 @@ export function TransportHeaderToolbar({ state }: TransportHeaderToolbarProps) {
               data-testid="transport-date-input"
             />
           </div>
+        )}
+
+        {/* Zone Filter (DB TransportZones) */}
+        {(analytics?.availableZones?.length ?? 0) > 0 && (
+          <Select
+            dir={dir}
+            value={state.zoneId || "__all__"}
+            onValueChange={(v) => state.setZoneId(v === "__all__" ? "" : v)}
+          >
+            <SelectTrigger
+              className="w-full sm:w-[210px] rounded-full bg-white border-slate-200 shadow-control text-xs font-medium"
+              data-testid="transport-zone-select"
+            >
+              <MapPin className="me-1.5 h-3.5 w-3.5 text-slate-400 shrink-0" />
+              <SelectValue placeholder={t("trans_all_zones")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">{t("trans_all_zones")}</SelectItem>
+              {(analytics?.availableZones ?? []).map((z) => (
+                <SelectItem key={z.id} value={z.id}>
+                  {lang === "ar" ? z.nameAr : z.nameEn}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         )}
 
         {/* Building Filter */}

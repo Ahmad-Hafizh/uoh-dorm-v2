@@ -22,12 +22,18 @@ import type {
   TransportBucketDto,
 } from "@/lib/server/transport-analytics";
 import type {
+  TransportBusDto,
+  TransportConfigDto,
+  TransportTripDto,
+  TransportZoneDto,
+} from "@/lib/server/transport-config";
+import type {
   AcademicTermDto,
   AcademicTermsListResponse,
   CampusDayOverrideDto,
 } from "../../schedule/_lib/types";
 
-export type TransportTab = "waves" | "compliance" | "overrides" | "terms";
+export type TransportTab = "waves" | "compliance" | "fleet" | "overrides" | "terms";
 export type ComplianceFilter =
   | "all"
   | "submitted"
@@ -36,46 +42,16 @@ export type ComplianceFilter =
   | "self_transport"
   | "long_gap";
 
-const FLEET_STORAGE_KEY = "uoh_transport_fleet_settings_v1";
-
-interface StoredFleetSettings {
-  waves: number[];
-  busCapacities: number[];
+export interface TransportMasterConfigResponse {
+  config: TransportConfigDto;
+  zones: TransportZoneDto[];
+  buses: TransportBusDto[];
+  trips: TransportTripDto[];
 }
 
-function readStoredFleetSettings(): StoredFleetSettings {
-  if (typeof window === "undefined") {
-    return {
-      waves: [...DEFAULT_RETURN_WAVES],
-      busCapacities: [...DEFAULT_BUS_CAPACITIES],
-    };
-  }
-  try {
-    const raw = window.localStorage.getItem(FLEET_STORAGE_KEY);
-    if (!raw) {
-      return {
-        waves: [...DEFAULT_RETURN_WAVES],
-        busCapacities: [...DEFAULT_BUS_CAPACITIES],
-      };
-    }
-    const parsed = JSON.parse(raw) as Partial<StoredFleetSettings>;
-    const waves =
-      Array.isArray(parsed.waves) && parsed.waves.length > 0 && parsed.waves.every((n) => Number.isInteger(n))
-        ? parsed.waves
-        : [...DEFAULT_RETURN_WAVES];
-    const busCapacities =
-      Array.isArray(parsed.busCapacities) &&
-      parsed.busCapacities.length > 0 &&
-      parsed.busCapacities.every((n) => Number.isInteger(n) && n > 0 && n <= 120)
-        ? parsed.busCapacities
-        : [...DEFAULT_BUS_CAPACITIES];
-    return { waves, busCapacities };
-  } catch {
-    return {
-      waves: [...DEFAULT_RETURN_WAVES],
-      busCapacities: [...DEFAULT_BUS_CAPACITIES],
-    };
-  }
+interface WhatIfFleetOverride {
+  waves: number[];
+  busCapacities: number[];
 }
 
 function todayRiyadhDateInput(): string {
@@ -100,6 +76,7 @@ export function useTransportPage() {
   const initialTab = useMemo<TransportTab>(() => {
     const raw = (searchParams.get("tab") ?? "").toLowerCase();
     if (raw === "compliance") return "compliance";
+    if (raw === "fleet") return "fleet";
     if (raw === "overrides") return "overrides";
     if (raw === "terms") return "terms";
     return "waves";
@@ -130,12 +107,11 @@ export function useTransportPage() {
   const [day, setDay] = useState<ScheduleDayOfWeek>(() => getRiyadhTodayDayOfWeek(true));
   const [date, setDate] = useState<string>(() => todayRiyadhDateInput());
   const [building, setBuilding] = useState<string>("");
+  const [zoneId, setZoneId] = useState<string>("");
   const [bucketMode, setBucketMode] = useState<TransportBucketMode>("WAVE");
 
-  const [fleetSettings, setFleetSettings] = useState<StoredFleetSettings>(() =>
-    readStoredFleetSettings(),
-  );
-
+  const [whatIfOverride, setWhatIfOverride] = useState<WhatIfFleetOverride | null>(null);
+  const [masterConfig, setMasterConfig] = useState<TransportMasterConfigResponse | null>(null);
   const [analytics, setAnalytics] = useState<TransportAnalyticsResponse | null>(null);
   const [campusOverrides, setCampusOverrides] = useState<CampusDayOverrideDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -167,9 +143,12 @@ export function useTransportPage() {
         params.set("day", day);
       }
       if (building) params.set("building", building);
+      if (zoneId) params.set("zoneId", zoneId);
       params.set("bucketMode", bucketMode);
-      params.set("waves", fleetSettings.waves.join(","));
-      params.set("busCapacities", fleetSettings.busCapacities.join(","));
+      if (whatIfOverride) {
+        params.set("waves", whatIfOverride.waves.join(","));
+        params.set("busCapacities", whatIfOverride.busCapacities.join(","));
+      }
       if (includeLang) params.set("lang", lang);
       return params.toString();
     },
@@ -178,11 +157,11 @@ export function useTransportPage() {
       building,
       date,
       day,
-      fleetSettings.busCapacities,
-      fleetSettings.waves,
       lang,
       mode,
       selectedTermId,
+      whatIfOverride,
+      zoneId,
     ],
   );
 
@@ -196,14 +175,16 @@ export function useTransportPage() {
       try {
         const qs = buildQueryString(false);
         const ovQs = selectedTermId ? `?termId=${encodeURIComponent(selectedTermId)}` : "";
-        const [termsRes, analyticsRes, overridesRes] = await Promise.all([
+        const [termsRes, analyticsRes, overridesRes, configRes] = await Promise.all([
           api.get<AcademicTermsListResponse>("/academic-terms"),
           api.get<TransportAnalyticsResponse>(`/schedules/transport-analytics?${qs}`),
           api.get<{ overrides: CampusDayOverrideDto[] }>(`/schedules/overrides${ovQs}`),
+          api.get<TransportMasterConfigResponse>("/transport/config"),
         ]);
         setTerms(termsRes.data.terms);
         setAnalytics(analyticsRes.data);
         setCampusOverrides(overridesRes.data.overrides ?? []);
+        setMasterConfig(configRes.data);
         setError(false);
         setErrorDetail(null);
       } catch (e) {
@@ -232,6 +213,17 @@ export function useTransportPage() {
     };
   }, [authLoading, fetchAll, isStaff]);
 
+  const fleetSettings = useMemo(
+    () => ({
+      waves: whatIfOverride?.waves ?? analytics?.filters.waves ?? [...DEFAULT_RETURN_WAVES],
+      busCapacities:
+        whatIfOverride?.busCapacities ??
+        analytics?.filters.busCapacities ??
+        [...DEFAULT_BUS_CAPACITIES],
+    }),
+    [analytics?.filters.busCapacities, analytics?.filters.waves, whatIfOverride],
+  );
+
   const updateFleetSettings = useCallback(
     (wavesRaw: string, capacitiesRaw: string): boolean => {
       const parsedWaves = parseWavesCsv(wavesRaw);
@@ -244,13 +236,7 @@ export function useTransportPage() {
         toast.error(t("trans_err_invalid_capacities"));
         return false;
       }
-      const next: StoredFleetSettings = { waves: parsedWaves, busCapacities: parsedCaps };
-      setFleetSettings(next);
-      try {
-        window.localStorage.setItem(FLEET_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage quota errors
-      }
+      setWhatIfOverride({ waves: parsedWaves, busCapacities: parsedCaps });
       toast.success(t("trans_settings_saved"));
       return true;
     },
@@ -258,16 +244,7 @@ export function useTransportPage() {
   );
 
   const resetFleetSettings = useCallback(() => {
-    const next: StoredFleetSettings = {
-      waves: [...DEFAULT_RETURN_WAVES],
-      busCapacities: [...DEFAULT_BUS_CAPACITIES],
-    };
-    setFleetSettings(next);
-    try {
-      window.localStorage.removeItem(FLEET_STORAGE_KEY);
-    } catch {
-      // Ignore
-    }
+    setWhatIfOverride(null);
     toast.success(t("trans_settings_reset"));
   }, [t]);
 
@@ -309,11 +286,15 @@ export function useTransportPage() {
     setDate,
     building,
     setBuilding,
+    zoneId,
+    setZoneId,
     bucketMode,
     setBucketMode,
     fleetSettings,
+    isWhatIfActive: Boolean(whatIfOverride),
     updateFleetSettings,
     resetFleetSettings,
+    masterConfig,
     analytics,
     campusOverrides,
     loading,

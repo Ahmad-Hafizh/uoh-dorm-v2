@@ -9,7 +9,10 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  MapPin,
   ShieldCheck,
+  Sparkles,
+  UserCheck,
   Users,
 } from "lucide-react";
 import { useI18n } from "@/context/I18nContext";
@@ -57,6 +60,11 @@ export function BusWavesTab({
   const { t, lang } = useI18n();
   const [excludedOpen, setExcludedOpen] = useState(true);
   const [exceptionsOpen, setExceptionsOpen] = useState(true);
+  const [checkinsOpen, setCheckinsOpen] = useState(true);
+
+  const earlyReturnRiders = analytics.returnBuckets.flatMap((b) =>
+    b.students.filter((st) => st.isEarlyReturnCheckin),
+  );
 
   const waveCols = analytics.weeklyMatrix[0]?.returnWaves ?? [];
   const maxMatrixCell = analytics.weeklyMatrix.reduce(
@@ -127,6 +135,19 @@ export function BusWavesTab({
                     </span>
                   </span>
 
+                  {bucket.potentialEarlyReleaseCount > 0 && (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800 border border-sky-200/80 tabular-nums"
+                      data-testid={`transport-bucket-early-release-${direction}-${bucket.key}`}
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      {t("trans_potential_early_badge").replace(
+                        "{count}",
+                        String(bucket.potentialEarlyReleaseCount),
+                      )}
+                    </span>
+                  )}
+
                   {bucket.longGapCount > 0 && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 border border-amber-200/80 tabular-nums">
                       <AlertTriangle className="h-3 w-3" />
@@ -161,6 +182,63 @@ export function BusWavesTab({
                   style={{ width: `${widthPct}%` }}
                 />
               </div>
+
+              {/* Zone Breakdown & Assigned Buses Chips */}
+              {(bucket.zoneBreakdown.length > 0 || bucket.assignedBuses.length > 0) && (
+                <div className="mt-2.5 flex flex-col gap-1.5 border-t border-slate-200/60 pt-2">
+                  {bucket.zoneBreakdown.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {bucket.zoneBreakdown.map((zb) => (
+                        <span
+                          key={zb.zoneCode}
+                          className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 border border-slate-200/80 tabular-nums"
+                        >
+                          <MapPin className="h-3 w-3 text-slate-400 shrink-0" />
+                          <span className="truncate max-w-[180px]">
+                            {lang === "ar" ? zb.nameAr : zb.nameEn}:
+                          </span>
+                          <strong className="text-slate-900">{zb.riderCount}</strong>
+                          {zb.potentialEarlyReleaseCount > 0 && (
+                            <span className="text-sky-700 font-semibold">
+                              (+{zb.potentialEarlyReleaseCount})
+                            </span>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {bucket.assignedBuses.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                        {t("trans_assigned_buses_label")}:
+                      </span>
+                      {bucket.assignedBuses.map((ab) => {
+                        const zoneText = ab.zoneId
+                          ? lang === "ar"
+                            ? ab.zoneNameAr
+                            : ab.zoneNameEn
+                          : t("trans_all_zones_combined");
+                        return (
+                          <span
+                            key={ab.assignmentId}
+                            className="inline-flex items-center gap-1 rounded-full bg-blue-50/80 px-2 py-0.5 text-[11px] font-medium text-blue-900 border border-blue-200/70 tabular-nums"
+                          >
+                            <Bus className="h-3 w-3 text-primary shrink-0" />
+                            <span className="font-semibold">{ab.busName}</span>
+                            <span className="text-blue-700">({ab.capacity})</span>
+                            {zoneText && (
+                              <span className="text-blue-700/80 truncate max-w-[150px]">
+                                · {zoneText}
+                              </span>
+                            )}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </button>
           );
         })}
@@ -342,6 +420,120 @@ export function BusWavesTab({
                                 {st.startDate} → {st.endDate}
                               </span>
                               {st.destination ? ` · ${st.destination}` : ""}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onInspectStudent(st.studentId)}
+                            className="shrink-0 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-primary border border-slate-200 hover:bg-blue-50"
+                          >
+                            <Users className="h-3 w-3" />
+                            <span>{t("trans_view_schedule")}</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* 3b. Student Bus Check-ins (DATE mode only: Not Riding & Early Return) */}
+          <section
+            className="rounded-[20px] border border-blue-200/80 bg-white shadow-card overflow-hidden"
+            data-testid="transport-student-checkins-panel"
+          >
+            <button
+              type="button"
+              onClick={() => setCheckinsOpen((v) => !v)}
+              className="flex w-full items-center justify-between gap-3 bg-blue-50/60 px-5 py-4 text-start transition-colors hover:bg-blue-50"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-primary shadow-control">
+                  <UserCheck className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {t("trans_checkins_panel_title")} ({analytics.checkinsSummary.totalCount})
+                  </h3>
+                  <p className="text-xs text-slate-600">{t("trans_checkins_panel_desc")}</p>
+                </div>
+              </div>
+              {checkinsOpen ? (
+                <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+              )}
+            </button>
+
+            {checkinsOpen && (
+              <div className="p-4 sm:p-5">
+                {analytics.optedOutStudents.length === 0 && earlyReturnRiders.length === 0 ? (
+                  <p className="text-xs text-slate-500 text-center py-3">
+                    {t("trans_checkins_empty")}
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {analytics.optedOutStudents.map((st) => {
+                      const displayName = lang === "ar" && st.arabicName ? st.arabicName : st.name;
+                      return (
+                        <div
+                          key={`opt-${st.checkinId}`}
+                          className="flex items-start justify-between gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-3 text-start"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="text-xs font-semibold text-slate-900 truncate">
+                                {displayName}
+                              </p>
+                              <StatusBadge
+                                tone="neutral"
+                                label={t("trans_checkin_not_riding_badge")}
+                                className="text-[10px] py-0 px-1.5"
+                              />
+                            </div>
+                            <p className="text-[11px] text-slate-500 tabular-nums">
+                              {st.universityId ?? "—"}
+                              {st.roomNumber ? ` · ${t("room")} ${st.roomNumber}` : ""}
+                            </p>
+                            {st.reason && (
+                              <p className="text-[11px] text-slate-600 truncate">{st.reason}</p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onInspectStudent(st.studentId)}
+                            className="shrink-0 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-primary border border-slate-200 hover:bg-blue-50"
+                          >
+                            <Users className="h-3 w-3" />
+                            <span>{t("trans_view_schedule")}</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+
+                    {earlyReturnRiders.map((st) => {
+                      const displayName = lang === "ar" && st.arabicName ? st.arabicName : st.name;
+                      return (
+                        <div
+                          key={`early-${st.studentId}`}
+                          className="flex items-start justify-between gap-2 rounded-2xl border border-sky-200/80 bg-sky-50/40 p-3 text-start"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="text-xs font-semibold text-slate-900 truncate">
+                                {displayName}
+                              </p>
+                              <StatusBadge
+                                tone="info"
+                                label={`${t("trans_checkin_early_return_badge")} · ${st.returnWaveLabel}`}
+                                className="text-[10px] py-0 px-1.5"
+                              />
+                            </div>
+                            <p className="text-[11px] text-slate-500 tabular-nums">
+                              {st.universityId ?? "—"}
+                              {st.roomNumber ? ` · ${t("room")} ${st.roomNumber}` : ""}
                             </p>
                           </div>
                           <button

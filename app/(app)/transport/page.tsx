@@ -13,6 +13,7 @@ import { useTransportPage, type TransportTab } from "./_lib/useTransportPage";
 import { TransportHeaderToolbar } from "./_components/TransportHeaderToolbar";
 import { BusWavesTab } from "./_components/BusWavesTab";
 import { StudentComplianceTab } from "./_components/StudentComplianceTab";
+import { FleetManagementTab } from "./_components/FleetManagementTab";
 import { CampusOverridesTab } from "./_components/CampusOverridesTab";
 import { AcademicTermsTab } from "./_components/AcademicTermsTab";
 import { WaveDrilldownSheet } from "./_components/WaveDrilldownSheet";
@@ -179,6 +180,9 @@ function TransportPageInner() {
           <TabsTrigger value="compliance" data-testid="transport-tab-compliance">
             {t("trans_tab_compliance")}
           </TabsTrigger>
+          <TabsTrigger value="fleet" data-testid="transport-tab-fleet">
+            {t("trans_tab_fleet")}
+          </TabsTrigger>
           <TabsTrigger value="overrides" data-testid="transport-tab-overrides">
             <span>{t("trans_tab_overrides")}</span>
             {state.campusOverrides.length > 0 && (
@@ -226,6 +230,18 @@ function TransportPageInner() {
               search={state.complianceSearch}
               onSearchChange={state.setComplianceSearch}
               onInspectStudent={(sid) => state.setInspectStudentId(sid)}
+            />
+          )}
+        </TabsContent>
+
+        <TabsContent value="fleet" className="mt-0">
+          {state.masterConfig && (
+            <FleetManagementTab
+              masterConfig={state.masterConfig}
+              isAdmin={state.isAdmin}
+              onRefresh={async () => {
+                await state.reload();
+              }}
             />
           )}
         </TabsContent>

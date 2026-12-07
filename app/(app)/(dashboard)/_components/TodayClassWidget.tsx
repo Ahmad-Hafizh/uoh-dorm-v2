@@ -2,11 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, CalendarDays, Clock, Download, Laptop, MapPin } from "lucide-react";
-import { toast } from "sonner";
+import { ArrowRight, CalendarDays, CalendarPlus, Clock, Laptop, MapPin } from "lucide-react";
 import { useI18n } from "@/context/I18nContext";
 import { Button } from "@/components/ui/button";
-import { downloadScheduleIcs } from "@/lib/schedule/ics";
 import { isOnlineScheduleEntry } from "@/lib/schedule/time";
 import { normalizeBuildingKey } from "@/lib/schedule/analytics-validation";
 import {
@@ -15,6 +13,7 @@ import {
   getRiyadhNow,
   resolveCurrentOrNextClass,
 } from "../../schedule/_lib/utils";
+import { CalendarExportDialog } from "../../schedule/_components/CalendarExportDialog";
 import type { DashboardScheduleSummary } from "../_lib/studentDashboard";
 
 interface TodayClassWidgetProps {
@@ -24,6 +23,7 @@ interface TodayClassWidgetProps {
 export function TodayClassWidget({ scheduleSummary }: TodayClassWidgetProps) {
   const { t, lang } = useI18n();
   const [riyadhClock, setRiyadhClock] = useState(() => getRiyadhNow());
+  const [calendarDialogOpen, setCalendarDialogOpen] = useState(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -68,24 +68,15 @@ export function TodayClassWidget({ scheduleSummary }: TodayClassWidgetProps) {
   const isOnline = isOnlineScheduleEntry(entry) || isMovedOnlineToday;
   const location = [entry.building, entry.room].filter(Boolean).join(" · ");
 
-  const handleExportIcs = () => {
-    const term = scheduleSummary.active_term;
-    downloadScheduleIcs({
-      termName: lang === "ar" ? term.name_ar || term.name_en : term.name_en || term.name_ar,
-      termCode: term.code,
-      termStartDate: term.start_date,
-      termEndDate: term.end_date,
-      entries: scheduleSummary.entries,
-      reminderMinutes: 15,
-    });
-    toast.success(t("sched_ics_downloaded"));
-  };
+  const term = scheduleSummary.active_term;
+  const termName = lang === "ar" ? term.name_ar || term.name_en : term.name_en || term.name_ar;
 
   return (
-    <div
-      className="rounded-[20px] border border-border bg-white p-4 sm:p-5 shadow-card"
-      data-testid="today-class-widget"
-    >
+    <>
+      <div
+        className="rounded-[20px] border border-border bg-white p-4 sm:p-5 shadow-card"
+        data-testid="today-class-widget"
+      >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3 min-w-0">
           <div
@@ -184,12 +175,12 @@ export function TodayClassWidget({ scheduleSummary }: TodayClassWidgetProps) {
             type="button"
             variant="pillSecondary"
             size="sm"
-            onClick={handleExportIcs}
+            onClick={() => setCalendarDialogOpen(true)}
             className="gap-1.5"
             data-testid="widget-export-ics-btn"
           >
-            <Download className="h-3.5 w-3.5 text-slate-500" />
-            <span>{t("sched_export_ics_short")}</span>
+            <CalendarPlus className="h-3.5 w-3.5 text-slate-500" />
+            <span>{t("cal_add_to_calendar")}</span>
           </Button>
 
           <Button
@@ -206,6 +197,17 @@ export function TodayClassWidget({ scheduleSummary }: TodayClassWidgetProps) {
           </Button>
         </div>
       </div>
-    </div>
+      </div>
+
+      <CalendarExportDialog
+        open={calendarDialogOpen}
+        onOpenChange={setCalendarDialogOpen}
+        termName={termName}
+        termCode={term.code}
+        termStartDate={term.start_date}
+        termEndDate={term.end_date}
+        entries={scheduleSummary.entries}
+      />
+    </>
   );
 }

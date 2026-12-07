@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -11,7 +11,6 @@ import {
   CalendarPlus,
   Clock,
   CloudLightning,
-  Download,
   FileText,
   GraduationCap,
   Plus,
@@ -46,11 +45,13 @@ import { SchedulePageSkeleton } from "./_components/SchedulePageSkeleton";
 import { WeeklyTimetableGrid } from "./_components/WeeklyTimetableGrid";
 import { ImportSchedulePdfDialog } from "./_components/ImportSchedulePdfDialog";
 import { ManualClassDialog } from "./_components/ManualClassDialog";
+import { CalendarExportDialog } from "./_components/CalendarExportDialog";
 
 export default function SchedulePage() {
   const s = useSchedulePage();
   const router = useRouter();
   const { t, lang, dir } = s;
+  const [calendarDialogOpen, setCalendarDialogOpen] = useState(false);
 
   useEffect(() => {
     if (!s.authLoading && s.user && !s.isStudent) {
@@ -183,13 +184,13 @@ export default function SchedulePage() {
               <Button
                 type="button"
                 variant="pillSecondary"
-                onClick={s.handleExportIcs}
+                onClick={() => setCalendarDialogOpen(true)}
                 disabled={!hasEntries}
                 className="gap-1.5"
                 data-testid="schedule-export-ics-btn"
               >
-                <Download className="h-3.5 w-3.5 text-slate-500" />
-                <span>{t("sched_export_ics")}</span>
+                <CalendarPlus className="h-3.5 w-3.5 text-slate-500" />
+                <span>{t("cal_add_to_calendar")}</span>
               </Button>
 
               {s.schedule?.sourceFileId && (
@@ -456,6 +457,16 @@ export default function SchedulePage() {
         onDelete={s.handleDeleteEntry}
         onAddException={s.handleAddException}
         onDeleteException={s.handleDeleteException}
+      />
+
+      <CalendarExportDialog
+        open={calendarDialogOpen}
+        onOpenChange={setCalendarDialogOpen}
+        termName={termName}
+        termCode={s.currentTerm?.code}
+        termStartDate={s.currentTerm?.startDate}
+        termEndDate={s.currentTerm?.endDate}
+        entries={entries}
       />
 
       <ConfirmDialog

@@ -12,7 +12,7 @@ import {
   type PdfGraphicMark,
   type PdfTextItem,
 } from "../lib/schedule/pdf-parser";
-import { buildScheduleIcs } from "../lib/schedule/ics";
+import { buildScheduleIcs, buildScheduleIcsWithStats } from "../lib/schedule/ics";
 import {
   estimateBusAllocation,
   parseBusCapacitiesCsv,
@@ -739,6 +739,96 @@ test("Model A English LTR mobile print: no URL, glued CRN+date, multi-day split,
   assert.equal(result.entries[4].courseCode, "AINT 115");
   assert.equal(result.entries[4].room, "BA-F103");
   assert.equal(result.entries[4].instructor, "ALKHABRA, SALEH ABDULLAH / صالح عبد الله الخبراء");
+});
+
+// 14. Flexible buildScheduleIcs options: alarm toggle, reminderMinutes, includeOnline, includeDetails, deterministic UID & SEQUENCE
+test("buildScheduleIcs supports enableAlarm=false, reminderMinutes=30, includeOnline=false, and deterministic entry UID", () => {
+  const sampleEntries = [
+    {
+      id: "entry-inperson-01",
+      crn: "42460",
+      courseCode: "SHAR 220",
+      section: "006",
+      courseName: "Hadith Derivation",
+      sessionType: "LECTURE",
+      dayOfWeek: "WEDNESDAY" as const,
+      startMinute: 660,
+      endMinute: 770,
+      building: "Shariah Male",
+      room: "247",
+      isOnline: false,
+      instructor: "Dr. Abdullah",
+      updatedAt: "2026-12-07T08:00:00.000Z",
+    },
+    {
+      id: "entry-online-02",
+      crn: "18971",
+      courseCode: "ENGL 1004",
+      section: "002",
+      courseName: "Pre-intermediate English",
+      sessionType: "LECTURE",
+      dayOfWeek: "SUNDAY" as const,
+      startMinute: 900,
+      endMinute: 1010,
+      building: "Shariah Male",
+      room: "230",
+      isOnline: true,
+      instructor: "Dr. Mayez",
+      updatedAt: "2026-12-07T08:00:00.000Z",
+    },
+  ];
+
+  // a) enableAlarm: false -> valid .ics WITHOUT BEGIN:VALARM
+  const noAlarm = buildScheduleIcs({
+    termCode: "1448-1",
+    termStartDate: "2026-08-23",
+    termEndDate: "2026-12-17",
+    entries: sampleEntries,
+    enableAlarm: false,
+    includeOnline: true,
+    includeDetails: false,
+  });
+  assert.ok(noAlarm.includes("BEGIN:VCALENDAR"));
+  assert.ok(noAlarm.includes("END:VCALENDAR"));
+  assert.ok(!noAlarm.includes("BEGIN:VALARM"));
+  assert.ok(!noAlarm.includes("END:VALARM"));
+  // includeDetails=false omits DESCRIPTION on VEVENT
+  assert.ok(!noAlarm.includes("DESCRIPTION:"));
+  // Online class gets [Online] prefix in SUMMARY when included
+  assert.ok(noAlarm.includes("SUMMARY:[Online] ENGL 1004 — Pre-intermediate English"));
+
+  // b) enableAlarm: true, reminderMinutes: 30 -> TRIGGER:-PT30M + deterministic UID + SEQUENCE
+  const with30m = buildScheduleIcs({
+    termCode: "1448-1",
+    termStartDate: "2026-08-23",
+    termEndDate: "2026-12-17",
+    entries: sampleEntries,
+    enableAlarm: true,
+    reminderMinutes: 30,
+    includeOnline: true,
+    includeDetails: true,
+  });
+  assert.ok(with30m.includes("BEGIN:VALARM"));
+  assert.ok(with30m.includes("TRIGGER:-PT30M"));
+  assert.ok(with30m.includes("UID:uoh-dorm-entry-entry-inperson-01@uoh-dorm.local"));
+  assert.ok(with30m.includes("UID:uoh-dorm-entry-entry-online-02@uoh-dorm.local"));
+  assert.ok(with30m.includes("SEQUENCE:"));
+  assert.ok(with30m.includes("DESCRIPTION:CRN: 42460"));
+
+  // c) includeOnline: false -> excludes entry with isOnline: true
+  const inPersonOnly = buildScheduleIcsWithStats({
+    termCode: "1448-1",
+    termStartDate: "2026-08-23",
+    termEndDate: "2026-12-17",
+    entries: sampleEntries,
+    enableAlarm: true,
+    reminderMinutes: 15,
+    includeOnline: false,
+  });
+  assert.equal(inPersonOnly.exportedCount, 1);
+  assert.equal(inPersonOnly.excludedOnlineCount, 1);
+  assert.ok(inPersonOnly.ics.includes("UID:uoh-dorm-entry-entry-inperson-01@uoh-dorm.local"));
+  assert.ok(!inPersonOnly.ics.includes("UID:uoh-dorm-entry-entry-online-02@uoh-dorm.local"));
 });
 
 console.log(`\nAll ${passed} tests passed!`);

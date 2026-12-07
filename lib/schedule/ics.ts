@@ -1,4 +1,4 @@
-import type { ScheduleDayOfWeek } from "@/lib/schedule/time";
+import { isOnlineScheduleEntry, type ScheduleDayOfWeek } from "@/lib/schedule/time";
 
 export interface IcsScheduleEntry {
   id?: string;
@@ -13,7 +13,9 @@ export interface IcsScheduleEntry {
   campus?: string | null;
   building?: string | null;
   room?: string | null;
+  isOnline?: boolean | null;
   instructor?: string | null;
+  updatedAt?: string | Date | null;
 }
 
 export interface BuildScheduleIcsParams {
@@ -22,7 +24,16 @@ export interface BuildScheduleIcsParams {
   termStartDate?: string | Date | null;
   termEndDate?: string | Date | null;
   entries: readonly IcsScheduleEntry[];
+  enableAlarm?: boolean;
   reminderMinutes?: number;
+  includeOnline?: boolean;
+  includeDetails?: boolean;
+}
+
+export interface BuildScheduleIcsResult {
+  ics: string;
+  exportedCount: number;
+  excludedOnlineCount: number;
 }
 
 const BYDAY_MAP: Record<ScheduleDayOfWeek, string> = {
@@ -174,11 +185,22 @@ function compareDateParts(a: CalendarDateParts, b: CalendarDateParts): number {
   return a.day - b.day;
 }
 
+function resolveSequence(updatedAt: string | Date | null | undefined): number {
+  if (!updatedAt) return 0;
+  const dt = updatedAt instanceof Date ? updatedAt : new Date(updatedAt);
+  if (Number.isNaN(dt.getTime())) return 0;
+  const sec = Math.floor(dt.getTime() / 1000);
+  return sec >= 0 && sec <= 2_147_483_647 ? sec : 0;
+}
+
 /**
- * Generates an RFC 5545 iCalendar (`.ics`) document for a student's class schedule
- * anchored to `Asia/Riyadh` with weekly `RRULE`s and configurable `VALARM` reminders.
+ * Generates an RFC 5545 iCalendar (`.ics`) document and export counts for a student's class schedule
+ * anchored to `Asia/Riyadh` with deterministic UIDs, `SEQUENCE`, optional `VALARM`, and online filtering.
  */
-export function buildScheduleIcs(params: BuildScheduleIcsParams): string {
+export function buildScheduleIcsWithStats(params: BuildScheduleIcsParams): BuildScheduleIcsResult {
+  const enableAlarm = params.enableAlarm ?? true;
+  const includeOnline = params.includeOnline ?? true;
+  const includeDetails = params.includeDetails ?? true;
   const reminderMinutes =
     typeof params.reminderMinutes === "number" &&
     Number.isFinite(params.reminderMinutes) &&
@@ -192,7 +214,6 @@ export function buildScheduleIcs(params: BuildScheduleIcsParams): string {
   const calName = params.termName
     ? `UoH Class Schedule — ${params.termName}`
     : "UoH Class Schedule";
-  const termSlug = (params.termCode ?? "term").replace(/[^A-Za-z0-9_-]+/g, "");
 
   const lines: string[] = [
     "BEGIN:VCALENDAR",
@@ -214,7 +235,17 @@ export function buildScheduleIcs(params: BuildScheduleIcsParams): string {
     "END:VTIMEZONE",
   ];
 
+  let exportedCount = 0;
+  let excludedOnlineCount = 0;
+
   params.entries.forEach((entry, idx) => {
+    const isOnline = isOnlineScheduleEntry(entry);
+    if (!includeOnline && isOnline) {
+      excludedOnlineCount++;
+      return;
+    }
+
+    exportedCount++;
     const firstDate = firstOccurrenceOnOrAfter(anchorDate, entry.dayOfWeek);
     const dtStart = formatLocalDateTime(firstDate, entry.startMinute);
     const dtEnd = formatLocalDateTime(firstDate, entry.endMinute);
@@ -228,9 +259,10 @@ export function buildScheduleIcs(params: BuildScheduleIcsParams): string {
       rrule += ";COUNT=16";
     }
 
-    const summary = entry.courseCode
+    const baseSummary = entry.courseCode
       ? `${entry.courseCode} — ${entry.courseName}`
       : entry.courseName;
+    const summary = isOnline ? `[Online] ${baseSummary}` : baseSummary;
 
     const locationParts = [entry.building, entry.room].filter(
       (v): v is string => Boolean(v && v.trim()),
@@ -238,17 +270,23 @@ export function buildScheduleIcs(params: BuildScheduleIcsParams): string {
     const location = locationParts.join(" · ");
 
     const descLines: string[] = [];
-    if (entry.crn) descLines.push(`CRN: ${entry.crn}`);
-    if (entry.section) descLines.push(`Section: ${entry.section}`);
-    if (entry.sessionType) descLines.push(`Type: ${entry.sessionType}`);
-    if (entry.instructor) descLines.push(`Instructor: ${entry.instructor}`);
-    if (entry.campus) descLines.push(`Campus: ${entry.campus}`);
+    if (includeDetails) {
+      if (entry.crn) descLines.push(`CRN: ${entry.crn}`);
+      if (entry.section) descLines.push(`Section: ${entry.section}`);
+      if (entry.sessionType) descLines.push(`Type: ${entry.sessionType}`);
+      if (entry.instructor) descLines.push(`Instructor: ${entry.instructor}`);
+      if (entry.campus) descLines.push(`Campus: ${entry.campus}`);
+    }
 
-    const uidSeed = entry.id ? entry.id.replace(/[^A-Za-z0-9_-]+/g, "") : `row-${idx + 1}`;
-    const uid = `uoh-schedule-${termSlug}-${uidSeed}@uoh-dorm.local`;
+    const cleanId = entry.id ? entry.id.replace(/[^A-Za-z0-9_-]+/g, "") : "";
+    const uid = cleanId
+      ? `uoh-dorm-entry-${cleanId}@uoh-dorm.local`
+      : `uoh-dorm-entry-${entry.dayOfWeek.toLowerCase()}-${entry.startMinute}-${idx + 1}@uoh-dorm.local`;
+    const sequence = resolveSequence(entry.updatedAt);
 
     lines.push("BEGIN:VEVENT");
     lines.push(`UID:${uid}`);
+    lines.push(`SEQUENCE:${sequence}`);
     lines.push(`DTSTAMP:${dtstamp}`);
     lines.push(`DTSTART;TZID=Asia/Riyadh:${dtStart}`);
     lines.push(`DTEND;TZID=Asia/Riyadh:${dtEnd}`);
@@ -260,22 +298,41 @@ export function buildScheduleIcs(params: BuildScheduleIcsParams): string {
     if (descLines.length > 0) {
       lines.push(`DESCRIPTION:${escapeIcsText(descLines.join("\n"))}`);
     }
-    lines.push("BEGIN:VALARM");
-    lines.push("ACTION:DISPLAY");
-    lines.push(`TRIGGER:-PT${reminderMinutes}M`);
-    lines.push(`DESCRIPTION:${escapeIcsText(`Upcoming class: ${summary}`)}`);
-    lines.push("END:VALARM");
+    if (enableAlarm) {
+      lines.push("BEGIN:VALARM");
+      lines.push("ACTION:DISPLAY");
+      lines.push(`TRIGGER:-PT${reminderMinutes}M`);
+      lines.push(`DESCRIPTION:${escapeIcsText(`Upcoming class: ${summary}`)}`);
+      lines.push("END:VALARM");
+    }
     lines.push("END:VEVENT");
   });
 
   lines.push("END:VCALENDAR");
 
-  return lines.map(foldIcsLine).join(CRLF) + CRLF;
+  return {
+    ics: lines.map(foldIcsLine).join(CRLF) + CRLF,
+    exportedCount,
+    excludedOnlineCount,
+  };
 }
 
-/** Triggers a browser download of the generated `.ics` calendar file. */
-export function downloadScheduleIcs(params: BuildScheduleIcsParams, filename?: string): void {
-  const ics = buildScheduleIcs(params);
+/**
+ * Generates an RFC 5545 iCalendar (`.ics`) string for a student's class schedule.
+ */
+export function buildScheduleIcs(params: BuildScheduleIcsParams): string {
+  return buildScheduleIcsWithStats(params).ics;
+}
+
+/** Triggers a browser download of the generated `.ics` calendar file and returns export stats. */
+export function downloadScheduleIcs(
+  params: BuildScheduleIcsParams,
+  filename?: string,
+): { exportedCount: number; excludedOnlineCount: number } {
+  const { ics, exportedCount, excludedOnlineCount } = buildScheduleIcsWithStats(params);
+  if (exportedCount === 0) {
+    return { exportedCount: 0, excludedOnlineCount };
+  }
   const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const safeCode = (params.termCode ?? "schedule").replace(/[^A-Za-z0-9_-]+/g, "-");
@@ -288,4 +345,5 @@ export function downloadScheduleIcs(params: BuildScheduleIcsParams, filename?: s
   anchor.click();
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return { exportedCount, excludedOnlineCount };
 }
