@@ -47,8 +47,10 @@ export function StudentDashboard() {
   const missingPassport = Boolean(profile && !profile.passport_file_id);
   const missingIqomah = Boolean(profile && !profile.iqomah_file_id);
   const docsIncomplete = missingPassport || missingIqomah;
+  const transportMode = data.transport_mode ?? "REGULAR";
+  const isRegularMode = transportMode === "REGULAR";
   const scheduleMissing = Boolean(
-    data.schedule_summary?.active_term && !data.schedule_summary.has_schedule,
+    isRegularMode && data.schedule_summary?.active_term && !data.schedule_summary.has_schedule,
   );
   const todayCampusOverrides = data.schedule_summary?.today_campus_overrides ?? [];
   const hasAnyAlert =
@@ -296,8 +298,8 @@ export function StudentDashboard() {
       {/* 3. Row 1 — 4 Uniform KPI Cards */}
       <IqomahStatusCard state={state} data={data} />
 
-      {/* 3b. Today's / Next Class Widget (Asia/Riyadh) */}
-      {data.schedule_summary?.has_schedule && (
+      {/* 3b. Today's / Next Class Widget (Asia/Riyadh) — REGULAR mode only */}
+      {isRegularMode && data.schedule_summary?.has_schedule && (
         <TodayClassWidget scheduleSummary={data.schedule_summary} />
       )}
 

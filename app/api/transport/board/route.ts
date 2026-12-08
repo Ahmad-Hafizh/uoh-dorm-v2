@@ -3,7 +3,10 @@ import prisma from "@/lib/prisma";
 import { handle, requireSession } from "@/lib/server/http";
 import { addDaysToIsoDate, getRiyadhTodayIsoDate } from "@/lib/schedule/time";
 import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
-import { DEFAULT_DB_RETURN_WAVES } from "@/lib/schedule/transport-config-validation";
+import {
+  DEFAULT_DB_RETURN_WAVES,
+  resolveStudentBoardVisibility,
+} from "@/lib/schedule/transport-config-validation";
 import { resolveTripsForDay } from "@/lib/schedule/transport-auto-suggest";
 import {
   DEFAULT_EXAM_RETURN_WAVES,
@@ -39,7 +42,9 @@ export const GET = handle(async () => {
   const isStudent = session.user.role === "STUDENT";
 
   const setup = await ensureDefaultTransportSetup();
-  const isExamMode = setup.config.activeMode === "EXAM";
+  const visibility = resolveStudentBoardVisibility(setup.config, isStudent);
+  const { isBreakMode, isExamMode, showBusSchedule, showReturnWavesOnly, enableBusCheckin } =
+    visibility;
   const todayDate = getRiyadhTodayIsoDate();
   const tomorrowDate = addDaysToIsoDate(todayDate, 1);
 
@@ -47,10 +52,6 @@ export const GET = handle(async () => {
   const tomorrowRange = getRiyadhDateRange(tomorrowDate)!;
   const todayDayOfWeek = todayRange.dayOfWeek;
   const tomorrowDayOfWeek = tomorrowRange.dayOfWeek;
-
-  const showBusSchedule = isStudent ? setup.config.showBusScheduleToStudents : true;
-  const showReturnWavesOnly = setup.config.showReturnWavesOnly;
-  const enableBusCheckin = setup.config.enableBusCheckin;
 
   const activeTerm = await prisma.academicTerm.findFirst({
     where: { isActive: true },
@@ -158,7 +159,7 @@ export const GET = handle(async () => {
           orderBy: { date: "asc" },
         })
       : Promise.resolve([]),
-    isStudent && activeTerm
+    isStudent && !isBreakMode && activeTerm
       ? resolveStudentExamSchedule(session.user.id, activeTerm.id)
       : Promise.resolve(null),
   ]);
@@ -195,11 +196,24 @@ export const GET = handle(async () => {
     : emptyDayTrips;
 
   const configDto = toTransportConfigDto(setup.config);
-  const effectiveNoticeEn = isExamMode ? configDto.examNoticeEn : configDto.noticeEn;
-  const effectiveNoticeAr = isExamMode ? configDto.examNoticeAr : configDto.noticeAr;
+  const effectiveNoticeEn = isExamMode
+    ? configDto.examNoticeEn
+    : isBreakMode
+      ? configDto.breakNoticeEn
+      : configDto.noticeEn;
+  const effectiveNoticeAr = isExamMode
+    ? configDto.examNoticeAr
+    : isBreakMode
+      ? configDto.breakNoticeAr
+      : configDto.noticeAr;
 
   return NextResponse.json(
     {
+      activeMode: configDto.activeMode,
+      breakNotice: {
+        en: configDto.breakNoticeEn,
+        ar: configDto.breakNoticeAr,
+      },
       visible: showBusSchedule,
       showBusSchedule,
       showReturnWavesOnly,
@@ -220,6 +234,8 @@ export const GET = handle(async () => {
             noticeAr: null,
             examNoticeEn: null,
             examNoticeAr: null,
+            breakNoticeEn: configDto.breakNoticeEn,
+            breakNoticeAr: configDto.breakNoticeAr,
           },
       zones: showBusSchedule ? setup.zones.map(toTransportZoneDto) : [],
       todayDate,
@@ -233,7 +249,7 @@ export const GET = handle(async () => {
       todayOverrides: shouldLoadBoardContext ? todayOverrides : [],
       tomorrowOverrides: shouldLoadBoardContext ? tomorrowOverrides : [],
       myCheckins: myCheckinRows.map(toStudentBusCheckinDto),
-      nextExam: studentExamSummary?.nextExam ?? null,
+      nextExam: isBreakMode && isStudent ? null : (studentExamSummary?.nextExam ?? null),
     },
     { headers: { "Cache-Control": "no-store" } },
   );

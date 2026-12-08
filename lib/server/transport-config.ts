@@ -37,7 +37,7 @@ export interface TransportConfigDto {
   showBusScheduleToStudents: boolean;
   showReturnWavesOnly: boolean;
   enableBusCheckin: boolean;
-  activeMode: "REGULAR" | "EXAM";
+  activeMode: "REGULAR" | "EXAM" | "BREAK";
   outboundCutoffMinute: number;
   outboundCutoffTime: string;
   earlyReleaseMinDuration: number;
@@ -47,6 +47,8 @@ export interface TransportConfigDto {
   noticeAr: string | null;
   examNoticeEn: string | null;
   examNoticeAr: string | null;
+  breakNoticeEn: string | null;
+  breakNoticeAr: string | null;
   updatedAt: string;
 }
 
@@ -106,7 +108,7 @@ export interface TransportTripAssignmentDto {
 
 export interface TransportTripDto {
   id: string;
-  mode: "REGULAR" | "EXAM";
+  mode: "REGULAR" | "EXAM" | "BREAK";
   direction: "OUTBOUND" | "RETURN";
   dayOfWeek: ScheduleDayOfWeek | null;
   specificDate: string | null;
@@ -154,6 +156,8 @@ export function toTransportConfigDto(config: TransportConfig): TransportConfigDt
     noticeAr: config.noticeAr,
     examNoticeEn: config.examNoticeEn,
     examNoticeAr: config.examNoticeAr,
+    breakNoticeEn: config.breakNoticeEn,
+    breakNoticeAr: config.breakNoticeAr,
     updatedAt: config.updatedAt.toISOString(),
   };
 }

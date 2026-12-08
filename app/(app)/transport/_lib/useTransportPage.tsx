@@ -9,11 +9,7 @@ import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
 import type { ScheduleDayOfWeek } from "@/lib/schedule/time";
 import {
-  DEFAULT_BUS_CAPACITIES,
-  DEFAULT_RETURN_WAVES,
   getRiyadhTodayDayOfWeek,
-  parseBusCapacitiesCsv,
-  parseWavesCsv,
   type TransportBucketMode,
   type TransportMode,
 } from "@/lib/schedule/analytics-validation";
@@ -49,11 +45,6 @@ export interface TransportMasterConfigResponse {
   zones: TransportZoneDto[];
   buses: TransportBusDto[];
   trips: TransportTripDto[];
-}
-
-interface WhatIfFleetOverride {
-  waves: number[];
-  busCapacities: number[];
 }
 
 function todayRiyadhDateInput(): string {
@@ -114,7 +105,6 @@ export function useTransportPage() {
   const [zoneId, setZoneId] = useState<string>("");
   const [bucketMode, setBucketMode] = useState<TransportBucketMode>("WAVE");
 
-  const [whatIfOverride, setWhatIfOverride] = useState<WhatIfFleetOverride | null>(null);
   const [masterConfig, setMasterConfig] = useState<TransportMasterConfigResponse | null>(null);
   const [analytics, setAnalytics] = useState<TransportAnalyticsResponse | null>(null);
   const [examAnalytics, setExamAnalytics] = useState<ExamTransportAnalyticsResponse | null>(null);
@@ -151,24 +141,10 @@ export function useTransportPage() {
       if (building) params.set("building", building);
       if (zoneId) params.set("zoneId", zoneId);
       params.set("bucketMode", bucketMode);
-      if (whatIfOverride) {
-        params.set("waves", whatIfOverride.waves.join(","));
-        params.set("busCapacities", whatIfOverride.busCapacities.join(","));
-      }
       if (includeLang) params.set("lang", lang);
       return params.toString();
     },
-    [
-      bucketMode,
-      building,
-      date,
-      day,
-      lang,
-      mode,
-      selectedTermId,
-      whatIfOverride,
-      zoneId,
-    ],
+    [bucketMode, building, date, day, lang, mode, selectedTermId, zoneId],
   );
 
   const buildExamQueryString = useCallback(
@@ -260,41 +236,6 @@ export function useTransportPage() {
     [fetchAll, isAdmin, masterConfig?.config.activeMode, t],
   );
 
-  const fleetSettings = useMemo(
-    () => ({
-      waves: whatIfOverride?.waves ?? analytics?.filters.waves ?? [...DEFAULT_RETURN_WAVES],
-      busCapacities:
-        whatIfOverride?.busCapacities ??
-        analytics?.filters.busCapacities ??
-        [...DEFAULT_BUS_CAPACITIES],
-    }),
-    [analytics?.filters, whatIfOverride],
-  );
-
-  const updateFleetSettings = useCallback(
-    (wavesRaw: string, capacitiesRaw: string): boolean => {
-      const parsedWaves = parseWavesCsv(wavesRaw);
-      if (!parsedWaves) {
-        toast.error(t("trans_err_invalid_waves"));
-        return false;
-      }
-      const parsedCaps = parseBusCapacitiesCsv(capacitiesRaw);
-      if (!parsedCaps) {
-        toast.error(t("trans_err_invalid_capacities"));
-        return false;
-      }
-      setWhatIfOverride({ waves: parsedWaves, busCapacities: parsedCaps });
-      toast.success(t("trans_settings_saved"));
-      return true;
-    },
-    [t],
-  );
-
-  const resetFleetSettings = useCallback(() => {
-    setWhatIfOverride(null);
-    toast.success(t("trans_settings_reset"));
-  }, [t]);
-
   const activeOperationalMode: TransportScheduleModeValue =
     masterConfig?.config.activeMode ?? "REGULAR";
 
@@ -354,10 +295,6 @@ export function useTransportPage() {
     setZoneId,
     bucketMode,
     setBucketMode,
-    fleetSettings,
-    isWhatIfActive: Boolean(whatIfOverride),
-    updateFleetSettings,
-    resetFleetSettings,
     masterConfig,
     analytics,
     examAnalytics,

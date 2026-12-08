@@ -2,11 +2,13 @@ import { z } from "zod";
 import { ALL_DAYS, isOnlineScheduleEntry } from "@/lib/schedule/time";
 import { isoCalendarDateSchema } from "@/lib/schedule/validation";
 
-export const TRANSPORT_SCHEDULE_MODES = ["REGULAR", "EXAM"] as const;
+export const TRANSPORT_SCHEDULE_MODES = ["REGULAR", "EXAM", "BREAK"] as const;
+export const TRANSPORT_TRIP_MODES = ["REGULAR", "EXAM"] as const;
 export const TRANSPORT_TRIP_DIRECTIONS = ["OUTBOUND", "RETURN"] as const;
 export const STUDENT_BUS_CHECKIN_STATUSES = ["NOT_RIDING", "EARLY_RETURN"] as const;
 
 export type TransportScheduleModeValue = (typeof TRANSPORT_SCHEDULE_MODES)[number];
+export type TransportTripModeValue = (typeof TRANSPORT_TRIP_MODES)[number];
 export type TransportTripDirectionValue = (typeof TRANSPORT_TRIP_DIRECTIONS)[number];
 export type StudentBusCheckinStatusValue = (typeof STUDENT_BUS_CHECKIN_STATUSES)[number];
 
@@ -72,6 +74,8 @@ export const updateTransportConfigSchema = z.object({
   noticeAr: optionalTrimmedString(500),
   examNoticeEn: optionalTrimmedString(500),
   examNoticeAr: optionalTrimmedString(500),
+  breakNoticeEn: optionalTrimmedString(500),
+  breakNoticeAr: optionalTrimmedString(500),
 });
 
 export const createTransportZoneSchema = z.object({
@@ -146,7 +150,7 @@ const uniqueAssignmentsSchema = z
   );
 
 export const createTransportTripSchema = z.object({
-  mode: z.enum(TRANSPORT_SCHEDULE_MODES).default("REGULAR"),
+  mode: z.enum(TRANSPORT_TRIP_MODES).default("REGULAR"),
   direction: z.enum(TRANSPORT_TRIP_DIRECTIONS),
   dayOfWeek: z.enum(ALL_DAYS).nullable().optional(),
   specificDate: isoCalendarDateSchema.nullable().optional(),
@@ -163,7 +167,7 @@ export const createTransportTripSchema = z.object({
 });
 
 export const updateTransportTripSchema = z.object({
-  mode: z.enum(TRANSPORT_SCHEDULE_MODES).optional(),
+  mode: z.enum(TRANSPORT_TRIP_MODES).optional(),
   direction: z.enum(TRANSPORT_TRIP_DIRECTIONS).optional(),
   dayOfWeek: z.enum(ALL_DAYS).nullable().optional(),
   specificDate: isoCalendarDateSchema.nullable().optional(),
@@ -193,7 +197,7 @@ export const applyDayScheduleTripSchema = z.object({
 });
 
 export const applyDayScheduleSchema = z.object({
-  mode: z.enum(TRANSPORT_SCHEDULE_MODES).default("REGULAR"),
+  mode: z.enum(TRANSPORT_TRIP_MODES).default("REGULAR"),
   direction: z.enum(TRANSPORT_TRIP_DIRECTIONS),
   dayOfWeek: z.enum(ALL_DAYS).nullable().optional(),
   specificDate: isoCalendarDateSchema.nullable().optional(),
@@ -281,4 +285,53 @@ export function resolveBuildingZone<T extends TransportZoneLike>(
   }
 
   return zones.find((z) => z.isDefaultFallback) ?? null;
+}
+
+// ─── Pure Board Visibility Resolution (REGULAR / EXAM / BREAK) ──────────────
+
+export interface TransportBoardVisibilityInput {
+  activeMode: TransportScheduleModeValue;
+  showBusScheduleToStudents: boolean;
+  showReturnWavesOnly: boolean;
+  enableBusCheckin: boolean;
+}
+
+export interface TransportBoardVisibilityResult {
+  isBreakMode: boolean;
+  isExamMode: boolean;
+  showBusSchedule: boolean;
+  showReturnWavesOnly: boolean;
+  enableBusCheckin: boolean;
+}
+
+/**
+ * Resolves effective Student Dashboard bus board visibility without mutating persisted
+ * Admin toggles. When `activeMode === "BREAK"`, student callers have bus schedule and
+ * 1-tap check-in paused (`false`), while persisted config flags remain intact for when
+ * Admin switches back to `REGULAR` or `EXAM`.
+ */
+export function resolveStudentBoardVisibility(
+  config: TransportBoardVisibilityInput,
+  isStudent: boolean,
+): TransportBoardVisibilityResult {
+  const isBreakMode = config.activeMode === "BREAK";
+  const isExamMode = config.activeMode === "EXAM";
+
+  if (isBreakMode && isStudent) {
+    return {
+      isBreakMode: true,
+      isExamMode: false,
+      showBusSchedule: false,
+      showReturnWavesOnly: config.showReturnWavesOnly,
+      enableBusCheckin: false,
+    };
+  }
+
+  return {
+    isBreakMode,
+    isExamMode,
+    showBusSchedule: isStudent ? config.showBusScheduleToStudents : true,
+    showReturnWavesOnly: config.showReturnWavesOnly,
+    enableBusCheckin: config.enableBusCheckin,
+  };
 }

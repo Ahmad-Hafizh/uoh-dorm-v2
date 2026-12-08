@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { badRequest, handle, readJson, requireRole } from "@/lib/server/http";
+import { badRequest, forbidden, handle, readJson, requireRole } from "@/lib/server/http";
 import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import {
   EXAM_SLOT_TYPES,
@@ -180,4 +180,45 @@ export const POST = handle(async (req: Request) => {
   });
 
   return NextResponse.json({ entry: toExamMasterEntryDto(upserted) }, { status: 201 });
+});
+
+/**
+ * DELETE /api/exams/master — Bulk delete ExamMasterEntry records for a term:
+ * `?termId=...&faculty=...&slotType=REGULAR|TAARUDH`.
+ * - If `faculty` or `slotType` is specified: ADMIN & STAFF allowed.
+ * - If both are omitted (clearing the entire term's exam master): ADMIN only (403 for STAFF).
+ * Safe against `StudentExamOverride.masterEntryId` (`onDelete: SetNull`).
+ */
+export const DELETE = handle(async (req: Request) => {
+  const session = await requireRole("ADMIN", "STAFF");
+  const { searchParams } = new URL(req.url);
+
+  const faculty = searchParams.get("faculty")?.trim() || undefined;
+  const rawSlotType = searchParams.get("slotType")?.trim().toUpperCase();
+  let slotType: ExamSlotTypeValue | undefined;
+  if (rawSlotType) {
+    if (!EXAM_SLOT_TYPES.includes(rawSlotType as ExamSlotTypeValue)) {
+      throw badRequest("slotType must be REGULAR or TAARUDH");
+    }
+    slotType = rawSlotType as ExamSlotTypeValue;
+  }
+
+  if (!faculty && !slotType && session.user.role !== "ADMIN") {
+    throw forbidden("Only administrators can clear all exam master entries for a term");
+  }
+
+  const term = await resolveTargetTerm(searchParams.get("termId"));
+  if (!term) {
+    return NextResponse.json({ deletedCount: 0 });
+  }
+
+  const result = await prisma.examMasterEntry.deleteMany({
+    where: {
+      termId: term.id,
+      ...(faculty ? { faculty } : {}),
+      ...(slotType ? { slotType } : {}),
+    },
+  });
+
+  return NextResponse.json({ deletedCount: result.count });
 });

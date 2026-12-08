@@ -6,6 +6,7 @@ import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import { ensureDefaultTransportSetup } from "@/lib/server/transport-config";
 import { resolveTargetTerm } from "@/lib/server/exams";
 import {
+  classifyExamImportPreview,
   MAX_EXAM_IMPORT_BYTES,
   parseExamMasterUpload,
 } from "@/lib/server/exam-import";
@@ -53,12 +54,27 @@ export const POST = handle(async (req: Request) => {
   const parsed = await parseExamMasterUpload(buffer, file.name || "upload.xlsx", setup.zones);
 
   if (previewOnly) {
+    const existing = await prisma.examMasterEntry.findMany({
+      where: { termId: term.id },
+      select: { normalizedCourseCode: true, slotType: true },
+    });
+    const existingKeys = new Set(
+      existing.map((e) => `${e.normalizedCourseCode}|${e.slotType}`),
+    );
+    const classified = classifyExamImportPreview(parsed.validRows, existingKeys);
+
     return NextResponse.json({
       previewOnly: true,
       term: { id: term.id, code: term.code, nameEn: term.nameEn, nameAr: term.nameAr },
-      validRows: parsed.validRows,
+      validRows: classified.rows,
       errors: parsed.errors,
-      summary: parsed.summary,
+      newCount: classified.newCount,
+      updateCount: classified.updateCount,
+      summary: {
+        ...parsed.summary,
+        newCount: classified.newCount,
+        updateCount: classified.updateCount,
+      },
     });
   }
 

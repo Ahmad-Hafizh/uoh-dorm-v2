@@ -14,8 +14,10 @@ import {
 } from "../lib/schedule/exam-engine";
 import {
   buildExamMasterTemplateWorkbook,
+  classifyExamImportPreview,
   parseExamMasterUpload,
 } from "../lib/server/exam-import";
+import { resolveStudentBoardVisibility } from "../lib/schedule/transport-config-validation";
 
 let passed = 0;
 
@@ -489,6 +491,69 @@ async function main() {
     assert.equal(inPersonOnly.excludedOnlineCount, 1);
     assert.ok(!inPersonOnly.ics.includes("VALARM"));
     assert.ok(!inPersonOnly.ics.includes("IC 111"));
+  });
+
+  // 7. Smart Import Preview classification (all-new, all-update, mixed 473 new + 1 update)
+  await test("classifyExamImportPreview accurately classifies all-new, all-update, and mixed (473 new + 1 update) batches", () => {
+    const rows = Array.from({ length: 474 }, (_, idx) => ({
+      normalizedCourseCode: `ARTS${100 + idx}`,
+      slotType: "REGULAR" as const,
+    }));
+
+    // All-new
+    const allNew = classifyExamImportPreview(rows, new Set<string>());
+    assert.equal(allNew.newCount, 474);
+    assert.equal(allNew.updateCount, 0);
+    assert.ok(allNew.rows.every((r) => r.action === "CREATE"));
+
+    // All-update
+    const allKeys = new Set(rows.map((r) => `${r.normalizedCourseCode}|${r.slotType}`));
+    const allUpdate = classifyExamImportPreview(rows, allKeys);
+    assert.equal(allUpdate.newCount, 0);
+    assert.equal(allUpdate.updateCount, 474);
+    assert.ok(allUpdate.rows.every((r) => r.action === "UPDATE"));
+
+    // Mixed: 473 new + 1 existing update
+    const mixed = classifyExamImportPreview(rows, new Set(["ARTS100|REGULAR"]));
+    assert.equal(mixed.newCount, 473);
+    assert.equal(mixed.updateCount, 1);
+    assert.equal(mixed.rows[0].action, "UPDATE");
+    assert.equal(mixed.rows[1].action, "CREATE");
+  });
+
+  // 8. BREAK mode resolution pauses student bus board & check-in without mutating saved flags
+  await test("resolveStudentBoardVisibility pauses bus schedule & check-in for students in BREAK mode while preserving saved Admin flags", () => {
+    const savedConfig = {
+      activeMode: "BREAK" as const,
+      showBusScheduleToStudents: true,
+      showReturnWavesOnly: true,
+      enableBusCheckin: true,
+    };
+
+    const studentView = resolveStudentBoardVisibility(savedConfig, true);
+    assert.equal(studentView.isBreakMode, true);
+    assert.equal(studentView.isExamMode, false);
+    assert.equal(studentView.showBusSchedule, false);
+    assert.equal(studentView.enableBusCheckin, false);
+    // Persisted config flags are untouched
+    assert.equal(savedConfig.showBusScheduleToStudents, true);
+    assert.equal(savedConfig.enableBusCheckin, true);
+
+    // Switching back to REGULAR immediately restores student visibility from saved flags
+    const regularView = resolveStudentBoardVisibility(
+      { ...savedConfig, activeMode: "REGULAR" },
+      true,
+    );
+    assert.equal(regularView.isBreakMode, false);
+    assert.equal(regularView.showBusSchedule, true);
+    assert.equal(regularView.enableBusCheckin, true);
+    assert.equal(regularView.showReturnWavesOnly, true);
+
+    // Admin/Staff caller still sees board data for preview/management
+    const adminBreakView = resolveStudentBoardVisibility(savedConfig, false);
+    assert.equal(adminBreakView.isBreakMode, true);
+    assert.equal(adminBreakView.showBusSchedule, true);
+    assert.equal(adminBreakView.enableBusCheckin, true);
   });
 
   console.log(`\nAll ${passed} tests passed!`);

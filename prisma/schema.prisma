@@ -687,6 +687,7 @@ model CampusDayOverride {
 enum TransportScheduleMode {
   REGULAR
   EXAM
+  BREAK
 }
 
 enum TransportTripDirection {
@@ -712,6 +713,8 @@ model TransportConfig {
   noticeAr                  String?
   examNoticeEn              String?
   examNoticeAr              String?
+  breakNoticeEn             String?
+  breakNoticeAr             String?
 
   updatedAt DateTime @updatedAt
 

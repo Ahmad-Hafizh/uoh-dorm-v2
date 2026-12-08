@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import {
   Building2,
   Calendar,
@@ -8,22 +7,15 @@ import {
   Download,
   MapPin,
   RefreshCw,
-  RotateCcw,
   ShieldCheck,
-  SlidersHorizontal,
 } from "lucide-react";
 import { ALL_DAYS, type ScheduleDayOfWeek } from "@/lib/schedule/time";
 import {
-  ALT_RETURN_WAVES,
-  DEFAULT_RETURN_WAVES,
-  formatWavesCsv,
   type TransportBucketMode,
   type TransportMode,
 } from "@/lib/schedule/analytics-validation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -41,24 +33,7 @@ interface TransportHeaderToolbarProps {
 }
 
 export function TransportHeaderToolbar({ state }: TransportHeaderToolbarProps) {
-  const { t, lang, dir, analytics, terms, fleetSettings } = state;
-  const [popoverOpen, setPopoverOpen] = useState(false);
-  const [wavesDraft, setWavesDraft] = useState(() => formatWavesCsv(fleetSettings.waves));
-  const [capsDraft, setCapsDraft] = useState(() => fleetSettings.busCapacities.join(", "));
-
-  const handleOpenSettings = (nextOpen: boolean) => {
-    if (nextOpen) {
-      setWavesDraft(formatWavesCsv(fleetSettings.waves));
-      setCapsDraft(fleetSettings.busCapacities.join(", "));
-    }
-    setPopoverOpen(nextOpen);
-  };
-
-  const handleApplySettings = () => {
-    if (state.updateFleetSettings(wavesDraft, capsDraft)) {
-      setPopoverOpen(false);
-    }
-  };
+  const { t, lang, dir, analytics, terms } = state;
 
   const activeTermId = state.selectedTermId || analytics?.term?.id || "";
 
@@ -90,114 +65,6 @@ export function TransportHeaderToolbar({ state }: TransportHeaderToolbarProps) {
               <CloudLightning className="h-3.5 w-3.5 text-amber-600" />
               <span>{t("trans_ov_quick_btn")}</span>
             </Button>
-
-            <Popover open={popoverOpen} onOpenChange={handleOpenSettings}>
-              <PopoverTrigger asChild>
-                <Button
-                  type="button"
-                  variant="pillSecondary"
-                  className="gap-1.5"
-                  data-testid="transport-fleet-settings-btn"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5 text-slate-500" />
-                  <span>{t("trans_fleet_settings")}</span>
-                  {state.isWhatIfActive && (
-                    <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                      {t("trans_what_if_active_badge")}
-                    </span>
-                  )}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent
-                align="end"
-                className="w-80 rounded-2xl border border-slate-200 bg-white p-4 shadow-shell space-y-4"
-              >
-                <div className="space-y-1 text-start">
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    {t("trans_fleet_settings_title")}
-                  </h3>
-                  <p className="text-xs text-slate-500">{t("trans_fleet_settings_desc")}</p>
-                </div>
-
-                <div className="space-y-2 text-start">
-                  <Label className="text-xs font-semibold text-slate-700">
-                    {t("trans_wave_presets")}
-                  </Label>
-                  <div className="flex flex-wrap gap-1.5">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="pillSecondary"
-                      onClick={() => setWavesDraft(formatWavesCsv(DEFAULT_RETURN_WAVES))}
-                      className="h-7 px-2.5 text-[11px]"
-                    >
-                      12:00 / 13:00 / 14:00 / 15:00
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="pillSecondary"
-                      onClick={() => setWavesDraft(formatWavesCsv(ALT_RETURN_WAVES))}
-                      className="h-7 px-2.5 text-[11px]"
-                    >
-                      12:00 / 13:00 / 15:00
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5 text-start">
-                  <Label htmlFor="trans-waves-input" className="text-xs">
-                    {t("trans_return_waves_label")}
-                  </Label>
-                  <Input
-                    id="trans-waves-input"
-                    dir="ltr"
-                    value={wavesDraft}
-                    onChange={(e) => setWavesDraft(e.target.value)}
-                    placeholder="12:00, 13:00, 14:00, 15:00"
-                    className="h-9 text-xs"
-                  />
-                </div>
-
-                <div className="space-y-1.5 text-start">
-                  <Label htmlFor="trans-caps-input" className="text-xs">
-                    {t("trans_bus_capacities_label")}
-                  </Label>
-                  <Input
-                    id="trans-caps-input"
-                    dir="ltr"
-                    value={capsDraft}
-                    onChange={(e) => setCapsDraft(e.target.value)}
-                    placeholder="55, 45, 30"
-                    className="h-9 text-xs"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      state.resetFleetSettings();
-                      setPopoverOpen(false);
-                    }}
-                    className="gap-1 text-xs text-slate-600"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    <span>{t("trans_reset_saved_fleet")}</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="pillPrimary"
-                    onClick={handleApplySettings}
-                  >
-                    {t("save")}
-                  </Button>
-                </div>
-              </PopoverContent>
-            </Popover>
 
             <Button
               type="button"

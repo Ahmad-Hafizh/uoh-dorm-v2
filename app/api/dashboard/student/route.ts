@@ -39,6 +39,7 @@ export const GET = handle(async () => {
     recentDocRequests,
     openForms,
     activeTermWithSchedule,
+    transportConfig,
   ] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
@@ -166,6 +167,10 @@ export const GET = handle(async () => {
           take: 1,
         },
       },
+    }),
+    prisma.transportConfig.findUnique({
+      where: { id: "default" },
+      select: { activeMode: true },
     }),
   ]);
 
@@ -362,6 +367,7 @@ export const GET = handle(async () => {
       documents_unread_count,
       pending_forms,
       schedule_summary,
+      transport_mode: transportConfig?.activeMode ?? "REGULAR",
     },
     { headers: { "Cache-Control": "no-store" } },
   );

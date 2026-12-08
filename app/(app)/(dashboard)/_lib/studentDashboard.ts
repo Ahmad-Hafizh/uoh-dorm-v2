@@ -132,4 +132,5 @@ export interface DashboardData {
   documents_unread_count?: number;
   pending_forms?: PendingFormItem[];
   schedule_summary?: DashboardScheduleSummary | null;
+  transport_mode?: "REGULAR" | "EXAM" | "BREAK";
 }

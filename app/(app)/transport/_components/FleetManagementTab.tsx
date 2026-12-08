@@ -197,10 +197,11 @@ export function FleetManagementTab({
   const { t, lang, dir } = useI18n();
   const { config, zones, buses, trips } = masterConfig;
   const isExamMode = config.activeMode === "EXAM";
+  const tripEditMode: "REGULAR" | "EXAM" = isExamMode ? "EXAM" : "REGULAR";
 
   // ── 1. Operational Config State ───────────────────────────────────────────
   const [togglingField, setTogglingField] = useState<
-    "board" | "returnOnly" | "checkin" | "mode" | null
+    "board" | "returnOnly" | "checkin" | null
   >(null);
   const [savingConfig, setSavingConfig] = useState(false);
   const [configDraft, setConfigDraft] = useState<{
@@ -212,6 +213,8 @@ export function FleetManagementTab({
     noticeAr: string;
     examNoticeEn: string;
     examNoticeAr: string;
+    breakNoticeEn: string;
+    breakNoticeAr: string;
   }>({
     sourceUpdatedAt: config.updatedAt,
     outboundCutoffTime: config.outboundCutoffTime,
@@ -221,6 +224,8 @@ export function FleetManagementTab({
     noticeAr: config.noticeAr ?? "",
     examNoticeEn: config.examNoticeEn ?? "",
     examNoticeAr: config.examNoticeAr ?? "",
+    breakNoticeEn: config.breakNoticeEn ?? "",
+    breakNoticeAr: config.breakNoticeAr ?? "",
   });
 
   const isConfigFresh = configDraft.sourceUpdatedAt === config.updatedAt;
@@ -235,6 +240,12 @@ export function FleetManagementTab({
   const noticeArVal = isConfigFresh ? configDraft.noticeAr : (config.noticeAr ?? "");
   const examNoticeEnVal = isConfigFresh ? configDraft.examNoticeEn : (config.examNoticeEn ?? "");
   const examNoticeArVal = isConfigFresh ? configDraft.examNoticeAr : (config.examNoticeAr ?? "");
+  const breakNoticeEnVal = isConfigFresh
+    ? configDraft.breakNoticeEn
+    : (config.breakNoticeEn ?? "");
+  const breakNoticeArVal = isConfigFresh
+    ? configDraft.breakNoticeAr
+    : (config.breakNoticeAr ?? "");
 
   const patchConfigDraft = (
     patch: Partial<{
@@ -245,6 +256,8 @@ export function FleetManagementTab({
       noticeAr: string;
       examNoticeEn: string;
       examNoticeAr: string;
+      breakNoticeEn: string;
+      breakNoticeAr: string;
     }>,
   ) => {
     setConfigDraft({
@@ -256,16 +269,17 @@ export function FleetManagementTab({
       noticeAr: patch.noticeAr ?? noticeArVal,
       examNoticeEn: patch.examNoticeEn ?? examNoticeEnVal,
       examNoticeAr: patch.examNoticeAr ?? examNoticeArVal,
+      breakNoticeEn: patch.breakNoticeEn ?? breakNoticeEnVal,
+      breakNoticeAr: patch.breakNoticeAr ?? breakNoticeArVal,
     });
   };
 
   const handleToggleConfigFlag = async (
-    field: "board" | "returnOnly" | "checkin" | "mode",
+    field: "board" | "returnOnly" | "checkin",
     payload: Partial<{
       showBusScheduleToStudents: boolean;
       showReturnWavesOnly: boolean;
       enableBusCheckin: boolean;
-      activeMode: "REGULAR" | "EXAM";
     }>,
   ) => {
     if (!isAdmin) return;
@@ -303,6 +317,8 @@ export function FleetManagementTab({
         noticeAr: noticeArVal.trim() || null,
         examNoticeEn: examNoticeEnVal.trim() || null,
         examNoticeAr: examNoticeArVal.trim() || null,
+        breakNoticeEn: breakNoticeEnVal.trim() || null,
+        breakNoticeAr: breakNoticeArVal.trim() || null,
       });
       toast.success(t("trans_cfg_saved_toast"));
       await onRefresh();
@@ -610,7 +626,7 @@ export function FleetManagementTab({
     try {
       const departureMinute = parseTime24hToMinute(tripForm.departureTime);
       const payload = {
-        mode: config.activeMode,
+        mode: tripEditMode,
         direction: tripForm.direction,
         dayOfWeek: isExamMode ? null : tripForm.dayOfWeek,
         specificDate: isExamMode ? (tripForm.specificDate.trim() || null) : null,
@@ -678,7 +694,7 @@ export function FleetManagementTab({
     setResettingDay(true);
     try {
       const params = new URLSearchParams({
-        mode: config.activeMode,
+        mode: tripEditMode,
         direction: resetTarget.direction,
       });
       if (isExamMode && resetTarget.specificDate) {
@@ -703,7 +719,7 @@ export function FleetManagementTab({
     }
   };
 
-  const activeModeTrips = trips.filter((tr) => tr.mode === config.activeMode);
+  const activeModeTrips = trips.filter((tr) => tr.mode === tripEditMode);
   const customDaysSet = new Set(getDaysWithCustomTrips(activeModeTrips));
   const customExamDatesSet = new Set(
     activeModeTrips.map((tr) => tr.specificDate).filter((d): d is string => Boolean(d)),
@@ -823,53 +839,8 @@ export function FleetManagementTab({
           />
         </div>
 
-        {/* Mode Switcher + 3 Clean Student Board & Check-in Toggles */}
+        {/* 3 Clean Student Board & Check-in Toggles */}
         <div className="space-y-2.5">
-          {/* Operational Mode Switcher (REGULAR vs EXAM) */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-slate-900">
-                {t("trans_mode_switcher_label")}
-              </p>
-              <p className="mt-0.5 text-xs text-slate-600">
-                {t("trans_mode_switcher_desc")}
-              </p>
-            </div>
-            <div className="inline-flex items-center rounded-full bg-white p-1 border border-slate-200 self-start sm:self-auto">
-              {(
-                [
-                  { key: "REGULAR", label: t("trans_mode_regular_label") },
-                  { key: "EXAM", label: t("trans_mode_exam_label") },
-                ] as const
-              ).map((opt) => {
-                const active = config.activeMode === opt.key;
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    disabled={!isAdmin || togglingField !== null}
-                    onClick={() => {
-                      if (!active) {
-                        void handleToggleConfigFlag("mode", { activeMode: opt.key });
-                      }
-                    }}
-                    className={cn(
-                      "h-8 rounded-full px-3.5 text-xs transition-all whitespace-nowrap",
-                      active
-                        ? opt.key === "EXAM"
-                          ? "bg-amber-600 font-semibold text-white shadow-xs"
-                          : "bg-primary font-semibold text-white shadow-xs"
-                        : "font-medium text-slate-600 hover:text-slate-900 disabled:opacity-60",
-                    )}
-                    data-testid={`fleet-mode-${opt.key.toLowerCase()}`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           {/* Toggle 1: Show Bus Schedule on Student Dashboard */}
           <div className="rounded-2xl border border-blue-200/80 bg-blue-50/40 p-4 space-y-3">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1078,6 +1049,41 @@ export function FleetManagementTab({
                 onChange={(e) => patchConfigDraft({ examNoticeAr: e.target.value })}
                 maxLength={500}
                 className="h-9 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="cfg-break-notice-en" className="text-xs">
+                {t("trans_cfg_break_notice_en_label")}
+              </Label>
+              <Input
+                id="cfg-break-notice-en"
+                dir="ltr"
+                value={breakNoticeEnVal}
+                disabled={!isAdmin}
+                onChange={(e) => patchConfigDraft({ breakNoticeEn: e.target.value })}
+                placeholder={t("trans_cfg_break_notice_placeholder_en")}
+                maxLength={500}
+                className="h-9 text-xs"
+                data-testid="cfg-break-notice-en-input"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cfg-break-notice-ar" className="text-xs">
+                {t("trans_cfg_break_notice_ar_label")}
+              </Label>
+              <Input
+                id="cfg-break-notice-ar"
+                dir="rtl"
+                value={breakNoticeArVal}
+                disabled={!isAdmin}
+                onChange={(e) => patchConfigDraft({ breakNoticeAr: e.target.value })}
+                placeholder={t("trans_cfg_break_notice_placeholder_ar")}
+                maxLength={500}
+                className="h-9 text-xs"
+                data-testid="cfg-break-notice-ar-input"
               />
             </div>
           </div>
@@ -1326,19 +1332,19 @@ export function FleetManagementTab({
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">{t("trans_trips_section_desc")}</p>
           </div>
-          {isAdmin && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="pillPrimary"
-                onClick={() => setAutoSuggestOpen(true)}
-                className="gap-1.5"
-                data-testid="open-auto-suggest-btn"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>{t("trans_as_open_btn")}</span>
-              </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={isAdmin ? "pillPrimary" : "pillSecondary"}
+              onClick={() => setAutoSuggestOpen(true)}
+              className="gap-1.5"
+              data-testid="open-auto-suggest-btn"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>{t("trans_as_open_btn")}</span>
+            </Button>
+            {isAdmin && (
               <Button
                 type="button"
                 size="sm"
@@ -1350,8 +1356,8 @@ export function FleetManagementTab({
                 <Plus className="h-3.5 w-3.5" />
                 <span>{t("trans_trip_add_btn")}</span>
               </Button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         {/* Day / Exam Date Scope Selector */}
@@ -2230,22 +2236,21 @@ export function FleetManagementTab({
         onConfirm={() => void handleResetDayOverride()}
       />
 
-      {isAdmin && (
-        <AutoSuggestDialog
-          open={autoSuggestOpen}
-          onOpenChange={setAutoSuggestOpen}
-          termId={termId}
-          activeMode={config.activeMode}
-          initialDay={selectedDayScope === "DEFAULT" ? "SUNDAY" : selectedDayScope}
-          examDates={examDateScopeChoices}
-          initialExamDate={
-            selectedExamDateScope !== "DEFAULT"
-              ? selectedExamDateScope
-              : (examDateScopeChoices[0] ?? null)
-          }
-          onApplied={onRefresh}
-        />
-      )}
+      <AutoSuggestDialog
+        open={autoSuggestOpen}
+        onOpenChange={setAutoSuggestOpen}
+        termId={termId}
+        activeMode={tripEditMode}
+        isAdmin={isAdmin}
+        initialDay={selectedDayScope === "DEFAULT" ? "SUNDAY" : selectedDayScope}
+        examDates={examDateScopeChoices}
+        initialExamDate={
+          selectedExamDateScope !== "DEFAULT"
+            ? selectedExamDateScope
+            : (examDateScopeChoices[0] ?? null)
+        }
+        onApplied={onRefresh}
+      />
     </div>
   );
 }

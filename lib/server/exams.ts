@@ -266,7 +266,7 @@ export async function resolveTargetTerm(termId?: string | null) {
 
 export interface StudentExamScheduleResponse {
   term: ReturnType<typeof toAcademicTermDto> | null;
-  activeMode: "REGULAR" | "EXAM";
+  activeMode: "REGULAR" | "EXAM" | "BREAK";
   needsTransport: boolean;
   hasSchedule: boolean;
   exams: ResolvedStudentExamItem[];

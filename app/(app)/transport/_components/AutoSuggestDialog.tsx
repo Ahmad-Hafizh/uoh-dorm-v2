@@ -52,6 +52,7 @@ interface AutoSuggestDialogProps {
   onOpenChange: (open: boolean) => void;
   termId: string | null;
   activeMode: TransportScheduleModeValue;
+  isAdmin?: boolean;
   initialDay: ScheduleDayOfWeek;
   examDates?: string[];
   initialExamDate?: string | null;
@@ -107,6 +108,7 @@ export function AutoSuggestDialog({
   onOpenChange,
   termId,
   activeMode,
+  isAdmin = true,
   initialDay,
   examDates = [],
   initialExamDate = null,
@@ -602,33 +604,35 @@ export function AutoSuggestDialog({
               disabled={applying}
               onClick={() => onOpenChange(false)}
             >
-              {t("cancel")}
+              {isAdmin ? t("cancel") : t("close")}
             </Button>
 
-            <div className="flex flex-col-reverse gap-2 sm:flex-row">
-              <Button
-                type="button"
-                variant="pillSecondary"
-                disabled={!canApply}
-                onClick={() => setConfirmTarget("DEFAULT")}
-                className="gap-1.5"
-                data-testid="auto-suggest-apply-default-btn"
-              >
-                <Check className="h-3.5 w-3.5" />
-                <span>{t("trans_as_apply_default_btn")}</span>
-              </Button>
-              <Button
-                type="button"
-                variant="pillPrimary"
-                disabled={!canApply || (isExamMode && !resolvedExamDate)}
-                onClick={() => setConfirmTarget("DAY")}
-                className="gap-1.5"
-                data-testid="auto-suggest-apply-day-btn"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>{t("trans_as_apply_day_btn").replace("{day}", dayLabel)}</span>
-              </Button>
-            </div>
+            {isAdmin && (
+              <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                <Button
+                  type="button"
+                  variant="pillSecondary"
+                  disabled={!canApply}
+                  onClick={() => setConfirmTarget("DEFAULT")}
+                  className="gap-1.5"
+                  data-testid="auto-suggest-apply-default-btn"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  <span>{t("trans_as_apply_default_btn")}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="pillPrimary"
+                  disabled={!canApply || (isExamMode && !resolvedExamDate)}
+                  onClick={() => setConfirmTarget("DAY")}
+                  className="gap-1.5"
+                  data-testid="auto-suggest-apply-day-btn"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>{t("trans_as_apply_day_btn").replace("{day}", dayLabel)}</span>
+                </Button>
+              </div>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

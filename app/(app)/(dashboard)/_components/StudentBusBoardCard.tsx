@@ -15,6 +15,7 @@ import {
   Laptop,
   Loader2,
   MapPin,
+  Palmtree,
   Phone,
   RotateCcw,
   User,
@@ -46,6 +47,11 @@ interface DayTripsPayload {
 }
 
 interface TransportBoardResponse {
+  activeMode?: "REGULAR" | "EXAM" | "BREAK";
+  breakNotice?: {
+    en: string | null;
+    ar: string | null;
+  };
   visible: boolean;
   showBusSchedule: boolean;
   showReturnWavesOnly: boolean;
@@ -171,7 +177,49 @@ export function StudentBusBoardCard() {
     return null;
   }
 
-  const isExamMode = board.config.activeMode === "EXAM";
+  const activeMode = board.activeMode ?? board.config.activeMode ?? "REGULAR";
+  const isBreakMode = activeMode === "BREAK";
+  const isExamMode = activeMode === "EXAM";
+
+  // BREAK Mode: hide Next Final Exam, bus board, and 1-tap check-in; show calm holiday banner ONLY if Admin set a breakNotice
+  if (isBreakMode) {
+    const breakNoticeText =
+      lang === "ar"
+        ? board.breakNotice?.ar ||
+          board.breakNotice?.en ||
+          board.config.breakNoticeAr ||
+          board.config.breakNoticeEn
+        : board.breakNotice?.en ||
+          board.breakNotice?.ar ||
+          board.config.breakNoticeEn ||
+          board.config.breakNoticeAr;
+
+    if (!breakNoticeText || !breakNoticeText.trim()) {
+      return null;
+    }
+
+    return (
+      <section
+        className="rounded-[20px] border border-slate-200/90 bg-white p-4 sm:p-5 shadow-card"
+        data-testid="student-break-notice-card"
+      >
+        <div className="flex items-start gap-3 text-start">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600">
+            <Palmtree className="h-4.5 w-4.5" />
+          </div>
+          <div className="min-w-0 space-y-1">
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+              {t("dash_break_banner_title")}
+            </p>
+            <p className="text-sm font-medium leading-relaxed text-slate-800 whitespace-pre-line">
+              {breakNoticeText.trim()}
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   const canCheckin = board.enableBusCheckin && board.studentNeedsTransport;
   const nextExam = board.nextExam ?? null;
   const daysUntilNextExam =

@@ -33,6 +33,12 @@ export interface ParsedExamImportRow {
   notes: string | null;
 }
 
+export type ExamImportPreviewAction = "CREATE" | "UPDATE";
+
+export interface ClassifiedExamImportRow extends ParsedExamImportRow {
+  action: ExamImportPreviewAction;
+}
+
 export interface ExamImportRowError {
   rowNumber: number;
   courseCode?: string;
@@ -49,7 +55,37 @@ export interface ParseExamMasterUploadResult {
     regularCount: number;
     taarudhCount: number;
     onlineCount: number;
+    newCount?: number;
+    updateCount?: number;
   };
+}
+
+export interface ClassifiedExamImportPreview {
+  rows: ClassifiedExamImportRow[];
+  newCount: number;
+  updateCount: number;
+}
+
+/**
+ * Classifies each validated import row as `"CREATE"` or `"UPDATE"` against existing
+ * `(normalizedCourseCode, slotType)` keys for the target academic term.
+ */
+export function classifyExamImportPreview<
+  T extends { normalizedCourseCode: string; slotType: ExamSlotTypeValue },
+>(
+  validRows: readonly T[],
+  existingKeys: ReadonlySet<string>,
+): { rows: Array<T & { action: ExamImportPreviewAction }>; newCount: number; updateCount: number } {
+  let newCount = 0;
+  let updateCount = 0;
+  const rows = validRows.map((row) => {
+    const key = `${row.normalizedCourseCode}|${row.slotType}`;
+    const action: ExamImportPreviewAction = existingKeys.has(key) ? "UPDATE" : "CREATE";
+    if (action === "UPDATE") updateCount++;
+    else newCount++;
+    return { ...row, action };
+  });
+  return { rows, newCount, updateCount };
 }
 
 // ─── Template Workbook Generator ────────────────────────────────────────────

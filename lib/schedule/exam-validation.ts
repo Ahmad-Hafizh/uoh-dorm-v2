@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { isoCalendarDateSchema } from "@/lib/schedule/validation";
-import type { TransportTripDirectionValue } from "@/lib/schedule/transport-config-validation";
+import type {
+  TransportScheduleModeValue,
+  TransportTripDirectionValue,
+} from "@/lib/schedule/transport-config-validation";
 
 export const EXAM_SLOT_TYPES = ["REGULAR", "TAARUDH"] as const;
 export const STUDENT_EXAM_OVERRIDE_MODES = [
@@ -43,7 +46,7 @@ export function formatCourseCodeDisplay(code: string): string {
 // ─── Pure Date-Scoped EXAM Trip Resolver (Client & Server Safe) ──────────────
 
 export interface ExamDateScopedTripLike {
-  mode?: "REGULAR" | "EXAM";
+  mode?: TransportScheduleModeValue;
   direction: TransportTripDirectionValue;
   specificDate?: string | Date | null;
   departureMinute: number;

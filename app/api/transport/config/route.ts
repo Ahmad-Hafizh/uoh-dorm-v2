@@ -63,6 +63,8 @@ export const PATCH = handle(async (req: Request) => {
       ...(input.noticeAr !== undefined ? { noticeAr: input.noticeAr } : {}),
       ...(input.examNoticeEn !== undefined ? { examNoticeEn: input.examNoticeEn } : {}),
       ...(input.examNoticeAr !== undefined ? { examNoticeAr: input.examNoticeAr } : {}),
+      ...(input.breakNoticeEn !== undefined ? { breakNoticeEn: input.breakNoticeEn } : {}),
+      ...(input.breakNoticeAr !== undefined ? { breakNoticeAr: input.breakNoticeAr } : {}),
     },
   });
 

@@ -1470,7 +1470,7 @@ export const translations = {
     board_checkin_footer_prompt: "Plan changed?",
     board_return_only_subtitle: "Afternoon return waves from campus",
     board_dir_return_short: "Return",
-    board_dir_morning_short: "Morning",
+    board_dir_morning_short: "Departure",
     board_day_custom_route_hint: "Custom route for this day",
     board_no_trips_for_day: "No bus trips scheduled for this day.",
     trans_mode_exam: "Exam Schedule",
@@ -1491,14 +1491,6 @@ export const translations = {
     trans_page_subtitle:
       "Monitor weekly bus demand, departure waves, leave exclusions, and schedule compliance.",
     trans_permissions_integrated_badge: "Approved Permissions Integrated",
-    trans_fleet_settings: "Fleet & Waves",
-    trans_fleet_settings_title: "Fleet & Return Wave Settings",
-    trans_fleet_settings_desc:
-      "Customize bus seat capacities and return wave times used to estimate fleet demand.",
-    trans_wave_presets: "Quick Wave Presets",
-    trans_return_waves_label: "Return Waves (HH:MM, comma-separated)",
-    trans_bus_capacities_label: "Bus Capacities (comma-separated)",
-    trans_reset_defaults: "Reset Defaults",
     trans_export_excel: "Export Excel",
     trans_select_term: "Select academic term",
     trans_mode_weekly: "Weekly Pattern",
@@ -1506,10 +1498,7 @@ export const translations = {
     trans_all_buildings: "All Buildings",
     trans_bucket_waves: "Bus Waves",
     trans_bucket_30m: "30-Min Slots",
-    trans_err_invalid_waves: "Enter 1–12 valid times (HH:MM) separated by commas",
     trans_err_invalid_capacities: "Enter 1–10 bus capacities (1–120 seats) separated by commas",
-    trans_settings_saved: "Fleet & wave settings saved",
-    trans_settings_reset: "Fleet & wave settings reset to defaults",
     trans_load_error_title: "Unable to load transport analytics",
     trans_load_error_desc: "We could not load schedule and bus analytics. Please try again.",
     trans_no_term_admin_hint:
@@ -1528,8 +1517,6 @@ export const translations = {
     trans_tab_overrides: "Weather & Campus Overrides",
     trans_all_zones: "All Zones",
     trans_select_zone: "Filter by zone",
-    trans_reset_saved_fleet: "Reset to Saved Fleet Config",
-    trans_what_if_active_badge: "What-If Simulation",
     trans_potential_early_badge: "+{count} potential early release",
     trans_assigned_buses_label: "Assigned Buses",
     trans_no_assigned_buses: "No bus assigned",
@@ -1812,14 +1799,18 @@ export const translations = {
     sched_room: "Room",
 
     trans_mode_switcher_label: "Transport Operational Mode",
-    trans_mode_switcher_desc:
-      "Switch between regular weekly semester classes and final exam bus schedules.",
     trans_mode_regular_label: "Regular Semester",
     trans_mode_exam_label: "Final Exams (EXAM)",
+    trans_mode_break_label: "Holiday / Break",
     trans_mode_regular_active_hint:
       "Bus analytics and student dashboard follow regular weekly class schedules.",
     trans_mode_exam_active_hint:
       "Final exam mode is active: 4 daily bus slots (08:00, 11:00, 11:40, 15:00) & exam rider analytics.",
+    trans_mode_break_active_hint:
+      "Holiday / Break mode is active: student bus schedule, check-in, and class/exam cards are paused.",
+    trans_mode_break_banner_title: "Holiday / Break Mode Active — Student Transport Paused",
+    trans_mode_break_banner_desc:
+      "Bus schedule board, 1-tap check-in, and class/exam widgets on the Student Dashboard are paused without deleting schedules or changing saved toggles. All Admin/Staff preparation tabs remain accessible.",
     trans_tab_exam_dispatch: "Exam Dispatch",
     trans_tab_exam_master: "Exam Master",
     trans_taarudh_today_banner_title: "{count} student(s) have Ta'arudh conflict exams today",
@@ -1827,6 +1818,13 @@ export const translations = {
     trans_cfg_exam_cutoff_hint: "Exams starting before this time use Session 1 (08:00 → 11:00).",
     trans_cfg_exam_notice_en_label: "Exam Bus Notice (English)",
     trans_cfg_exam_notice_ar_label: "Exam Bus Notice (Arabic)",
+    trans_cfg_break_notice_en_label: "Break / Holiday Notice (English, optional)",
+    trans_cfg_break_notice_ar_label: "Break / Holiday Notice (Arabic, optional)",
+    trans_cfg_break_notice_placeholder_en:
+      "e.g. Semester break — dormitory bus services resume on Sunday.",
+    trans_cfg_break_notice_placeholder_ar:
+      "مثال: إجازة الفصل الدراسي — تُستأنف خدمة الحافلات يوم الأحد.",
+    dash_break_banner_title: "Holiday / Break Notice",
 
     exam_trip_scope_default: "Default (All Exam Dates)",
     exam_trip_date_scope_label: "Exam Date (blank = Default)",
@@ -1885,9 +1883,24 @@ export const translations = {
     exam_import_pick_file_label: "Choose .xlsx or .csv file",
     exam_import_pick_file_hint: "Supports Arabic or English headers and auto-normalized course codes",
     exam_import_valid: "Valid rows",
+    exam_import_new: "New",
+    exam_import_updates: "Updates",
+    exam_import_badge_new: "New",
+    exam_import_badge_update: "Update",
     exam_import_errors: "Errors",
     exam_import_error_list_title: "Rows with validation errors",
     exam_import_confirm_btn: "Confirm Import ({count})",
+    exam_import_confirm_update_btn: "Confirm Update ({count})",
+    exam_import_confirm_mixed_btn: "Confirm Import & Update ({newCount} new · {updateCount} updates)",
+    exam_delete_faculty_btn: "Delete Faculty ({faculty})",
+    exam_clear_term_btn: "Clear Term Exams",
+    exam_delete_faculty_title: "Delete {faculty} exams?",
+    exam_delete_faculty_desc:
+      "Are you sure you want to delete all {count} exam entries for {faculty} in this term? Student personal overrides will remain intact.",
+    exam_clear_term_title: "Clear all term exams?",
+    exam_clear_term_desc:
+      "Are you sure you want to permanently delete all {count} official exam entries for this academic term? Student personal overrides will remain intact.",
+    exam_bulk_delete_success_toast: "Deleted {count} exam entries",
     exam_edit_course_title: "Edit Exam Course",
     exam_add_course_title: "Add Exam Course",
     exam_course_code_label: "Course Code",
@@ -3441,14 +3454,6 @@ export const translations = {
     trans_page_subtitle:
       "متابعة الطلب الأسبوعي على الحافلات وموجات العودة واستثناءات الإجازات والالتزام برفع الجداول.",
     trans_permissions_integrated_badge: "مرتبط بالتصاريح المعتمدة",
-    trans_fleet_settings: "إعدادات الحافلات والموجات",
-    trans_fleet_settings_title: "إعدادات الأسطول وموجات العودة",
-    trans_fleet_settings_desc:
-      "خصّص سعة مقاعد الحافلات وأوقات موجات العودة لحساب تقدير الحافلات المطلوبة.",
-    trans_wave_presets: "قوالب موجات جاهزة",
-    trans_return_waves_label: "موجات العودة (HH:MM مفصولة بفاصلة)",
-    trans_bus_capacities_label: "سعات الحافلات (مفصولة بفاصلة)",
-    trans_reset_defaults: "استعادة الافتراضي",
     trans_export_excel: "تصدير Excel",
     trans_select_term: "اختر الفصل الدراسي",
     trans_mode_weekly: "النمط الأسبوعي",
@@ -3456,10 +3461,7 @@ export const translations = {
     trans_all_buildings: "جميع المباني",
     trans_bucket_waves: "موجات الحافلات",
     trans_bucket_30m: "فترات 30 دقيقة",
-    trans_err_invalid_waves: "أدخل من 1 إلى 12 وقتاً صالحاً (HH:MM) مفصولة بفاصلة",
     trans_err_invalid_capacities: "أدخل من 1 إلى 10 سعات حافلات (بين 1 و 120 مقعداً)",
-    trans_settings_saved: "تم حفظ إعدادات الأسطول والموجات",
-    trans_settings_reset: "تمت استعادة الإعدادات الافتراضية",
     trans_load_error_title: "تعذر تحميل تحليلات النقل",
     trans_load_error_desc: "لم نتمكن من تحميل بيانات الجداول والحافلات. يرجى المحاولة مرة أخرى.",
     trans_no_term_admin_hint:
@@ -3478,8 +3480,6 @@ export const translations = {
     trans_tab_overrides: "تعليق الدراسة واستثناءات الحرم",
     trans_all_zones: "جميع المناطق",
     trans_select_zone: "تصفية حسب المنطقة",
-    trans_reset_saved_fleet: "استعادة إعدادات الأسطول المحفوظة",
-    trans_what_if_active_badge: "محاكاة مؤقتة",
     trans_potential_early_badge: "+{count} خروج مبكر محتمل",
     trans_assigned_buses_label: "الحافلات المخصصة",
     trans_no_assigned_buses: "لم تُخصص حافلة",
@@ -3759,14 +3759,18 @@ export const translations = {
     sched_room: "القاعة",
 
     trans_mode_switcher_label: "وضع تشغيل الحافلات",
-    trans_mode_switcher_desc:
-      "التبديل بين جدول الفصل الدراسي المعتاد وجدول حافلات الاختبارات النهائية.",
-    trans_mode_regular_label: "الفصل الدراسي المعتاد",
-    trans_mode_exam_label: "الاختبارات النهائية (EXAM)",
+    trans_mode_regular_label: "فصل دراسي عادي",
+    trans_mode_exam_label: "فترة الاختبارات",
+    trans_mode_break_label: "إجازة / توقف الحافلات",
     trans_mode_regular_active_hint:
       "تتبع تحليلات الحافلات ولوحة الطالب الجداول الأسبوعية المعتادة للمحاضرات.",
     trans_mode_exam_active_hint:
       "وضع الاختبارات النهائية مفعّل: 4 رحلات يومية (08:00، 11:00، 11:40، 15:00) وتحليلات ركاب الاختبارات.",
+    trans_mode_break_active_hint:
+      "وضع الإجازة مفعّل: تم إيقاف عرض جدول الحافلات والبلاغ وبطاقات المحاضرات والاختبارات في لوحة الطالب مؤقتاً.",
+    trans_mode_break_banner_title: "وضع الإجازة مفعّل — خدمات الحافلات متوقفة مؤقتاً",
+    trans_mode_break_banner_desc:
+      "تم إيقاف لوحة الحافلات والبلاغ اليومي وبطاقات الجدول والاختبارات في لوحة الطالب دون حذف أي جداول أو تغيير الإعدادات المحفوظة. تبقى جميع تبويبات الإدارة متاحة للتحضير.",
     trans_tab_exam_dispatch: "توزيع حافلات الاختبارات",
     trans_tab_exam_master: "جدول الاختبارات المعتمد",
     trans_taarudh_today_banner_title: "يوجد {count} طالب لديه اختبار تعارض اليوم",
@@ -3774,6 +3778,13 @@ export const translations = {
     trans_cfg_exam_cutoff_hint: "الاختبارات قبل هذا الوقت تستخدم الفترة الأولى (08:00 ← 11:00).",
     trans_cfg_exam_notice_en_label: "تنبيه حافلات الاختبارات (بالإنجليزية)",
     trans_cfg_exam_notice_ar_label: "تنبيه حافلات الاختبارات (بالعربية)",
+    trans_cfg_break_notice_en_label: "تنبيه الإجازة / التوقف (بالإنجليزية، اختياري)",
+    trans_cfg_break_notice_ar_label: "تنبيه الإجازة / التوقف (بالعربية، اختياري)",
+    trans_cfg_break_notice_placeholder_en:
+      "e.g. Semester break — dormitory bus services resume on Sunday.",
+    trans_cfg_break_notice_placeholder_ar:
+      "مثال: إجازة الفصل الدراسي — تُستأنف خدمة الحافلات يوم الأحد.",
+    dash_break_banner_title: "إشعار الإجازة",
 
     exam_trip_scope_default: "الافتراضي (جميع أيام الاختبارات)",
     exam_trip_date_scope_label: "تاريخ الاختبار (فارغ = الافتراضي)",
@@ -3832,9 +3843,24 @@ export const translations = {
     exam_import_pick_file_label: "اختر ملف .xlsx أو .csv",
     exam_import_pick_file_hint: "يدعم العناوين العربية والإنجليزية وتطبيع رموز المقررات تلقائياً",
     exam_import_valid: "صفوف صالحة",
+    exam_import_new: "جديد",
+    exam_import_updates: "تحديثات",
+    exam_import_badge_new: "جديد",
+    exam_import_badge_update: "تحديث",
     exam_import_errors: "أخطاء",
     exam_import_error_list_title: "الصفوف التي تحتوي على أخطاء",
     exam_import_confirm_btn: "تأكيد الاستيراد ({count})",
+    exam_import_confirm_update_btn: "تأكيد التحديث ({count})",
+    exam_import_confirm_mixed_btn: "تأكيد الاستيراد والتحديث ({newCount} جديد · {updateCount} تحديث)",
+    exam_delete_faculty_btn: "حذف الكلية ({faculty})",
+    exam_clear_term_btn: "مسح اختبارات الفصل",
+    exam_delete_faculty_title: "حذف اختبارات كلية {faculty}؟",
+    exam_delete_faculty_desc:
+      "هل أنت متأكد من حذف جميع مواعيد الاختبارات ({count}) لكلية {faculty} في هذا الفصل؟ لن تتأثر التخصيصات الشخصية للطلاب.",
+    exam_clear_term_title: "مسح جميع اختبارات الفصل؟",
+    exam_clear_term_desc:
+      "هل أنت متأكد من حذف جميع مواعيد الاختبارات المعتمدة ({count}) لهذا الفصل الدراسي؟ لن تتأثر التخصيصات الشخصية للطلاب.",
+    exam_bulk_delete_success_toast: "تم حذف {count} موعد اختبار",
     exam_edit_course_title: "تعديل موعد الاختبار",
     exam_add_course_title: "إضافة موعد اختبار",
     exam_course_code_label: "رمز المقرر",

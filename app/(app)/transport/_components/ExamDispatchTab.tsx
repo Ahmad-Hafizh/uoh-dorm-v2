@@ -302,7 +302,7 @@ export function ExamDispatchTab({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {isAdmin && selectedDate && (
+            {selectedDate && (
               <Button
                 type="button"
                 size="sm"
@@ -526,19 +526,18 @@ export function ExamDispatchTab({
         </SheetContent>
       </Sheet>
 
-      {/* Auto-Suggest Dialog (EXAM mode) */}
-      {isAdmin && (
-        <AutoSuggestDialog
-          open={autoSuggestOpen}
-          onOpenChange={setAutoSuggestOpen}
-          termId={examAnalytics.term?.id ?? null}
-          activeMode="EXAM"
-          initialDay="SUNDAY"
-          examDates={examDatesOverview.map((d) => d.date)}
-          initialExamDate={selectedDate}
-          onApplied={onRefresh}
-        />
-      )}
+      {/* Auto-Suggest Dialog (EXAM mode — STAFF read-only preview, ADMIN can apply) */}
+      <AutoSuggestDialog
+        open={autoSuggestOpen}
+        onOpenChange={setAutoSuggestOpen}
+        termId={examAnalytics.term?.id ?? null}
+        activeMode="EXAM"
+        isAdmin={isAdmin}
+        initialDay="SUNDAY"
+        examDates={examDatesOverview.map((d) => d.date)}
+        initialExamDate={selectedDate}
+        onApplied={onRefresh}
+      />
     </div>
   );
 }

@@ -24,7 +24,11 @@ import { parseTime24hToMinute } from "@/lib/schedule/time";
 import type { ExamSlotTypeValue } from "@/lib/schedule/exam-validation";
 import type { ExamMasterEntryDto } from "@/lib/server/exams";
 import type { TransportZoneDto } from "@/lib/server/transport-config";
-import type { ParseExamMasterUploadResult } from "@/lib/server/exam-import";
+import type {
+  ClassifiedExamImportRow,
+  ExamImportRowError,
+  ParseExamMasterUploadResult,
+} from "@/lib/server/exam-import";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -56,9 +60,21 @@ interface ExamMasterListResponse {
   dates: string[];
 }
 
+interface ExamImportPreviewResponse {
+  validRows: ClassifiedExamImportRow[];
+  errors: ExamImportRowError[];
+  newCount?: number;
+  updateCount?: number;
+  summary: ParseExamMasterUploadResult["summary"] & {
+    newCount?: number;
+    updateCount?: number;
+  };
+}
+
 interface ExamMasterTabProps {
   termId: string | null;
   zones: TransportZoneDto[];
+  isAdmin: boolean;
   onChanged: () => Promise<void>;
 }
 
@@ -94,7 +110,7 @@ const EMPTY_FORM: ExamFormState = {
   notes: "",
 };
 
-export function ExamMasterTab({ termId, zones, onChanged }: ExamMasterTabProps) {
+export function ExamMasterTab({ termId, zones, isAdmin, onChanged }: ExamMasterTabProps) {
   const { t, lang, dir } = useI18n();
 
   const [search, setSearch] = useState("");
@@ -148,13 +164,17 @@ export function ExamMasterTab({ termId, zones, onChanged }: ExamMasterTabProps) 
   const [form, setForm] = useState<ExamFormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<ExamMasterEntryDto | null>(null);
+  const [bulkDeleteTarget, setBulkDeleteTarget] = useState<
+    { type: "faculty"; faculty: string; count: number } | { type: "term"; count: number } | null
+  >(null);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   // Bulk Import Dialog
   const [importOpen, setImportOpen] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [previewData, setPreviewData] = useState<ParseExamMasterUploadResult | null>(null);
+  const [previewData, setPreviewData] = useState<ExamImportPreviewResponse | null>(null);
 
   const openCreate = () => {
     setEditing(null);
@@ -248,6 +268,40 @@ export function ExamMasterTab({ termId, zones, onChanged }: ExamMasterTabProps) 
     }
   };
 
+  const handleBulkDelete = async () => {
+    if (!bulkDeleteTarget) return;
+    setBulkDeleting(true);
+    try {
+      const params = new URLSearchParams();
+      if (termId) params.set("termId", termId);
+      if (bulkDeleteTarget.type === "faculty") {
+        params.set("faculty", bulkDeleteTarget.faculty);
+      }
+      const { data } = await api.delete<{ deletedCount: number }>(
+        `/exams/master${params.toString() ? `?${params.toString()}` : ""}`,
+      );
+      toast.success(
+        t("exam_bulk_delete_success_toast").replace("{count}", String(data.deletedCount)),
+      );
+      if (bulkDeleteTarget.type === "faculty") {
+        setFacultyFilter("");
+      }
+      setBulkDeleteTarget(null);
+      setReloadNonce((n) => n + 1);
+      await onChanged();
+    } catch (err) {
+      toast.error(
+        formatApiError(
+          axios.isAxiosError(err)
+            ? (err.response?.data as { detail?: string } | undefined)?.detail
+            : undefined,
+        ),
+      );
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
   const handleDownloadTemplate = () => {
     window.open(
       `${API}/exams/master/template?lang=${lang}`,
@@ -267,7 +321,7 @@ export function ExamMasterTab({ termId, zones, onChanged }: ExamMasterTabProps) 
       fd.append("file", file);
       if (termId) fd.append("termId", termId);
       fd.append("previewOnly", "true");
-      const { data } = await api.post<ParseExamMasterUploadResult>("/exams/master/import", fd, {
+      const { data } = await api.post<ExamImportPreviewResponse>("/exams/master/import", fd, {
         headers: { "Content-Type": "multipart/form-data" },
       });
       setPreviewData(data);
@@ -325,6 +379,32 @@ export function ExamMasterTab({ termId, zones, onChanged }: ExamMasterTabProps) 
   const entries = fetched.data?.entries ?? [];
   const faculties = fetched.data?.faculties ?? [];
   const dates = fetched.data?.dates ?? [];
+
+  const previewNewCount =
+    previewData?.summary.newCount ??
+    previewData?.newCount ??
+    previewData?.validRows.filter((r) => r.action === "CREATE").length ??
+    0;
+  const previewUpdateCount =
+    previewData?.summary.updateCount ??
+    previewData?.updateCount ??
+    previewData?.validRows.filter((r) => r.action === "UPDATE").length ??
+    0;
+
+  const confirmImportLabel = (() => {
+    if (!previewData || previewData.validRows.length === 0) {
+      return t("exam_import_confirm_btn").replace("{count}", "0");
+    }
+    if (previewUpdateCount === 0) {
+      return t("exam_import_confirm_btn").replace("{count}", String(previewNewCount));
+    }
+    if (previewNewCount === 0) {
+      return t("exam_import_confirm_update_btn").replace("{count}", String(previewUpdateCount));
+    }
+    return t("exam_import_confirm_mixed_btn")
+      .replace("{newCount}", String(previewNewCount))
+      .replace("{updateCount}", String(previewUpdateCount));
+  })();
 
   return (
     <div className="space-y-4" data-testid="exam-master-tab">
@@ -442,6 +522,47 @@ export function ExamMasterTab({ termId, zones, onChanged }: ExamMasterTabProps) 
               ))}
             </SelectContent>
           </Select>
+
+          {facultyFilter && entries.length > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="pillSecondary"
+              onClick={() =>
+                setBulkDeleteTarget({
+                  type: "faculty",
+                  faculty: facultyFilter,
+                  count: entries.length,
+                })
+              }
+              className="h-9 gap-1.5 border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+              data-testid="exam-delete-faculty-btn"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>
+                {t("exam_delete_faculty_btn").replace("{faculty}", facultyFilter)}
+              </span>
+            </Button>
+          )}
+
+          {!facultyFilter && isAdmin && entries.length > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="pillSecondary"
+              onClick={() =>
+                setBulkDeleteTarget({
+                  type: "term",
+                  count: entries.length,
+                })
+              }
+              className="h-9 gap-1.5 border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+              data-testid="exam-clear-term-btn"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>{t("exam_clear_term_btn")}</span>
+            </Button>
+          )}
         </div>
 
         {/* Table */}
@@ -607,13 +728,44 @@ export function ExamMasterTab({ termId, zones, onChanged }: ExamMasterTabProps) 
             {previewData && (
               <div className="space-y-3">
                 {/* Summary Strip */}
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
                   {[
-                    { label: t("exam_import_valid"), val: previewData.summary.validCount, cls: "bg-emerald-50 text-emerald-900 border-emerald-200" },
-                    { label: t("exam_slot_regular"), val: previewData.summary.regularCount, cls: "bg-blue-50 text-blue-900 border-blue-200" },
-                    { label: t("exam_slot_taarudh"), val: previewData.summary.taarudhCount, cls: "bg-amber-50 text-amber-900 border-amber-200" },
-                    { label: t("sched_online_badge"), val: previewData.summary.onlineCount, cls: "bg-sky-50 text-sky-900 border-sky-200" },
-                    { label: t("exam_import_errors"), val: previewData.summary.errorCount, cls: previewData.summary.errorCount > 0 ? "bg-rose-50 text-rose-900 border-rose-200" : "bg-slate-50 text-slate-600 border-slate-200" },
+                    {
+                      label: t("exam_import_new"),
+                      val: previewNewCount,
+                      cls: "bg-emerald-50 text-emerald-900 border-emerald-200",
+                    },
+                    {
+                      label: t("exam_import_updates"),
+                      val: previewUpdateCount,
+                      cls:
+                        previewUpdateCount > 0
+                          ? "bg-amber-50 text-amber-900 border-amber-200"
+                          : "bg-slate-50 text-slate-600 border-slate-200",
+                    },
+                    {
+                      label: t("exam_slot_regular"),
+                      val: previewData.summary.regularCount,
+                      cls: "bg-blue-50 text-blue-900 border-blue-200",
+                    },
+                    {
+                      label: t("exam_slot_taarudh"),
+                      val: previewData.summary.taarudhCount,
+                      cls: "bg-amber-50 text-amber-900 border-amber-200",
+                    },
+                    {
+                      label: t("sched_online_badge"),
+                      val: previewData.summary.onlineCount,
+                      cls: "bg-sky-50 text-sky-900 border-sky-200",
+                    },
+                    {
+                      label: t("exam_import_errors"),
+                      val: previewData.summary.errorCount,
+                      cls:
+                        previewData.summary.errorCount > 0
+                          ? "bg-rose-50 text-rose-900 border-rose-200"
+                          : "bg-slate-50 text-slate-600 border-slate-200",
+                    },
                   ].map((s) => (
                     <div key={s.label} className={`rounded-xl border px-3 py-2 ${s.cls}`}>
                       <p className="text-[10px] font-medium opacity-80">{s.label}</p>
@@ -654,8 +806,21 @@ export function ExamMasterTab({ termId, zones, onChanged }: ExamMasterTabProps) 
                       <tbody className="divide-y divide-slate-100 bg-white">
                         {previewData.validRows.slice(0, 50).map((r) => (
                           <tr key={`${r.normalizedCourseCode}-${r.slotType}`}>
-                            <td className="px-2.5 py-1.5 font-semibold text-slate-900" dir="ltr">
-                              {r.courseCode}
+                            <td className="px-2.5 py-1.5 font-semibold text-slate-900">
+                              <div className="flex items-center gap-1.5">
+                                <span dir="ltr">{r.courseCode}</span>
+                                <span
+                                  className={
+                                    r.action === "UPDATE"
+                                      ? "rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800"
+                                      : "rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800"
+                                  }
+                                >
+                                  {r.action === "UPDATE"
+                                    ? t("exam_import_badge_update")
+                                    : t("exam_import_badge_new")}
+                                </span>
+                              </div>
                             </td>
                             <td className="px-2.5 py-1.5 text-slate-600">{r.faculty ?? "—"}</td>
                             <td className="px-2.5 py-1.5">{r.slotType}</td>
@@ -699,12 +864,7 @@ export function ExamMasterTab({ termId, zones, onChanged }: ExamMasterTabProps) 
               ) : (
                 <CheckCircle2 className="h-3.5 w-3.5" />
               )}
-              <span>
-                {t("exam_import_confirm_btn").replace(
-                  "{count}",
-                  String(previewData ? previewData.validRows.length : 0),
-                )}
-              </span>
+              <span>{confirmImportLabel}</span>
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -926,6 +1086,31 @@ export function ExamMasterTab({ termId, zones, onChanged }: ExamMasterTabProps) 
         variant="destructive"
         loading={saving}
         onConfirm={() => void handleDelete()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(bulkDeleteTarget)}
+        onOpenChange={(next) => !next && !bulkDeleting && setBulkDeleteTarget(null)}
+        title={
+          bulkDeleteTarget?.type === "faculty"
+            ? t("exam_delete_faculty_title").replace("{faculty}", bulkDeleteTarget.faculty)
+            : t("exam_clear_term_title")
+        }
+        description={
+          bulkDeleteTarget?.type === "faculty"
+            ? t("exam_delete_faculty_desc")
+                .replace("{faculty}", bulkDeleteTarget.faculty)
+                .replace("{count}", String(bulkDeleteTarget.count))
+            : t("exam_clear_term_desc").replace(
+                "{count}",
+                String(bulkDeleteTarget?.count ?? 0),
+              )
+        }
+        confirmLabel={t("delete")}
+        cancelLabel={t("cancel")}
+        variant="destructive"
+        loading={bulkDeleting}
+        onConfirm={() => void handleBulkDelete()}
       />
     </div>
   );

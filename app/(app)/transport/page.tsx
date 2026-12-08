@@ -10,6 +10,7 @@ import {
   CloudLightning,
   GraduationCap,
   Loader2,
+  Palmtree,
 } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -58,6 +59,7 @@ function TransportPageInner() {
   const hasWholeCampusOverride = activeOverrides.some((ov) => ov.building === null);
   const taarudhToday = analytics?.taarudhExamsToday;
   const isExamMode = state.activeOperationalMode === "EXAM";
+  const isBreakMode = state.activeOperationalMode === "BREAK";
   const examDatesList = state.examAnalytics?.examDatesOverview.map((d) => d.date) ?? [];
 
   const peakTone =
@@ -77,13 +79,15 @@ function TransportPageInner() {
     <div className="mx-auto max-w-[1200px] space-y-5" data-testid="transport-page">
       <TransportHeaderToolbar state={state} />
 
-      {/* Operational Mode Switcher Bar (REGULAR vs EXAM) */}
+      {/* Operational Mode Switcher Bar (REGULAR vs EXAM vs BREAK) */}
       <div
         className={cn(
           "flex flex-col gap-2.5 rounded-[20px] border px-4 py-3 sm:flex-row sm:items-center sm:justify-between",
           isExamMode
             ? "border-amber-200 bg-amber-50/70"
-            : "border-border bg-white shadow-card",
+            : isBreakMode
+              ? "border-slate-200 bg-slate-50/90"
+              : "border-border bg-white shadow-card",
         )}
         data-testid="transport-mode-bar"
       >
@@ -91,10 +95,18 @@ function TransportPageInner() {
           <div
             className={cn(
               "grid h-9 w-9 shrink-0 place-items-center rounded-full",
-              isExamMode ? "bg-amber-100 text-amber-700" : "bg-blue-50 text-primary",
+              isExamMode
+                ? "bg-amber-100 text-amber-700"
+                : isBreakMode
+                  ? "bg-slate-200/80 text-slate-700"
+                  : "bg-blue-50 text-primary",
             )}
           >
-            <GraduationCap className="h-4.5 w-4.5" />
+            {isBreakMode ? (
+              <Palmtree className="h-4.5 w-4.5" />
+            ) : (
+              <GraduationCap className="h-4.5 w-4.5" />
+            )}
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -102,24 +114,35 @@ function TransportPageInner() {
                 {t("trans_mode_switcher_label")}
               </p>
               <StatusBadge
-                tone={isExamMode ? "warning" : "info"}
-                label={isExamMode ? t("trans_mode_exam_label") : t("trans_mode_regular_label")}
+                tone={isExamMode ? "warning" : isBreakMode ? "neutral" : "info"}
+                label={
+                  isExamMode
+                    ? t("trans_mode_exam_label")
+                    : isBreakMode
+                      ? t("trans_mode_break_label")
+                      : t("trans_mode_regular_label")
+                }
                 dot
                 className="text-[10px] py-0 px-2"
               />
             </div>
             <p className="mt-0.5 text-[11px] text-slate-600">
-              {isExamMode ? t("trans_mode_exam_active_hint") : t("trans_mode_regular_active_hint")}
+              {isExamMode
+                ? t("trans_mode_exam_active_hint")
+                : isBreakMode
+                  ? t("trans_mode_break_active_hint")
+                  : t("trans_mode_regular_active_hint")}
             </p>
           </div>
         </div>
 
         {state.isAdmin && (
-          <div className="inline-flex items-center rounded-full bg-slate-100 p-1 self-start sm:self-auto shrink-0">
+          <div className="inline-flex flex-wrap items-center rounded-full bg-slate-100 p-1 self-start sm:self-auto shrink-0">
             {(
               [
                 { key: "REGULAR", label: t("trans_mode_regular_label") },
                 { key: "EXAM", label: t("trans_mode_exam_label") },
+                { key: "BREAK", label: t("trans_mode_break_label") },
               ] as const
             ).map((opt) => {
               const active = state.activeOperationalMode === opt.key;
@@ -130,11 +153,13 @@ function TransportPageInner() {
                   disabled={state.switchingMode}
                   onClick={() => void state.handleSwitchTransportMode(opt.key)}
                   className={cn(
-                    "inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs transition-all whitespace-nowrap",
+                    "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs transition-all whitespace-nowrap",
                     active
                       ? opt.key === "EXAM"
                         ? "bg-amber-600 font-semibold text-white shadow-xs"
-                        : "bg-white font-semibold text-slate-900 shadow-xs"
+                        : opt.key === "BREAK"
+                          ? "bg-slate-800 font-semibold text-white shadow-xs"
+                          : "bg-white font-semibold text-slate-900 shadow-xs"
                       : "font-medium text-slate-600 hover:text-slate-900",
                   )}
                   data-testid={`transport-mode-switch-${opt.key.toLowerCase()}`}
@@ -150,8 +175,28 @@ function TransportPageInner() {
         )}
       </div>
 
+      {/* Calm Break / Holiday Mode Banner */}
+      {isBreakMode && (
+        <Alert
+          variant="default"
+          size="slim"
+          className="border-slate-200 bg-slate-50 text-slate-800 [&>svg]:text-slate-600"
+          data-testid="transport-break-mode-banner"
+        >
+          <Palmtree className="h-4 w-4" />
+          <div className="space-y-0.5 text-start">
+            <p className="text-xs font-bold text-slate-900">
+              {t("trans_mode_break_banner_title")}
+            </p>
+            <p className="text-xs text-slate-600">
+              {t("trans_mode_break_banner_desc")}
+            </p>
+          </div>
+        </Alert>
+      )}
+
       {/* Ta'arudh Week Info Banner during REGULAR mode in DATE view */}
-      {!isExamMode && state.mode === "DATE" && taarudhToday && taarudhToday.count > 0 && (
+      {!isExamMode && !isBreakMode && state.mode === "DATE" && taarudhToday && taarudhToday.count > 0 && (
         <Alert
           variant="default"
           size="slim"
@@ -362,6 +407,7 @@ function TransportPageInner() {
             <ExamMasterTab
               termId={analytics.term.id}
               zones={state.masterConfig?.zones ?? []}
+              isAdmin={state.isAdmin}
               onChanged={async () => {
                 await state.reload();
               }}
