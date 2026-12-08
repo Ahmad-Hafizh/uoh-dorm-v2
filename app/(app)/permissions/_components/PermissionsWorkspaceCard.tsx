@@ -13,6 +13,7 @@ import {
   Search,
   TrainFront,
 } from "lucide-react";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -21,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { FilterPopover } from "@/components/shared/FilterPopover";
 import { PERMISSION_TYPES } from "../_lib/constants";
 import { Permission } from "../_lib/types";
 import { PermissionsPageState } from "../_lib/usePermissionsPage";
@@ -213,14 +215,16 @@ export function PermissionsWorkspaceCard({ state }: { state: PermissionsPageStat
   const rangeStart = filteredStaffRows.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
   const rangeEnd = Math.min(safePage * PAGE_SIZE, filteredStaffRows.length);
 
+  const activeFilterCount = (filterStatus !== "ALL" ? 1 : 0) + (filterType !== "ALL" ? 1 : 0);
+
   return (
     <section
       className="rounded-card border border-[#EAEFF5] bg-white p-4 sm:p-6 shadow-card"
       data-testid="permissions-workspace-card"
     >
-      {/* Toolbar: Search on start, Status & Type dropdowns on end */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:flex-1 sm:max-w-[26rem]">
+      {/* Toolbar: Search on start, single unified Filter dropdown on end (same row on mobile & desktop) */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="relative min-w-0 flex-1 sm:max-w-[26rem]">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
@@ -231,56 +235,66 @@ export function PermissionsWorkspaceCard({ state }: { state: PermissionsPageStat
             }}
             placeholder={t("search_permissions_placeholder")}
             data-testid="search-permissions-input"
-            className="h-10 sm:h-[2.125rem] w-full rounded-full bg-slate-100/90 ps-8.5 pe-3.5 text-sm sm:text-xs text-slate-800 placeholder:text-slate-400 focus:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-200"
+            className="h-10 sm:h-9 w-full rounded-full bg-slate-100/90 ps-8.5 pe-3.5 type-control sm:type-meta text-slate-800 placeholder:text-slate-400 focus:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-200"
           />
         </div>
 
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-          <Select
-            value={filterStatus}
-            onValueChange={(v) => {
-              setFilterStatus(v);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger
-              className="h-10 sm:h-[2.125rem] w-full sm:w-[11rem] rounded-full border-slate-200 bg-white text-sm sm:text-xs font-semibold text-slate-700 shadow-control"
-              data-testid="perm-status-select"
+        <FilterPopover
+          activeCount={activeFilterCount}
+          onReset={() => {
+            setFilterStatus("ALL");
+            setFilterType("ALL");
+            setPage(1);
+          }}
+          testId="perm-filter-btn"
+        >
+          <div className="space-y-1.5">
+            <Label className="type-label font-semibold text-slate-600">{t("status")}</Label>
+            <Select
+              value={filterStatus}
+              onValueChange={(v) => {
+                setFilterStatus(v);
+                setPage(1);
+              }}
             >
-              <SelectValue placeholder={t("all_statuses")} />
-            </SelectTrigger>
-            <SelectContent className="rounded-2xl">
-              {statusOptions.map((opt) => (
-                <SelectItem key={opt.key} value={opt.key}>
-                  {opt.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              <SelectTrigger className="bg-white" data-testid="perm-status-select">
+                <SelectValue placeholder={t("all_statuses")} />
+              </SelectTrigger>
+              <SelectContent className="rounded-2xl">
+                {statusOptions.map((opt) => (
+                  <SelectItem key={opt.key} value={opt.key}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-          <Select
-            value={filterType}
-            onValueChange={(v) => {
-              setFilterType(v);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger
-              className="h-10 sm:h-[2.125rem] w-full sm:w-[10.5rem] rounded-full border-slate-200 bg-white text-sm sm:text-xs font-semibold text-slate-700 shadow-control"
-              data-testid="perm-type-select"
+          <div className="space-y-1.5">
+            <Label className="type-label font-semibold text-slate-600">
+              {lang === "ar" ? "النوع" : "Type"}
+            </Label>
+            <Select
+              value={filterType}
+              onValueChange={(v) => {
+                setFilterType(v);
+                setPage(1);
+              }}
             >
-              <SelectValue placeholder={t("all_types")} />
-            </SelectTrigger>
-            <SelectContent className="rounded-2xl">
-              <SelectItem value="ALL">{t("all_types")}</SelectItem>
-              {PERMISSION_TYPES.map((typeKey) => (
-                <SelectItem key={typeKey} value={typeKey}>
-                  {t(typeKey)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+              <SelectTrigger className="bg-white" data-testid="perm-type-select">
+                <SelectValue placeholder={t("all_types")} />
+              </SelectTrigger>
+              <SelectContent className="rounded-2xl">
+                <SelectItem value="ALL">{t("all_types")}</SelectItem>
+                {PERMISSION_TYPES.map((typeKey) => (
+                  <SelectItem key={typeKey} value={typeKey}>
+                    {t(typeKey)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </FilterPopover>
       </div>
 
       {/* Content */}

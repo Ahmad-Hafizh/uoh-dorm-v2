@@ -16,7 +16,7 @@ export const GET = handle(async (_req: Request, { params }: Ctx) => {
     where: { id },
     include: {
       category: { select: { name: true } },
-      student: { select: { user: { select: { name: true, email: true } } } },
+      student: { select: { roomNumber: true, user: { select: { name: true, email: true } } } },
       assignedTo: { select: { name: true } },
       messages: {
         where: isStaff ? undefined : { isInternalNote: false },
@@ -70,7 +70,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
       data: { status: "RESOLVED" },
       include: {
         category: { select: { name: true } },
-        student: { select: { user: { select: { name: true, email: true } } } },
+        student: { select: { roomNumber: true, user: { select: { name: true, email: true } } } },
         assignedTo: { select: { name: true } },
         _count: { select: { messages: { where: { isInternalNote: false } } } },
       },
@@ -106,7 +106,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
     },
     include: {
       category: { select: { name: true } },
-      student: { select: { user: { select: { name: true, email: true } } } },
+      student: { select: { roomNumber: true, user: { select: { name: true, email: true } } } },
       assignedTo: { select: { name: true } },
       _count: { select: { messages: true } },
     },

@@ -16,7 +16,7 @@ export function OutsideGeofenceDialog({ state }: { state: PermissionsPageState }
   const { outsideGeofenceInfo, setOutsideGeofenceInfo, t, handleStudentReturnWithGeofence } = state;
   return (
     <Dialog open={!!outsideGeofenceInfo} onOpenChange={(o) => !o && setOutsideGeofenceInfo(null)}>
-      <DialogContent className="max-w-md">
+      <DialogContent size="sm" mobileStyle="center">
         <DialogHeader>
           <div className="mb-1 flex items-center gap-2 text-rose-600">
             <MapPinOff className="h-5 w-5 shrink-0" />

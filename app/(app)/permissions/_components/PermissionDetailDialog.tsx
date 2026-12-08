@@ -89,10 +89,7 @@ export function PermissionDetailDialog({
 
   return (
     <Dialog open={!!permission} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        className="max-w-xl max-h-[90dvh] overflow-y-auto rounded-card focus:outline-none"
-        data-testid="permission-detail-dialog"
-      >
+      <DialogContent size="lg" data-testid="permission-detail-dialog">
         <DialogHeader className="space-y-1.5 text-start">
           <DialogTitle className="pe-8 text-xl font-bold text-slate-900">
             {permission.user_name}

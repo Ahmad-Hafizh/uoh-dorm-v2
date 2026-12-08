@@ -8,6 +8,28 @@ import { ComplaintPriority, ComplaintCategory, Complaint, StaffUser } from "./ty
 
 const POLL_INTERVAL_MS = 15_000;
 
+export type ComplaintKpiFilter = "NONE" | "OPEN" | "URGENT_HIGH" | "UNASSIGNED";
+
+function getRiyadhYearMonth(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Riyadh",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(date);
+  const year = parts.find((p) => p.type === "year")?.value ?? "";
+  const month = parts.find((p) => p.type === "month")?.value ?? "";
+  return `${year}-${month}`;
+}
+
+function todayRiyadhStr(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Riyadh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 export function useComplaintsPage() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
@@ -24,13 +46,44 @@ export function useComplaintsPage() {
   const [loading, setLoading] = useState(false);
   // Filters & Views
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [priorityFilter, setPriorityFilter] = useState("ALL");
+  const [statusFilter, setStatusFilterState] = useState("ALL");
+  const [priorityFilter, setPriorityFilterState] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [kpiFilter, setKpiFilter] = useState<ComplaintKpiFilter>("NONE");
   const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
+
+  const setStatusFilter = useCallback((v: string) => {
+    setKpiFilter("NONE");
+    setStatusFilterState(v);
+  }, []);
+
+  const setPriorityFilter = useCallback((v: string) => {
+    setKpiFilter("NONE");
+    setPriorityFilterState(v);
+  }, []);
+
+  const resetFilters = useCallback(() => {
+    setKpiFilter("NONE");
+    setStatusFilterState("ALL");
+    setPriorityFilterState("ALL");
+    setCategoryFilter("ALL");
+  }, []);
+
+  const toggleKpiFilter = useCallback((target: ComplaintKpiFilter | "RESOLVED") => {
+    if (target === "RESOLVED") {
+      setKpiFilter("NONE");
+      setPriorityFilterState("ALL");
+      setStatusFilterState((prev) => (prev === "RESOLVED" ? "ALL" : "RESOLVED"));
+      return;
+    }
+    setStatusFilterState("ALL");
+    setPriorityFilterState("ALL");
+    setKpiFilter((prev) => (prev === target ? "NONE" : target));
+  }, []);
   // Modals
   const [openNew, setOpenNew] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState<Complaint | null>(null);
+  const [detailMode, setDetailMode] = useState<"details" | "chat">("details");
   const selectedTicketIdRef = useRef<string | null>(null);
   const loadedRef = useRef(false);
   useEffect(() => {
@@ -164,9 +217,57 @@ export function useComplaintsPage() {
       setSubmitting(false);
     }
   };
+  // Staff/Admin KPI statistics
+  const staffStats = useMemo(() => {
+    const currentMonth = getRiyadhYearMonth(new Date());
+    let pending = 0;
+    let inProgress = 0;
+    let urgent = 0;
+    let high = 0;
+    let unassigned = 0;
+    let resolvedMonth = 0;
+
+    for (const r of rows) {
+      const isOpen = r.status !== "RESOLVED" && r.status !== "REJECTED";
+      if (r.status === "PENDING") pending += 1;
+      else if (r.status === "ASSIGNED" || r.status === "IN_PROGRESS") inProgress += 1;
+
+      if (isOpen) {
+        if (r.priority === "URGENT") urgent += 1;
+        else if (r.priority === "HIGH") high += 1;
+        if (!r.assigned_to_id) unassigned += 1;
+      }
+
+      if (r.status === "RESOLVED") {
+        const refDate = new Date(r.updated_at || r.created_at);
+        if (!isNaN(refDate.getTime()) && getRiyadhYearMonth(refDate) === currentMonth) {
+          resolvedMonth += 1;
+        }
+      }
+    }
+
+    return {
+      open: pending + inProgress,
+      pending,
+      inProgress,
+      urgentHigh: urgent + high,
+      urgent,
+      high,
+      unassigned,
+      resolvedMonth,
+    };
+  }, [rows]);
+
   // Filter complaints
   const filteredRows = useMemo(() => {
     return rows.filter((r) => {
+      const isOpen = r.status !== "RESOLVED" && r.status !== "REJECTED";
+      if (kpiFilter === "OPEN" && !isOpen) return false;
+      if (kpiFilter === "URGENT_HIGH" && (!isOpen || (r.priority !== "URGENT" && r.priority !== "HIGH"))) {
+        return false;
+      }
+      if (kpiFilter === "UNASSIGNED" && (!isOpen || !!r.assigned_to_id)) return false;
+
       if (statusFilter !== "ALL" && r.status !== statusFilter) return false;
       if (priorityFilter !== "ALL" && r.priority !== priorityFilter) return false;
       if (categoryFilter !== "ALL" && r.category_id !== categoryFilter) return false;
@@ -175,13 +276,48 @@ export function useComplaintsPage() {
         const matchTitle = (r.title || "").toLowerCase().includes(q);
         const matchNumber = (r.ticket_number || "").toLowerCase().includes(q);
         const matchLoc = (r.location_details || "").toLowerCase().includes(q);
+        const matchRoom = (r.student_room || "").toLowerCase().includes(q);
         const matchStudent = (r.student_name || "").toLowerCase().includes(q);
-        if (!matchTitle && !matchNumber && !matchLoc && !matchStudent) return false;
+        const matchCat = (r.category_name || "").toLowerCase().includes(q);
+        if (!matchTitle && !matchNumber && !matchLoc && !matchRoom && !matchStudent && !matchCat) {
+          return false;
+        }
       }
       return true;
     });
-  }, [rows, statusFilter, priorityFilter, categoryFilter, search]);
-  const openTicketDetail = async (ticket: Complaint) => {
+  }, [rows, kpiFilter, statusFilter, priorityFilter, categoryFilter, search]);
+
+  const handleExportCsv = useCallback(() => {
+    const csvRows: string[][] = [
+      ["Ticket #", "Issue", "Room", "Category", "Student", "Priority", "Status", "Assigned", "Date"],
+      ...filteredRows.map((r) => [
+        r.ticket_number || "",
+        r.title || "",
+        r.location_details?.trim() || r.student_room || "",
+        r.category_name || "",
+        r.student_name || "",
+        r.priority || "",
+        r.status || "",
+        r.assigned_to_name || "",
+        r.created_at ? new Date(r.created_at).toISOString().slice(0, 10) : "",
+      ]),
+    ];
+    const sanitizeCsvCell = (val: unknown) => {
+      const s = String(val ?? "");
+      const safe = /^(?:[\s]*[=+\-@]|[\t\r\n])/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const csv = csvRows.map((row) => row.map(sanitizeCsvCell).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `uoh-dorm-complaints-${todayRiyadhStr()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [filteredRows]);
+  const openTicketDetail = async (ticket: Complaint, mode: "details" | "chat" = "details") => {
+    setDetailMode(mode);
     try {
       const { data } = await api.get(`/complaints/${ticket.id}`);
       setSelectedTicket(data);
@@ -235,12 +371,18 @@ export function useComplaintsPage() {
     setPriorityFilter,
     categoryFilter,
     setCategoryFilter,
+    kpiFilter,
+    toggleKpiFilter,
+    resetFilters,
+    staffStats,
+    handleExportCsv,
     viewMode,
     setViewMode,
     openNew,
     setOpenNew,
     selectedTicket,
     setSelectedTicket,
+    detailMode,
     openCategoriesModal,
     setOpenCategoriesModal,
     form,

@@ -37,7 +37,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <Dialog open={open} onOpenChange={(next) => !loading && onOpenChange(next)}>
-      <DialogContent className="max-w-md rounded-2xl" data-testid="confirm-dialog">
+      <DialogContent size="sm" mobileStyle="center" data-testid="confirm-dialog">
         <DialogHeader className="space-y-3">
           <div className="flex items-start gap-3">
             <div

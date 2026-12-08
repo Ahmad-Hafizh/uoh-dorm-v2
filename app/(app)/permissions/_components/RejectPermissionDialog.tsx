@@ -27,7 +27,7 @@ export function RejectPermissionDialog({ state }: { state: PermissionsPageState 
 
   return (
     <Dialog open={!!rejectTarget} onOpenChange={(o) => !o && !savingReject && setRejectTarget(null)}>
-      <DialogContent className="max-w-md">
+      <DialogContent size="sm">
         <DialogHeader>
           <div className="mb-1 flex items-center gap-2 text-rose-600">
             <X className="h-5 w-5 shrink-0" />
