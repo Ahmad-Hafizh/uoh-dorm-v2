@@ -7,6 +7,7 @@ import {
   parseIsoDateOnly,
   todayInRiyadhIso,
 } from "@/lib/server/permissions";
+import { getAdminScheduleDashboardSummary } from "@/lib/server/transport-analytics";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const EXPIRING_WINDOW_DAYS = 60;
@@ -111,6 +112,7 @@ export const GET = handle(async (req: Request) => {
     docTimestamps,
     complaintTimestamps,
     formSubmissionTimestamps,
+    scheduleSummary,
   ] = await Promise.all([
     prisma.student.count(),
     prisma.student.groupBy({
@@ -229,6 +231,7 @@ export const GET = handle(async (req: Request) => {
       where: { submittedAt: { gte: queryStartDate } },
       select: { submittedAt: true },
     }),
+    getAdminScheduleDashboardSummary(),
   ]);
 
   // Student breakdown
@@ -494,6 +497,7 @@ export const GET = handle(async (req: Request) => {
       recent_permissions_pending,
       pending_document_requests,
       open_complaints,
+      schedule_summary: scheduleSummary,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

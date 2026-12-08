@@ -5,6 +5,7 @@ import { getStorage } from "@/lib/server/storage";
 import type { FileRecord } from "@/prisma/generated/prisma/client";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_SCHEDULE_FILE_BYTES = 2 * 1024 * 1024; // 2 MB for schedule PDFs
 export const MAX_UPLOAD_BODY_BYTES = MAX_FILE_BYTES + 256 * 1024; // 10 MB + multipart overhead
 export const MAX_STUDENT_FILES = 100;
 export const MAX_STUDENT_STORAGE_BYTES = 150 * 1024 * 1024; // 150 MB per student
@@ -23,6 +24,7 @@ const ALLOWED_KINDS = new Set([
   "complaint",
   "permission_ticket",
   "form",
+  "schedule",
 ]);
 
 export function sanitizeKind(raw: string | null | undefined): string {
@@ -109,49 +111,63 @@ export async function requireAccessibleFile(id: string, session: Session): Promi
     return file;
   }
 
-  const [ownedDoc, ownedRequest, announcementFile, ownedComplaint, ownedComplaintMsg, ownedPerm] =
-    await Promise.all([
-      prisma.studentDocument.findFirst({
-        where: {
-          studentId: session.user.id,
-          OR: [{ fileId: file.id }, { fileUrl: file.id }],
-        },
-        select: { id: true },
-      }),
-      prisma.documentRequest.findFirst({
-        where: {
-          studentId: session.user.id,
-          OR: [{ resultFileId: file.id }, { attachmentFileIds: { has: file.id } }],
-        },
-        select: { id: true },
-      }),
-      prisma.announcement.findFirst({
-        where: { attachmentFileIds: { has: file.id } },
-        select: { id: true },
-      }),
-      prisma.complaint.findFirst({
-        where: {
-          studentId: session.user.id,
-          attachments: { has: file.id },
-        },
-        select: { id: true },
-      }),
-      prisma.complaintMessage.findFirst({
-        where: {
-          isInternalNote: false,
-          attachments: { has: file.id },
-          complaint: { studentId: session.user.id },
-        },
-        select: { id: true },
-      }),
-      prisma.permission.findFirst({
-        where: {
-          studentId: session.user.id,
-          ticketAttachmentId: file.id,
-        },
-        select: { id: true },
-      }),
-    ]);
+  const [
+    ownedDoc,
+    ownedRequest,
+    announcementFile,
+    ownedComplaint,
+    ownedComplaintMsg,
+    ownedPerm,
+    ownedSchedule,
+  ] = await Promise.all([
+    prisma.studentDocument.findFirst({
+      where: {
+        studentId: session.user.id,
+        OR: [{ fileId: file.id }, { fileUrl: file.id }],
+      },
+      select: { id: true },
+    }),
+    prisma.documentRequest.findFirst({
+      where: {
+        studentId: session.user.id,
+        OR: [{ resultFileId: file.id }, { attachmentFileIds: { has: file.id } }],
+      },
+      select: { id: true },
+    }),
+    prisma.announcement.findFirst({
+      where: { attachmentFileIds: { has: file.id } },
+      select: { id: true },
+    }),
+    prisma.complaint.findFirst({
+      where: {
+        studentId: session.user.id,
+        attachments: { has: file.id },
+      },
+      select: { id: true },
+    }),
+    prisma.complaintMessage.findFirst({
+      where: {
+        isInternalNote: false,
+        attachments: { has: file.id },
+        complaint: { studentId: session.user.id },
+      },
+      select: { id: true },
+    }),
+    prisma.permission.findFirst({
+      where: {
+        studentId: session.user.id,
+        ticketAttachmentId: file.id,
+      },
+      select: { id: true },
+    }),
+    prisma.studentSchedule.findFirst({
+      where: {
+        studentId: session.user.id,
+        sourceFileId: file.id,
+      },
+      select: { id: true },
+    }),
+  ]);
 
   if (
     !ownedDoc &&
@@ -159,7 +175,8 @@ export async function requireAccessibleFile(id: string, session: Session): Promi
     !announcementFile &&
     !ownedComplaint &&
     !ownedComplaintMsg &&
-    !ownedPerm
+    !ownedPerm &&
+    !ownedSchedule
   ) {
     // Return uniform 404 to avoid leaking whether an arbitrary FileRecord ID exists.
     throw notFound("File not found");
@@ -205,31 +222,35 @@ export async function removeFileIfUnreferenced(fileId: string | null | undefined
   });
   if (!file || file.kind === "letterhead" || file.kind === "logo") return;
 
-  const [docCount, reqCount, annCount, cmpCount, cmpMsgCount, permCount, formRefs] = await Promise.all([
-    prisma.studentDocument.count({
-      where: { OR: [{ fileId: file.id }, { fileUrl: file.id }] },
-    }),
-    prisma.documentRequest.count({
-      where: { OR: [{ resultFileId: file.id }, { attachmentFileIds: { has: file.id } }] },
-    }),
-    prisma.announcement.count({
-      where: { attachmentFileIds: { has: file.id } },
-    }),
-    prisma.complaint.count({
-      where: { attachments: { has: file.id } },
-    }),
-    prisma.complaintMessage.count({
-      where: { attachments: { has: file.id } },
-    }),
-    prisma.permission.count({
-      where: { ticketAttachmentId: file.id },
-    }),
-    prisma.$queryRaw<Array<{ id: string }>>`
-      SELECT "id" FROM "form_submission"
-      WHERE "answers"::text LIKE ${`%${file.id}%`}
-      LIMIT 1
-    `,
-  ]);
+  const [docCount, reqCount, annCount, cmpCount, cmpMsgCount, permCount, scheduleCount, formRefs] =
+    await Promise.all([
+      prisma.studentDocument.count({
+        where: { OR: [{ fileId: file.id }, { fileUrl: file.id }] },
+      }),
+      prisma.documentRequest.count({
+        where: { OR: [{ resultFileId: file.id }, { attachmentFileIds: { has: file.id } }] },
+      }),
+      prisma.announcement.count({
+        where: { attachmentFileIds: { has: file.id } },
+      }),
+      prisma.complaint.count({
+        where: { attachments: { has: file.id } },
+      }),
+      prisma.complaintMessage.count({
+        where: { attachments: { has: file.id } },
+      }),
+      prisma.permission.count({
+        where: { ticketAttachmentId: file.id },
+      }),
+      prisma.studentSchedule.count({
+        where: { sourceFileId: file.id },
+      }),
+      prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "form_submission"
+        WHERE "answers"::text LIKE ${`%${file.id}%`}
+        LIMIT 1
+      `,
+    ]);
   if (
     docCount > 0 ||
     reqCount > 0 ||
@@ -237,6 +258,7 @@ export async function removeFileIfUnreferenced(fileId: string | null | undefined
     cmpCount > 0 ||
     cmpMsgCount > 0 ||
     permCount > 0 ||
+    scheduleCount > 0 ||
     formRefs.length > 0
   )
     return;

@@ -1,6 +1,15 @@
 "use client";
 
-import { AlertTriangle, ArrowRight, FilePlus2, Plus, RefreshCw, Upload } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CalendarDays,
+  CloudLightning,
+  FilePlus2,
+  Plus,
+  RefreshCw,
+  Upload,
+} from "lucide-react";
 import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -10,10 +19,12 @@ import { useStudentDashboard } from "../_lib/useStudentDashboard";
 import { StudentDashboardSkeleton } from "./StudentDashboardSkeleton";
 import { IqomahStatusCard } from "./IqomahStatusCard";
 import { StudentHubCard } from "./StudentHubCard";
+import { TodayClassWidget } from "./TodayClassWidget";
+import { StudentBusBoardCard } from "./StudentBusBoardCard";
 
 export function StudentDashboard() {
   const state = useStudentDashboard();
-  const { data, t, user, refreshing, reload } = state;
+  const { data, t, lang, user, refreshing, reload } = state;
 
   if (state.error && !data) {
     return (
@@ -36,7 +47,18 @@ export function StudentDashboard() {
   const missingPassport = Boolean(profile && !profile.passport_file_id);
   const missingIqomah = Boolean(profile && !profile.iqomah_file_id);
   const docsIncomplete = missingPassport || missingIqomah;
-  const hasAnyAlert = docsIncomplete || iqomahCritical || passportCritical;
+  const transportMode = data.transport_mode ?? "REGULAR";
+  const isRegularMode = transportMode === "REGULAR";
+  const scheduleMissing = Boolean(
+    isRegularMode && data.schedule_summary?.active_term && !data.schedule_summary.has_schedule,
+  );
+  const todayCampusOverrides = data.schedule_summary?.today_campus_overrides ?? [];
+  const hasAnyAlert =
+    todayCampusOverrides.length > 0 ||
+    docsIncomplete ||
+    iqomahCritical ||
+    passportCritical ||
+    scheduleMissing;
 
   const firstName = (user || null)?.name?.split(" ")[0];
   const greeting = firstName ? `${t("hello")}, ${firstName}` : t("hello");
@@ -74,6 +96,18 @@ export function StudentDashboard() {
             </Button>
 
             <Button
+              asChild
+              variant="pillSecondary"
+              className="gap-1.5"
+              data-testid="quick-schedule-btn"
+            >
+              <Link href="/schedule">
+                <CalendarDays className="h-3.5 w-3.5 text-slate-500" />
+                <span>{t("class_schedule")}</span>
+              </Link>
+            </Button>
+
+            <Button
               type="button"
               variant="pillSecondary"
               size="icon"
@@ -93,6 +127,51 @@ export function StudentDashboard() {
       {/* 2. Slim Contextual Alert Banner(s) */}
       {hasAnyAlert && (
         <div className="space-y-2.5">
+          {todayCampusOverrides.map((ov) => {
+            const title = lang === "ar" ? ov.title_ar || ov.title_en : ov.title_en || ov.title_ar;
+            const scopeLabel = ov.building ?? t("sched_ov_banner_all_campus");
+            const typeLabel =
+              ov.type === "SUSPENDED"
+                ? t("sched_ov_type_suspended")
+                : t("sched_ov_type_online_only");
+            const busNote =
+              ov.type === "SUSPENDED"
+                ? t("sched_ov_student_bus_note_suspended")
+                : t("sched_ov_student_bus_note_online");
+            return (
+              <Alert
+                key={ov.id}
+                variant={ov.type === "SUSPENDED" ? "destructive" : "warning"}
+                size="slim"
+                data-testid="student-dashboard-campus-override-alert"
+              >
+                <CloudLightning className="h-4 w-4" />
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-0.5 text-start">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                      <span>{t("sched_ov_student_banner_title")}</span>
+                      <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold">
+                        {scopeLabel}
+                      </span>
+                      <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold">
+                        {typeLabel}
+                      </span>
+                    </div>
+                    <p className="text-xs font-semibold">{title}</p>
+                    <p className="text-[11px] opacity-90">{ov.notes || busNote}</p>
+                  </div>
+                  <Link
+                    href="/schedule"
+                    className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold hover:underline"
+                  >
+                    <span>{t("sched_open_schedule")}</span>
+                    <ArrowRight className="h-3.5 w-3.5 rtl-flip" />
+                  </Link>
+                </div>
+              </Alert>
+            );
+          })}
+
           {docsIncomplete && (
             <Alert variant="destructive" size="slim" data-testid="docs-missing-alert">
               <AlertTriangle className="h-4 w-4" />
@@ -190,11 +269,42 @@ export function StudentDashboard() {
               </div>
             </Alert>
           )}
+          {scheduleMissing && (
+            <Alert variant="warning" size="slim" data-testid="schedule-missing-alert">
+              <CalendarDays className="h-4 w-4" />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 text-xs text-amber-900">
+                  <span className="font-semibold">{t("sched_missing_alert_title")}</span>{" "}
+                  <span className="text-amber-800">{t("sched_missing_alert_desc")}</span>
+                </div>
+                <Button
+                  asChild
+                  size="sm"
+                  variant="pillSecondary"
+                  className="shrink-0 border-amber-300 text-amber-900 hover:bg-amber-100 gap-1.5"
+                  data-testid="upload-schedule-cta"
+                >
+                  <Link href="/schedule">
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>{t("sched_import_or_add_cta")}</span>
+                  </Link>
+                </Button>
+              </div>
+            </Alert>
+          )}
         </div>
       )}
 
       {/* 3. Row 1 — 4 Uniform KPI Cards */}
       <IqomahStatusCard state={state} data={data} />
+
+      {/* 3b. Today's / Next Class Widget (Asia/Riyadh) — REGULAR mode only */}
+      {isRegularMode && data.schedule_summary?.has_schedule && (
+        <TodayClassWidget scheduleSummary={data.schedule_summary} />
+      )}
+
+      {/* 3c. Live Dormitory Bus Schedule Board + 1-Tap Check-in (renders only when Admin enabled) */}
+      <StudentBusBoardCard />
 
       {/* 4. Row 2 — Unified Full-Width Student Hub Card */}
       <StudentHubCard state={state} data={data} />

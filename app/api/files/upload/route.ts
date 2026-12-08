@@ -5,6 +5,7 @@ import { getStorage } from "@/lib/server/storage";
 import {
   detectAllowedMime,
   MAX_FILE_BYTES,
+  MAX_SCHEDULE_FILE_BYTES,
   MAX_STUDENT_FILES,
   MAX_STUDENT_STORAGE_BYTES,
   MAX_UPLOAD_BODY_BYTES,
@@ -65,6 +66,15 @@ export const POST = handle(async (req: Request) => {
     (kind === "letterhead" || kind === "logo" || kind === "request_result")
   ) {
     kind = "document";
+  }
+
+  if (kind === "schedule") {
+    if (contentType !== "application/pdf") {
+      throw badRequest("file: schedule uploads must be PDF files");
+    }
+    if (buffer.length > MAX_SCHEDULE_FILE_BYTES) {
+      throw badRequest("file: schedule PDF exceeds 2 MB maximum size");
+    }
   }
 
   const originalFilename = sanitizeFilename(entry.name || "upload");

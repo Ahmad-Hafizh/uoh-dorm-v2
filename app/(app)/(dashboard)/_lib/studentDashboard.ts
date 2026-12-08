@@ -1,4 +1,55 @@
 import type { DynamicData } from "../../documents/_lib/types";
+import type { ScheduleDayOfWeek } from "@/lib/schedule/time";
+
+export interface DashboardScheduleEntry {
+  id: string;
+  crn: string | null;
+  courseCode: string | null;
+  section: string | null;
+  courseName: string;
+  sessionType: string;
+  dayOfWeek: ScheduleDayOfWeek;
+  startMinute: number;
+  endMinute: number;
+  startTime: string;
+  endTime: string;
+  campus: string | null;
+  building: string | null;
+  room: string | null;
+  isOnline?: boolean;
+  instructor: string | null;
+  todayException?: {
+    id: string;
+    date: string;
+    type: "CANCELLED" | "ONLINE";
+    reason: string | null;
+  } | null;
+}
+
+export interface DashboardTodayCampusOverride {
+  id: string;
+  date: string;
+  type: "SUSPENDED" | "ONLINE_ONLY";
+  building: string | null;
+  title_en: string;
+  title_ar: string;
+  notes: string | null;
+}
+
+export interface DashboardScheduleSummary {
+  active_term: {
+    id: string;
+    code: string;
+    name_en: string;
+    name_ar: string;
+    start_date: string | null;
+    end_date: string | null;
+  };
+  has_schedule: boolean;
+  needs_transport: boolean;
+  today_campus_overrides?: DashboardTodayCampusOverride[];
+  entries: DashboardScheduleEntry[];
+}
 export interface AnnouncementFormStatus {
   form_id: string;
   title?: string;
@@ -80,4 +131,6 @@ export interface DashboardData {
   document_updates?: DocumentUpdateItem[];
   documents_unread_count?: number;
   pending_forms?: PendingFormItem[];
+  schedule_summary?: DashboardScheduleSummary | null;
+  transport_mode?: "REGULAR" | "EXAM" | "BREAK";
 }

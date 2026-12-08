@@ -14,6 +14,7 @@ import { DashboardKpiRow } from "./DashboardKpiRow";
 import { ActivityOverviewCard } from "./ActivityOverviewCard";
 import { TaskProgressCard } from "./TaskProgressCard";
 import { NeedsActionInboxCard } from "./NeedsActionInboxCard";
+import { AdminTransportSummaryCard } from "./AdminTransportSummaryCard";
 
 export function AdminDashboard() {
   const state = useAdminDashboard();
@@ -146,6 +147,12 @@ export function AdminDashboard() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <DashboardKpiRow state={state} data={data} />
 
+      {/* Schedule Compliance & Today's Bus Demand Summary */}
+      {data.schedule_summary && (
+        <div className="col-span-full">
+          <AdminTransportSummaryCard summary={data.schedule_summary} />
+        </div>
+      )}
         {state.rangeLoading || refreshing ? (
           <>
             <CardBlock className="col-span-2 xl:col-span-3 h-[19.375rem] rounded-card" />
