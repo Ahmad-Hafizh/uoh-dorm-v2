@@ -33,6 +33,31 @@
   --chart-4: 24 95% 53%;
   --chart-5: 152 76% 40%;
   --radius: 0.5rem;
+
+  /* Official v2.1 Dual Mobile / Desktop Typography Scale (rem-backed) */
+  --type-page-title: 1.75rem;      /* Mobile: 28px */
+  --type-section-title: 1.125rem;  /* Mobile: 18px */
+  --type-kpi: 2rem;                /* Mobile: 32px */
+  --type-control: 1rem;            /* Mobile: 16px (prevents iOS Safari auto-zoom) */
+  --type-body: 0.9375rem;          /* Mobile: 15px */
+  --type-action: 0.875rem;         /* Mobile: 14px */
+  --type-label: 0.875rem;          /* Mobile: 14px */
+  --type-meta: 0.8125rem;          /* Mobile: 13px (mobile meta minimum floor) */
+  --type-badge: 0.75rem;           /* Mobile: 12px (absolute minimum floor) */
+}
+
+@media (min-width: 40rem) {
+  :root {
+    --type-page-title: 1.5rem;     /* Desktop: 24px */
+    --type-section-title: 1rem;    /* Desktop: 16px */
+    --type-kpi: 2rem;              /* Desktop: 32px */
+    --type-control: 0.875rem;      /* Desktop: 14px */
+    --type-body: 0.875rem;         /* Desktop: 14px */
+    --type-action: 0.75rem;        /* Desktop: 12px */
+    --type-label: 0.75rem;         /* Desktop: 12px */
+    --type-meta: 0.75rem;          /* Desktop: 12px */
+    --type-badge: 0.75rem;         /* Desktop: 12px */
+  }
 }
 
 @theme inline {
@@ -96,6 +121,44 @@
 }
 @utility rounded {
   border-radius: 0.25rem;
+}
+
+/* Semantic Responsive Type Scale Utilities (Mobile < 640px vs Desktop >= 640px) */
+@utility type-page-title {
+  font-size: var(--type-page-title);
+  line-height: 1.25;
+}
+@utility type-section-title {
+  font-size: var(--type-section-title);
+  line-height: 1.3;
+}
+@utility type-kpi {
+  font-size: var(--type-kpi);
+  line-height: 1;
+}
+@utility type-control {
+  font-size: var(--type-control);
+  line-height: 1.4;
+}
+@utility type-body {
+  font-size: var(--type-body);
+  line-height: 1.5;
+}
+@utility type-action {
+  font-size: var(--type-action);
+  line-height: 1.25;
+}
+@utility type-label {
+  font-size: var(--type-label);
+  line-height: 1.35;
+}
+@utility type-meta {
+  font-size: var(--type-meta);
+  line-height: 1.4;
+}
+@utility type-badge {
+  font-size: var(--type-badge);
+  line-height: 1;
 }
 
 @layer base {

@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import imageCompression from "browser-image-compression";
 import { api, API, formatApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import { Upload, FileText, X, Eye, Loader2 } from "lucide-react";
+import { Upload, FileText, X, Eye, Loader2, Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n } from "@/context/I18nContext";
 import { FileViewButton } from "@/components/shared/FilePreview";
@@ -25,12 +25,14 @@ export default function FileUpload({
   onChange,
   label,
   accept = "image/*,.pdf",
+  variant = "default",
 }: {
   kind?: string;
   value: string | null;
   onChange?(id: string | null): void;
   label?: string;
   accept?: string;
+  variant?: "default" | "pill";
 }) {
   const { t } = useI18n();
   const [meta, setMeta] = useState<FileMeta | null>(null);
@@ -110,6 +112,36 @@ export default function FileUpload({
   };
 
   if (meta) {
+    if (variant === "pill") {
+      return (
+        <div
+          className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 text-xs"
+          data-testid={`file-preview-${kind}`}
+        >
+          <FileText className="h-3.5 w-3.5 shrink-0 text-primary" />
+          <span className="max-w-[9rem] truncate font-medium text-slate-700">
+            {meta.original_filename}
+          </span>
+          <FileViewButton
+            fileId={meta.id}
+            className="grid h-6 w-6 place-items-center rounded-full text-slate-500 hover:bg-slate-200/70 hover:text-slate-800"
+            testid={`file-view-${kind}`}
+          >
+            <Eye className="h-3 w-3" />
+          </FileViewButton>
+          <button
+            type="button"
+            onClick={clear}
+            aria-label={t("remove")}
+            data-testid={`file-remove-${kind}`}
+            className="grid h-6 w-6 place-items-center rounded-full text-rose-600 hover:bg-rose-50"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      );
+    }
+
     return (
       <div
         className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 p-2.5"
@@ -142,6 +174,39 @@ export default function FileUpload({
       </div>
     );
   }
+
+  if (variant === "pill") {
+    return (
+      <label
+        className={`inline-flex h-9 sm:h-8 cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 sm:px-3 type-action font-semibold text-slate-700 transition-colors ${
+          uploading ? "cursor-wait opacity-60" : "hover:bg-slate-100 hover:text-slate-900"
+        }`}
+        data-testid={`file-drop-${kind}`}
+      >
+        {uploading ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" />
+        ) : (
+          <Paperclip className="h-3.5 w-3.5 text-slate-500" />
+        )}
+        <span>
+          {uploading
+            ? phase === "compressing"
+              ? t("compressing")
+              : t("uploading")
+            : label || t("complaints_attach_file")}
+        </span>
+        <input
+          type="file"
+          className="hidden"
+          onChange={onSelect}
+          disabled={uploading}
+          accept={accept}
+          data-testid={`file-input-${kind}`}
+        />
+      </label>
+    );
+  }
+
   return (
     <label
       className={`flex items-center justify-center gap-2 rounded-md border border-dashed border-slate-300 bg-slate-50/60 p-3 text-sm cursor-pointer transition-colors ${

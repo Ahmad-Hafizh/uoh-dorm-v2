@@ -39,7 +39,7 @@ export function NewTicketDialog({ state }: { state: ComplaintsPageState }) {
 
   return (
     <Dialog open={openNew} onOpenChange={(o) => !submitting && setOpenNew(o)}>
-      <DialogContent className="max-w-xl">
+      <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <MessageSquareWarning className="h-5 w-5 text-primary shrink-0" />

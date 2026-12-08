@@ -733,7 +733,7 @@ export function usePermissionsPage() {
     ];
     const sanitizeCsvCell = (val: unknown) => {
       const s = String(val ?? "");
-      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      const safe = /^(?:[\s]*[=+\-@]|[\t\r\n])/.test(s) ? `'${s}` : s;
       return `"${safe.replace(/"/g, '""')}"`;
     };
     const csv = csvRows.map((row) => row.map(sanitizeCsvCell).join(",")).join("\n");

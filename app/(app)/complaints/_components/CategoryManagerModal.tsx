@@ -117,7 +117,7 @@ export function CategoryManagerModal({
   return (
     <>
       <Dialog open onOpenChange={(o) => !o && !saving && onClose()}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent size="xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Layers className="h-5 w-5 text-primary shrink-0" />

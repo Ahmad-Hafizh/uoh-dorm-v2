@@ -1,92 +1,97 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { StatusBadge } from "@/components/shared/StatusBadge";
-import { CheckCircle2, Loader2, MapPin, Trash2 } from "lucide-react";
+import { DialogClose, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { X } from "lucide-react";
+import { ComplaintPriority, ComplaintStatus } from "../_lib/types";
 import { TicketDetailModalState } from "../_lib/useTicketDetailModal";
 
-const DATE_LOCALE: Record<string, string> = {
-  ar: "ar-SA",
-  en: "en-US",
+const PRIORITY_BADGE_CLASSES: Record<ComplaintPriority, string> = {
+  URGENT: "bg-rose-50 text-rose-600",
+  HIGH: "bg-amber-50 text-amber-700",
+  MEDIUM: "bg-blue-50 text-primary",
+  LOW: "bg-slate-100 text-slate-600",
 };
 
+const STATUS_BADGE_CLASSES: Record<ComplaintStatus, string> = {
+  PENDING: "bg-blue-50 text-primary",
+  ASSIGNED: "bg-sky-50 text-sky-700",
+  IN_PROGRESS: "bg-amber-50 text-amber-700",
+  RESOLVED: "bg-emerald-50 text-emerald-700",
+  REJECTED: "bg-rose-50 text-rose-600",
+};
+
+function getPriorityLabelKey(priority: ComplaintPriority): string {
+  switch (priority) {
+    case "URGENT":
+      return "priority_urgent";
+    case "HIGH":
+      return "priority_high";
+    case "MEDIUM":
+      return "priority_medium";
+    case "LOW":
+      return "priority_low";
+  }
+}
+
+function getStatusLabelKey(status: ComplaintStatus): string {
+  switch (status) {
+    case "PENDING":
+      return "status_pending";
+    case "ASSIGNED":
+      return "status_assigned";
+    case "IN_PROGRESS":
+      return "status_in_progress";
+    case "RESOLVED":
+      return "status_resolved";
+    case "REJECTED":
+      return "status_rejected";
+  }
+}
+
 export function TicketDetailHeader({ state }: { state: TicketDetailModalState }) {
-  const { ticket, t, lang, isStaff, isAdmin, markResolved, updatingTicket, setConfirmDeleteOpen } =
-    state;
-  const canMarkResolved =
-    ticket.status !== "RESOLVED" && (isStaff || ticket.status !== "REJECTED");
-  const locale = DATE_LOCALE[lang] ?? "en-US";
+  const { ticket, t, isStaff } = state;
 
   return (
-    <DialogHeader>
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3 pe-6">
-        <div className="min-w-0 flex-1 text-start">
-          <div className="mb-1.5 flex flex-wrap items-center gap-2">
-            <span
-              dir="ltr"
-              className="inline-block rounded-full bg-blue-50 px-2.5 py-0.5 font-mono text-xs font-bold text-primary tabular-nums"
-            >
+    <DialogHeader className="space-y-2 border-b border-slate-100 pb-3.5 text-start">
+      <div className="flex items-start justify-between gap-3">
+        {/* Stacked Ticket # over Issue Title (clean on narrow 390px mobile & desktop) */}
+        <div className="min-w-0 flex-1 space-y-0.5 text-start">
+          <DialogTitle className="type-section-title font-bold text-slate-900 tabular-nums">
+            <span dir="ltr" className="inline-block">
               {ticket.ticket_number}
             </span>
-            <StatusBadge
-              status={ticket.priority}
-              className={ticket.priority === "URGENT" ? "animate-pulse" : undefined}
-            />
-            <StatusBadge status={ticket.status} />
-          </div>
-          <DialogTitle className="text-lg text-slate-900">{ticket.title}</DialogTitle>
-          <DialogDescription asChild>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              {ticket.category_name && <span>{ticket.category_name}</span>}
-              {ticket.category_name && <span>·</span>}
-              <span dir="ltr" className="tabular-nums">
-                {new Date(ticket.created_at).toLocaleString(locale)}
-              </span>
-              {ticket.location_details && (
-                <>
-                  <span>·</span>
-                  <span className="inline-flex items-center gap-1 font-medium text-slate-700">
-                    <MapPin className="h-3 w-3 text-slate-400" />
-                    <span>{ticket.location_details}</span>
-                  </span>
-                </>
-              )}
-            </div>
+          </DialogTitle>
+          <DialogDescription className="truncate type-body font-normal text-slate-700">
+            {ticket.title}
           </DialogDescription>
         </div>
 
-        {/* Header Actions */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {canMarkResolved && (
-            <Button
-              size="sm"
-              onClick={markResolved}
-              disabled={updatingTicket}
-              className="gap-1.5 bg-emerald-600 text-white shadow-control hover:bg-emerald-700"
-            >
-              {updatingTicket ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <CheckCircle2 className="h-3.5 w-3.5" />
-              )}
-              <span>{t("mark_as_resolved")}</span>
-            </Button>
-          )}
-          {isAdmin && (
-            <Button
-              size="sm"
-              variant="pillSecondary"
-              onClick={() => setConfirmDeleteOpen(true)}
-              className="gap-1.5 border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-              data-testid="delete-ticket-btn"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>{t("delete")}</span>
-            </Button>
-          )}
-        </div>
+        <DialogClose
+          aria-label={t("close")}
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-slate-300"
+        >
+          <X className="h-5 w-5 stroke-[2]" />
+        </DialogClose>
       </div>
+
+      {/* Status & Priority badges for Student view (students don't have triage dropdowns) */}
+      {!isStaff && (
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          <span
+            className={`inline-flex h-6 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold ${PRIORITY_BADGE_CLASSES[ticket.priority]}`}
+          >
+            {ticket.priority === "URGENT" && (
+              <span className="h-1.5 w-1.5 rounded-full bg-rose-600" />
+            )}
+            <span>{t(getPriorityLabelKey(ticket.priority))}</span>
+          </span>
+          <span
+            className={`inline-flex h-6 items-center rounded-md px-2.5 text-xs font-semibold ${STATUS_BADGE_CLASSES[ticket.status]}`}
+          >
+            {t(getStatusLabelKey(ticket.status))}
+          </span>
+        </div>
+      )}
     </DialogHeader>
   );
 }

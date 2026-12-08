@@ -101,7 +101,7 @@ export function toMessageDto(m: MessageWithSender) {
 
 export type ComplaintWithRelations = Complaint & {
   category: { name: string };
-  student: { user: { name: string; email: string | null } };
+  student: { roomNumber?: string | null; user: { name: string; email: string | null } };
   assignedTo: { name: string } | null;
   _count?: { messages: number };
   messages?: MessageWithSender[];
@@ -121,6 +121,7 @@ export function toComplaintDto(c: ComplaintWithRelations, isStaff: boolean) {
     category_name: c.category.name,
     student_id: c.studentId,
     student_name: c.student.user.name,
+    student_room: c.student.roomNumber ?? null,
     ...(isStaff ? { student_email: c.student.user.email ?? undefined } : {}),
     assigned_to_id: c.assignedToId,
     assigned_to_name: c.assignedTo?.name ?? null,

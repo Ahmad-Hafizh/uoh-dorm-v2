@@ -30,6 +30,7 @@ export interface Complaint {
   category_name?: string;
   student_id: string;
   student_name: string;
+  student_room?: string | null;
   student_email?: string;
   assigned_to_id?: string | null;
   assigned_to_name?: string | null;

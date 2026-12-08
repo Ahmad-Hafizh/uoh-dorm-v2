@@ -17,7 +17,7 @@ export const GET = handle(async () => {
     orderBy: { createdAt: "desc" },
     include: {
       category: { select: { name: true } },
-      student: { select: { user: { select: { name: true, email: true } } } },
+      student: { select: { roomNumber: true, user: { select: { name: true, email: true } } } },
       assignedTo: { select: { name: true } },
       _count: {
         select: {
@@ -71,7 +71,7 @@ export const POST = handle(async (req: Request) => {
     },
     include: {
       category: { select: { name: true } },
-      student: { select: { user: { select: { name: true, email: true } } } },
+      student: { select: { roomNumber: true, user: { select: { name: true, email: true } } } },
       assignedTo: { select: { name: true } },
       _count: { select: { messages: { where: { isInternalNote: false } } } },
     },
