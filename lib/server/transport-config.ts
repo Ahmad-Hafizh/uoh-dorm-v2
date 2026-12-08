@@ -328,300 +328,327 @@ export interface FullTransportSetup {
   trips: TransportTripWithAssignments[];
 }
 
+const TRANSPORT_SETUP_ADVISORY_LOCK_KEY = 728194;
+
+const TRIP_ORDER_BY: Prisma.TransportTripOrderByWithRelationInput[] = [
+  { mode: "asc" },
+  { direction: "asc" },
+  { dayOfWeek: "asc" },
+  { specificDate: "asc" },
+  { departureMinute: "asc" },
+  { sortOrder: "asc" },
+];
+
+let pendingSetup: Promise<FullTransportSetup> | null = null;
+
+async function fetchFullTransportSetup(): Promise<{
+  config: TransportConfig | null;
+  zones: TransportZone[];
+  buses: TransportBus[];
+  trips: TransportTripWithAssignments[];
+}> {
+  const [config, zones, buses, trips] = await Promise.all([
+    prisma.transportConfig.findUnique({ where: { id: "default" } }),
+    prisma.transportZone.findMany({
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    }),
+    prisma.transportBus.findMany({
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    }),
+    prisma.transportTrip.findMany({
+      include: transportTripInclude,
+      orderBy: TRIP_ORDER_BY,
+    }),
+  ]);
+  return { config, zones, buses, trips };
+}
+
+async function runEnsureDefaultTransportSetup(): Promise<FullTransportSetup> {
+  // Fast path: when already seeded, return immediately without taking a DB lock
+  const current = await fetchFullTransportSetup();
+  const hasRegular = current.trips.some((t) => t.mode === "REGULAR");
+  const hasExam = current.trips.some((t) => t.mode === "EXAM");
+  if (
+    current.config &&
+    current.zones.length > 0 &&
+    current.buses.length > 0 &&
+    hasRegular &&
+    hasExam
+  ) {
+    return {
+      config: current.config,
+      zones: current.zones,
+      buses: current.buses,
+      trips: current.trips,
+    };
+  }
+
+  // Serialized seeding across all workers/serverless instances via PostgreSQL advisory xact lock
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRANSPORT_SETUP_ADVISORY_LOCK_KEY})`;
+
+      // 1. Singleton TransportConfig
+      await tx.transportConfig.upsert({
+        where: { id: "default" },
+        create: {
+          id: "default",
+          showBusScheduleToStudents: false,
+          showReturnWavesOnly: false,
+          enableBusCheckin: true,
+          activeMode: "REGULAR",
+          outboundCutoffMinute: DEFAULT_OUTBOUND_CUTOFF_MINUTE,
+          earlyReleaseMinDuration: DEFAULT_EARLY_RELEASE_MIN_DURATION,
+          examSessionCutoffMinute: DEFAULT_EXAM_SESSION_CUTOFF_MINUTE,
+        },
+        update: {},
+      });
+
+      // 2. Default Zones (only seed if table is empty)
+      let zones = await tx.transportZone.findMany({
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      });
+      if (zones.length === 0) {
+        await tx.transportZone.createMany({
+          data: DEFAULT_ZONES.map((z) => ({
+            code: z.code,
+            nameEn: z.nameEn,
+            nameAr: z.nameAr,
+            buildingAliases: [...z.buildingAliases],
+            isDefaultFallback: z.isDefaultFallback,
+            sortOrder: z.sortOrder,
+          })),
+          skipDuplicates: true,
+        });
+        zones = await tx.transportZone.findMany({
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        });
+      }
+
+      // 3. Default Buses (only seed if table is empty)
+      let buses = await tx.transportBus.findMany({
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      });
+      if (buses.length === 0) {
+        await tx.transportBus.createMany({
+          data: DEFAULT_BUSES.map((b) => ({ ...b })),
+        });
+        buses = await tx.transportBus.findMany({
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        });
+      }
+
+      const shariahZone = zones.find((z) => z.code === "SHARIAH_ADAB") ?? zones[0] ?? null;
+      const madinahZone =
+        zones.find((z) => z.code === "MADINAH_JAMIYYAH") ??
+        zones.find((z) => z.isDefaultFallback) ??
+        zones[1] ??
+        null;
+      const bus1 = buses[0] ?? null;
+      const bus2 = buses[1] ?? null;
+      const bus3 = buses[2] ?? null;
+
+      // 4. Default REGULAR Trips + Assignments (only seed if REGULAR trips are empty)
+      const regularCount = await tx.transportTrip.count({ where: { mode: "REGULAR" } });
+      if (regularCount === 0) {
+        const tripSpecs: Array<{
+          direction: TransportTrip["direction"];
+          departureMinute: number;
+          labelEn: string;
+          labelAr: string;
+          sortOrder: number;
+          assignments: Array<{ busId: string; zoneId: string | null }>;
+        }> = [
+          {
+            direction: "OUTBOUND",
+            departureMinute: 440, // 07:20
+            labelEn: "First Morning Departure",
+            labelAr: "الرحلة الصباحية الأولى",
+            sortOrder: 1,
+            assignments: [
+              ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
+              ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
+              ...(bus3 ? [{ busId: bus3.id, zoneId: madinahZone?.id ?? null }] : []),
+            ],
+          },
+          {
+            direction: "OUTBOUND",
+            departureMinute: 560, // 09:20
+            labelEn: "Second Morning Departure",
+            labelAr: "الرحلة الصباحية الثانية",
+            sortOrder: 2,
+            assignments: bus1 ? [{ busId: bus1.id, zoneId: null }] : [],
+          },
+          {
+            direction: "RETURN",
+            departureMinute: 720, // 12:00
+            labelEn: "Return Wave 12:00",
+            labelAr: "موجة العودة 12:00",
+            sortOrder: 3,
+            assignments: [
+              ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
+              ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
+            ],
+          },
+          {
+            direction: "RETURN",
+            departureMinute: 780, // 13:00
+            labelEn: "Return Wave 13:00",
+            labelAr: "موجة العودة 13:00",
+            sortOrder: 4,
+            assignments: [
+              ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
+              ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
+            ],
+          },
+          {
+            direction: "RETURN",
+            departureMinute: 900, // 15:00
+            labelEn: "Return Wave 15:00",
+            labelAr: "موجة العودة 15:00",
+            sortOrder: 5,
+            assignments: bus1 ? [{ busId: bus1.id, zoneId: null }] : [],
+          },
+        ];
+
+        for (const spec of tripSpecs) {
+          await tx.transportTrip.create({
+            data: {
+              mode: "REGULAR",
+              direction: spec.direction,
+              dayOfWeek: null,
+              specificDate: null,
+              departureMinute: spec.departureMinute,
+              labelEn: spec.labelEn,
+              labelAr: spec.labelAr,
+              isActive: true,
+              sortOrder: spec.sortOrder,
+              ...(spec.assignments.length > 0
+                ? {
+                    assignments: {
+                      create: spec.assignments.map((a) => ({
+                        busId: a.busId,
+                        zoneId: a.zoneId,
+                      })),
+                    },
+                  }
+                : {}),
+            },
+          });
+        }
+      }
+
+      // 5. Default EXAM Trips + Assignments (only seed if EXAM trips are empty)
+      const examCount = await tx.transportTrip.count({ where: { mode: "EXAM" } });
+      if (examCount === 0) {
+        const examSpecs: Array<{
+          direction: TransportTrip["direction"];
+          departureMinute: number;
+          labelEn: string;
+          labelAr: string;
+          sortOrder: number;
+          assignments: Array<{ busId: string; zoneId: string | null }>;
+        }> = [
+          {
+            direction: "OUTBOUND",
+            departureMinute: 480, // 08:00
+            labelEn: "Session 1 Departure",
+            labelAr: "ذهاب الفترة الأولى",
+            sortOrder: 1,
+            assignments: [
+              ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
+              ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
+            ],
+          },
+          {
+            direction: "OUTBOUND",
+            departureMinute: 700, // 11:40
+            labelEn: "Session 2 Departure",
+            labelAr: "ذهاب الفترة الثانية",
+            sortOrder: 2,
+            assignments: [
+              ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
+              ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
+            ],
+          },
+          {
+            direction: "RETURN",
+            departureMinute: 660, // 11:00
+            labelEn: "Session 1 Return",
+            labelAr: "عودة الفترة الأولى",
+            sortOrder: 3,
+            assignments: [
+              ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
+              ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
+            ],
+          },
+          {
+            direction: "RETURN",
+            departureMinute: 900, // 15:00
+            labelEn: "Session 2 Return",
+            labelAr: "عودة الفترة الثانية",
+            sortOrder: 4,
+            assignments: [
+              ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
+              ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
+            ],
+          },
+        ];
+
+        for (const spec of examSpecs) {
+          await tx.transportTrip.create({
+            data: {
+              mode: "EXAM",
+              direction: spec.direction,
+              dayOfWeek: null,
+              specificDate: null,
+              departureMinute: spec.departureMinute,
+              labelEn: spec.labelEn,
+              labelAr: spec.labelAr,
+              isActive: true,
+              sortOrder: spec.sortOrder,
+              ...(spec.assignments.length > 0
+                ? {
+                    assignments: {
+                      create: spec.assignments.map((a) => ({
+                        busId: a.busId,
+                        zoneId: a.zoneId,
+                      })),
+                    },
+                  }
+                : {}),
+            },
+          });
+        }
+      }
+    },
+    { maxWait: 10000, timeout: 20000 },
+  );
+
+  const fresh = await fetchFullTransportSetup();
+  return {
+    config: fresh.config!,
+    zones: fresh.zones,
+    buses: fresh.buses,
+    trips: fresh.trips,
+  };
+}
+
 /**
  * Idempotently ensures default TransportConfig, TransportZones (2), TransportBuses (3),
- * and REGULAR TransportTrips (5 + practical default assignments) exist when tables are empty.
+ * REGULAR TransportTrips (5), and EXAM TransportTrips (4) exist when tables are empty.
+ * Protected against parallel race conditions by both an in-flight module promise lock and
+ * a PostgreSQL transaction advisory lock (`pg_advisory_xact_lock`).
  */
 export async function ensureDefaultTransportSetup(): Promise<FullTransportSetup> {
-  // 1. Singleton TransportConfig
-  const config = await prisma.transportConfig.upsert({
-    where: { id: "default" },
-    create: {
-      id: "default",
-      showBusScheduleToStudents: false,
-      showReturnWavesOnly: false,
-      enableBusCheckin: true,
-      activeMode: "REGULAR",
-      outboundCutoffMinute: DEFAULT_OUTBOUND_CUTOFF_MINUTE,
-      earlyReleaseMinDuration: DEFAULT_EARLY_RELEASE_MIN_DURATION,
-      examSessionCutoffMinute: DEFAULT_EXAM_SESSION_CUTOFF_MINUTE,
-    },
-    update: {},
-  });
-
-  // 2. Default Zones (only seed if table is empty)
-  let zones = await prisma.transportZone.findMany({
-    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-  });
-  if (zones.length === 0) {
-    await prisma.transportZone.createMany({
-      data: DEFAULT_ZONES.map((z) => ({
-        code: z.code,
-        nameEn: z.nameEn,
-        nameAr: z.nameAr,
-        buildingAliases: [...z.buildingAliases],
-        isDefaultFallback: z.isDefaultFallback,
-        sortOrder: z.sortOrder,
-      })),
-      skipDuplicates: true,
-    });
-    zones = await prisma.transportZone.findMany({
-      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-    });
+  if (pendingSetup) {
+    return pendingSetup;
   }
-
-  // 3. Default Buses (only seed if table is empty)
-  let buses = await prisma.transportBus.findMany({
-    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+  const run = runEnsureDefaultTransportSetup().finally(() => {
+    if (pendingSetup === run) {
+      pendingSetup = null;
+    }
   });
-  if (buses.length === 0) {
-    await prisma.$transaction(async (tx) => {
-      const existingCount = await tx.transportBus.count();
-      if (existingCount > 0) return;
-      await tx.transportBus.createMany({
-        data: DEFAULT_BUSES.map((b) => ({ ...b })),
-      });
-    });
-    buses = await prisma.transportBus.findMany({
-      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-    });
-  }
-
-  // 4. Default REGULAR Trips + Assignments (only seed if REGULAR trips are empty)
-  let trips = await prisma.transportTrip.findMany({
-    include: transportTripInclude,
-    orderBy: [
-      { mode: "asc" },
-      { direction: "asc" },
-      { dayOfWeek: "asc" },
-      { departureMinute: "asc" },
-      { sortOrder: "asc" },
-    ],
-  });
-
-  const hasRegularTrips = trips.some((t) => t.mode === "REGULAR");
-  if (!hasRegularTrips) {
-    const shariahZone = zones.find((z) => z.code === "SHARIAH_ADAB") ?? zones[0] ?? null;
-    const madinahZone =
-      zones.find((z) => z.code === "MADINAH_JAMIYYAH") ??
-      zones.find((z) => z.isDefaultFallback) ??
-      zones[1] ??
-      null;
-    const bus1 = buses[0] ?? null;
-    const bus2 = buses[1] ?? null;
-    const bus3 = buses[2] ?? null;
-
-    await prisma.$transaction(async (tx) => {
-      const regularCount = await tx.transportTrip.count({ where: { mode: "REGULAR" } });
-      if (regularCount > 0) return;
-
-      const tripSpecs: Array<{
-        direction: TransportTrip["direction"];
-        departureMinute: number;
-        labelEn: string;
-        labelAr: string;
-        sortOrder: number;
-        assignments: Array<{ busId: string; zoneId: string | null }>;
-      }> = [
-        {
-          direction: "OUTBOUND",
-          departureMinute: 440, // 07:20
-          labelEn: "First Morning Departure",
-          labelAr: "الرحلة الصباحية الأولى",
-          sortOrder: 1,
-          assignments: [
-            ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
-            ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
-            ...(bus3 ? [{ busId: bus3.id, zoneId: madinahZone?.id ?? null }] : []),
-          ],
-        },
-        {
-          direction: "OUTBOUND",
-          departureMinute: 560, // 09:20
-          labelEn: "Second Morning Departure",
-          labelAr: "الرحلة الصباحية الثانية",
-          sortOrder: 2,
-          assignments: bus1 ? [{ busId: bus1.id, zoneId: null }] : [],
-        },
-        {
-          direction: "RETURN",
-          departureMinute: 720, // 12:00
-          labelEn: "Return Wave 12:00",
-          labelAr: "موجة العودة 12:00",
-          sortOrder: 3,
-          assignments: [
-            ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
-            ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
-          ],
-        },
-        {
-          direction: "RETURN",
-          departureMinute: 780, // 13:00
-          labelEn: "Return Wave 13:00",
-          labelAr: "موجة العودة 13:00",
-          sortOrder: 4,
-          assignments: [
-            ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
-            ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
-          ],
-        },
-        {
-          direction: "RETURN",
-          departureMinute: 900, // 15:00
-          labelEn: "Return Wave 15:00",
-          labelAr: "موجة العودة 15:00",
-          sortOrder: 5,
-          assignments: bus1 ? [{ busId: bus1.id, zoneId: null }] : [],
-        },
-      ];
-
-      for (const spec of tripSpecs) {
-        await tx.transportTrip.create({
-          data: {
-            mode: "REGULAR",
-            direction: spec.direction,
-            departureMinute: spec.departureMinute,
-            labelEn: spec.labelEn,
-            labelAr: spec.labelAr,
-            isActive: true,
-            sortOrder: spec.sortOrder,
-            ...(spec.assignments.length > 0
-              ? {
-                  assignments: {
-                    create: spec.assignments.map((a) => ({
-                      busId: a.busId,
-                      zoneId: a.zoneId,
-                    })),
-                  },
-                }
-              : {}),
-          },
-        });
-      }
-    });
-
-    trips = await prisma.transportTrip.findMany({
-      include: transportTripInclude,
-      orderBy: [
-        { mode: "asc" },
-        { direction: "asc" },
-        { dayOfWeek: "asc" },
-        { specificDate: "asc" },
-        { departureMinute: "asc" },
-        { sortOrder: "asc" },
-      ],
-    });
-  }
-
-  // 5. Default EXAM Trips + Assignments (only seed if EXAM trips are empty)
-  const hasExamTrips = trips.some((t) => t.mode === "EXAM");
-  if (!hasExamTrips) {
-    const shariahZone = zones.find((z) => z.code === "SHARIAH_ADAB") ?? zones[0] ?? null;
-    const madinahZone =
-      zones.find((z) => z.code === "MADINAH_JAMIYYAH") ??
-      zones.find((z) => z.isDefaultFallback) ??
-      zones[1] ??
-      null;
-    const bus1 = buses[0] ?? null;
-    const bus2 = buses[1] ?? null;
-
-    await prisma.$transaction(async (tx) => {
-      const examCount = await tx.transportTrip.count({ where: { mode: "EXAM" } });
-      if (examCount > 0) return;
-
-      const examSpecs: Array<{
-        direction: TransportTrip["direction"];
-        departureMinute: number;
-        labelEn: string;
-        labelAr: string;
-        sortOrder: number;
-        assignments: Array<{ busId: string; zoneId: string | null }>;
-      }> = [
-        {
-          direction: "OUTBOUND",
-          departureMinute: 480, // 08:00
-          labelEn: "Session 1 Departure",
-          labelAr: "ذهاب الفترة الأولى",
-          sortOrder: 1,
-          assignments: [
-            ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
-            ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
-          ],
-        },
-        {
-          direction: "OUTBOUND",
-          departureMinute: 700, // 11:40
-          labelEn: "Session 2 Departure",
-          labelAr: "ذهاب الفترة الثانية",
-          sortOrder: 2,
-          assignments: [
-            ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
-            ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
-          ],
-        },
-        {
-          direction: "RETURN",
-          departureMinute: 660, // 11:00
-          labelEn: "Session 1 Return",
-          labelAr: "عودة الفترة الأولى",
-          sortOrder: 3,
-          assignments: [
-            ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
-            ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
-          ],
-        },
-        {
-          direction: "RETURN",
-          departureMinute: 900, // 15:00
-          labelEn: "Session 2 Return",
-          labelAr: "عودة الفترة الثانية",
-          sortOrder: 4,
-          assignments: [
-            ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
-            ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
-          ],
-        },
-      ];
-
-      for (const spec of examSpecs) {
-        await tx.transportTrip.create({
-          data: {
-            mode: "EXAM",
-            direction: spec.direction,
-            dayOfWeek: null,
-            specificDate: null,
-            departureMinute: spec.departureMinute,
-            labelEn: spec.labelEn,
-            labelAr: spec.labelAr,
-            isActive: true,
-            sortOrder: spec.sortOrder,
-            ...(spec.assignments.length > 0
-              ? {
-                  assignments: {
-                    create: spec.assignments.map((a) => ({
-                      busId: a.busId,
-                      zoneId: a.zoneId,
-                    })),
-                  },
-                }
-              : {}),
-          },
-        });
-      }
-    });
-
-    trips = await prisma.transportTrip.findMany({
-      include: transportTripInclude,
-      orderBy: [
-        { mode: "asc" },
-        { direction: "asc" },
-        { dayOfWeek: "asc" },
-        { specificDate: "asc" },
-        { departureMinute: "asc" },
-        { sortOrder: "asc" },
-      ],
-    });
-  }
-
-  return { config, zones, buses, trips };
+  pendingSetup = run;
+  return run;
 }

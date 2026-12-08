@@ -16,7 +16,7 @@
 Menyediakan platform manajemen asrama mahasiswa internasional terpadu yang sepenuhnya berbasis **API + PostgreSQL (Neon)** untuk mengelola data kependudukan mahasiswa, validitas dokumen (Paspor & Iqomah/Visa Pelajar), layanan permintaan dokumen resmi (*Watsa'iq*), perizinan keluar/cuti (*Permissions*) dengan verifikasi geofence GPS, tiket pengaduan/helpdesk (*Complaints*), pengumuman (*Announcements*) dengan bukti baca (*read receipts*), serta formulir digital & presensi QR/GPS (*Forms*).
 
 ### Peningkatan Arsitektur `v1` → `v2`
-- **100% API + PostgreSQL (Tanpa Demo JSON Store / Dual-Write):** Menghapus total arsitektur hybrid Hono JSON store dan bridge cookie `demo_user` dari `v1`; seluruh 77 route API membaca dan menulis langsung ke Neon PostgreSQL melalui **Prisma v7 (`7.10.1`)** dan `@prisma/adapter-pg`.
+- **100% API + PostgreSQL (Tanpa Demo JSON Store / Dual-Write):** Menghapus total arsitektur hybrid Hono JSON store dan bridge cookie `demo_user` dari `v1`; seluruh 86 route API membaca dan menulis langsung ke Neon PostgreSQL melalui **Prisma v7 (`7.10.1`)** dan `@prisma/adapter-pg`.
 - **Autentikasi & Otorisasi Kuat (Better Auth `1.7.26`):** Login dual-identifier (`username` digit University ID untuk mahasiswa, `email` untuk staf/admin), karantina wajib ganti password awal (`mustChangePassword`), dan verifikasi sesi langsung ke database (`disableCookieCache: true`) pada setiap endpoint API.
 - **Pluggable File Storage:** Metadata terpusat di tabel `FileRecord` dengan adapter `local` atau `gdrive`, verifikasi *magic bytes*, kuota penyimpanan per mahasiswa, kontrol akses anti-IDOR, dan pembersihan otomatis file yang tidak lagi direferensikan.
 - **Unified Documents Catalog + Student Vault:** Katalog tipe dokumen terpadu untuk dokumen milik mahasiswa maupun layanan pengajuan dokumen resmi, dengan *auto-delivery* ke vault saat permintaan `COMPLETED` dan partial unique index PostgreSQL untuk mencegah permintaan duplikat aktif.
@@ -76,8 +76,10 @@ Role disimpan dalam huruf besar di basis data (`Role`: `ADMIN`, `STAFF`, `STUDEN
 | Student Schedule — Inspeksi Staf (`GET /api/schedules/[studentId]`) | ✅ | ✅ | ❌ (`403`) | ❌ (`401`) |
 | Campus Day Overrides / *Ta'liq Dirosah* (`GET /api/schedules/overrides` / `POST`, `DELETE /api/schedules/overrides/[id]`) | ✅ / ✅ | ✅ / ✅ | ✅ / ❌ (`403`) | ❌ (`401`) |
 | Master Armada, Zona & Trip Transport (`GET /api/transport/config`, `zones`, `buses`, `trips` / Mutasi `POST/PATCH/DELETE`) | ✅ / ✅ | ✅ / ❌ (`403`) | ❌ (`403`) | ❌ (`401`) |
-| Papan Jadwal Bus Mahasiswa (`GET /api/transport/board`) | ✅ | ✅ | ✅ (patuhi toggle `showBusScheduleToStudents`) | ❌ (`401`) |
+| Papan Jadwal Bus Mahasiswa (`GET /api/transport/board`) | ✅ | ✅ | ✅ (patuhi toggle `showBusScheduleToStudents` + `nextExam`) | ❌ (`401`) |
 | Transport Analytics & Excel Export (`GET /api/schedules/transport-analytics`, `.../export`) | ✅ | ✅ | ❌ (`403`) | ❌ (`401`) |
+| Exam Master & Bulk Import (`GET/POST /api/exams/master`, `[id]`, `template`, `import`, `GET /api/exams/transport-analytics`, `.../export`) | ✅ | ✅ | ❌ (`403`) | ❌ (`401`) |
+| Student Exams & Overrides (`GET /api/exams/me`, `PUT /api/exams/me/overrides`, `DELETE .../overrides/[id]`) | ❌ (`403`) | ❌ (`403`) | ✅ (session-only, anti-IDOR) | ❌ (`401`) |
 
 ---
 
@@ -108,8 +110,8 @@ Perlindungan halaman optimistik ditangani oleh `proxy.ts` (bukan batas keamanan 
 | `/forms/[id]/responses` | `app/(app)/forms/[id]/responses/page.tsx` | `ADMIN`, `STAFF` | Tabel respons, grafik ringkasan, daftar *non-responders*, manual entry, cetak laporan A4, export `.xlsx` & `.csv` |
 | `/f/[id]` | `app/f/[id]/page.tsx` | Public / All Auth | Halaman pengisian publik/QR, verifikasi GPS geofence, tampilan kuota penuh, upload file (`file` field), dan edit respons mahasiswa |
 | `/profile` | `app/(app)/profile/page.tsx` | All Auth | Profil & status akun mahasiswa (tunduk pada `ProfileEditPolicy`), serta perubahan password mandiri |
-| `/schedule` | `app/(app)/schedule/page.tsx` | `STUDENT` (`ADMIN`/`STAFF` → `/transport`) | Jadwal kuliah mingguan mahasiswa, impor PDF UoH dual-format (Banner 9 SSB & Classic), input manual, toggle `needsTransport`, arsip PDF, dan export `.ics` reminder |
-| `/transport` | `app/(app)/transport/page.tsx` | `ADMIN`, `STAFF` (`STUDENT` → `/schedule`) | Analitik permintaan bus mingguan & per tanggal (integrasi izin `APPROVED`/`ACTIVE`), estimator armada, drill-down gelombang, kepatuhan mahasiswa, export Excel 4 sheet, dan manajemen `AcademicTerm` (`ADMIN`) |
+| `/schedule` | `app/(app)/schedule/page.tsx` | `STUDENT` (`ADMIN`/`STAFF` → `/transport`) | Segmented tabs *Class Timetable* & *My Exams* (`?tab=exams`): impor PDF UoH dual-format (Banner 9 SSB iOS/Desktop & Classic), input manual, toggle `needsTransport`, arsip PDF, export kalender kelas & ujian (`.ics`), serta resolver bentrok *Ta'arudh* 1-klik |
+| `/transport` | `app/(app)/transport/page.tsx` | `ADMIN`, `STAFF` (`STUDENT` → `/schedule`) | Switcher mode `REGULAR` ↔ `EXAM`, analitik permintaan bus mingguan/per tanggal & 4 slot ujian (`08:00`, `11:00`, `11:40`, `15:00`), tab *Exam Master* (template & import Excel/CSV), auto-suggest armada, kepatuhan, *Ta'liq Dirosah*, export Excel, & manajemen `AcademicTerm` (`ADMIN`) |
 
 ---
 
@@ -209,7 +211,7 @@ Perlindungan halaman optimistik ditangani oleh `proxy.ts` (bukan batas keamanan 
 ### 4.11 Class Schedules, UoH PDF Import & Bus Transport Analytics (`/schedule`, `/transport`)
 - **Semester Akademik (`AcademicTerm`):** Dikelola oleh `ADMIN` melalui tab *Academic Terms* di `/transport`. Partial unique index PostgreSQL `academic_term_single_active_unique` menjamin paling banyak 1 semester aktif secara atomik; semester aktif atau yang masih memiliki jadwal mahasiswa tidak dapat dihapus (`409 Conflict`). Admin juga dapat menerbitkan pengumuman kategori `TRANSPORT` (*Announce Schedule Collection*) langsung via `POST /api/announcements`.
 - **Dual-Format UoH PDF Parser (`lib/schedule/pdf-parser.ts`, `POST /api/schedules/parse-pdf`):** Menggunakan `unpdf` (serverless-safe, `serverExternalPackages: ["unpdf"]`, maksimal 5 halaman, <= 2 MB, verifikasi magic bytes `%PDF-`, rate limit 10 req / 5 menit per user) dengan ekstraksi koordinat `(x, y)`:
-  - **Model A (`PDF_SSB_DETAIL` — Banner 9 SSB `reg.uoh.edu.sa`):** Berhenti sebelum ringkasan total jam / halaman visual grid (`هذا عرض عام لجدولك`), memecah multi-block pertemuan per CRN, mendisambiguasi rentang jam 12-jam Arab/RTL (`parseArabic12hRange`), dan memetakan 3 segmen lokasi (`campus`, `building`, `room`).
+  - **Model A (`PDF_SSB_DETAIL` — Banner 9 SSB `reg.uoh.edu.sa`):** Mendukung cetakan Desktop maupun iOS `Quartz PDFContext` (Arab RTL maupun Inggris LTR, termasuk deteksi otomatis tanpa header URL, perbaikan urutan token RTL, normalisasi pemisah waktu Arab, & pemetaan nomor gedung/ruang). Berhenti sebelum ringkasan total jam / halaman visual grid (`هذا عرض عام لجدولك`), memecah multi-block pertemuan per CRN, mendisambiguasi rentang jam 12-jam Arab/RTL (`parseArabic12hRange`), dan memetakan 3 segmen lokasi (`campus`, `building`, `room`).
   - **Model B (`PDF_CLASSIC_GRID` — Banner Classic `ssome.uoh.edu.sa`):** Memetakan 7 kolom hari berbasis koordinat `x`, cross-check `studentUniversityId` (`UNIVERSITY_ID_MISMATCH`), dan tetap mempertahankan baris tanpa centang terbaca dengan `needsReview: true` (`ROW_MISSING_DAY`) agar mahasiswa dapat melengkapi sebelum simpan.
 - **Halaman `/schedule` & Dialog *Add to Calendar* Fleksibel (`lib/schedule/ics.ts`, `CalendarExportDialog`):** Grid mingguan responsif (Minggu–Kamis otomatis meluas ke Jumat/Sabtu bila ada sesi) dengan deteksi overlap non-blocking, dialog import 2 langkah (Upload → Review editable → Simpan atomik + arsip `FileRecord` `kind: "schedule"`), tambah/edit kelas manual, toggle `needsTransport`, serta dialog **Add to Calendar / إضافة إلى التقويم** dengan toggle alarm (`VALARM` opsional + pilihan `10m`/`15m`/`30m`/`1h`), filter kelas daring (`includeOnline` + prefix `[Online]`), detail dosen/CRN (`includeDetails`), dan `UID` deterministik + `SEQUENCE` agar impor ulang tidak menggandakan event di Apple Calendar / Google Calendar / Outlook.
 - **Master Armada, Zona, Variasi Rute Per Hari & Auto-Suggest (`/transport?tab=fleet`, `lib/server/transport-config.ts`, `lib/schedule/transport-auto-suggest.ts`):**
@@ -222,7 +224,12 @@ Perlindungan halaman optimistik ditangani oleh `proxy.ts` (bukan batas keamanan 
   2. **Lapis 2 — `ScheduleEntryException` (*Ilgho* / *Online 1 Hari*):** Mahasiswa dapat melaporkan pembatalan (`CANCELLED`) atau pemindahan daring sementara (`ONLINE`) untuk satu tanggal kalender tertentu melalui `POST /api/schedules/me/exceptions` (anti-IDOR + validasi kecocokan hari dalam `Asia/Riyadh`) dan menghapusnya via `DELETE /api/schedules/me/exceptions/[id]`. Hanya memengaruhi mode `DATE` (menggeser jam berangkat/pulang efektif hari itu tanpa mengubah pola `WEEKLY`).
   3. **Lapis 3 — `CampusDayOverride` (*Ta'liq Dirosah*):** `ADMIN`/`STAFF` dapat menjadwalkan penangguhan (`SUSPENDED`) atau pengalihan daring (`ONLINE_ONLY`) untuk seluruh kampus (`building = null`) maupun gedung tertentu via `/transport` (tab *Weather & Campus Overrides* + tombol *Quick Preset: Weather Suspension* + opsi publikasi otomatis ke `POST /api/announcements`). Override aktif menurunkan kebutuhan bus pada mode `DATE` (hingga 0 untuk seluruh kampus), tampil sebagai banner di `/schedule`, `/transport`, Student Dashboard, kartu `AdminTransportSummaryCard`, serta baris metadata di Sheet 1 export Excel.
 - **Analitik Bus v2 Admin/Staff (`/transport`, `lib/server/transport-analytics.ts`):** Memakai konfigurasi master armada & trip dari DB sebagai default (plus *What-If Simulation* sementara dengan reset ke konfigurasi tersimpan), memetakan **Outbound 2 Trip Tetap** (`< 10:00` → `07:20`, `>= 10:00` → `09:20`), memecah permintaan per zona (`zoneBreakdown` + filter `?zoneId=`), menyandingkan `assignedBuses` vs kebutuhan kursi, menghitung **Lapis Pasif Early-Release Spillover** (`potentialEarlyReleaseCount` untuk kelas berdurasi `>= 150m` seperti kelas 3 jam), dan mengintegrasikan **Lapis Aktif `StudentBusCheckin`** (`NOT_RIDING` / `EARLY_RETURN`) khusus mode `DATE` bersama `Permission` `APPROVED`/`ACTIVE`, `ScheduleEntryException`, dan `CampusDayOverride`. Export Excel 4 worksheet (`Summary & Waves` + kolom *Potential Early* & metadata check-in/override, `Weekly Matrix`, `Student Roster` + kolom *Zone*, `Missing Schedules`) berangka numerik asli.
-- **Integrasi Dashboard & Direktori:** Student Dashboard (`/`) menampilkan quick action `/schedule`, slim alert *Ta'liq Dirosah* bila ada override hari ini, slim alert bila semester aktif belum punya jadwal, dan `TodayClassWidget` berbasis waktu `Asia/Riyadh` (otomatis menandai kelas `Online` dan melewati sesi `CANCELLED`/`SUSPENDED` hari ini). Admin Dashboard (`/`) menampilkan `AdminTransportSummaryCard` (kepatuhan, puncak bus hari ini, & badge *Ta'liq Dirosah* bila aktif) dengan tautan langsung ke `/transport?tab=waves` dan `/transport?tab=compliance&filter=missing`. `StudentQuickViewDrawer` (`/students`) menampilkan ringkasan jadwal Minggu–Kamis mahasiswa.
+- **Mode Ujian Akhir Semester (`EXAM`) — Hybrid Master + Override, Resolver *Ta'arudh*, & 4 Slot Bus Ujian (`lib/schedule/exam-validation.ts`, `lib/schedule/exam-engine.ts`, `lib/server/exams.ts`, `lib/server/exam-import.ts`):**
+  - **Hybrid Architecture:** `ADMIN` & `STAFF` mengelola jadwal ujian resmi fakultas (`ExamMasterEntry`, slot `REGULAR` & `TAARUDH`) melalui tab **Exam Master** di `/transport` (termasuk *Download Excel Template*, bulk import `.xlsx`/`.csv` 2 langkah *preview* + *confirm* dengan normalisasi kode mata kuliah otomatis seperti `SHAR 203` / `shar-203` → `SHAR203`, serta CRUD manual). Sistem otomatis mencocokkan jadwal ujian terhadap mata kuliah di `StudentSchedule` setiap mahasiswa.
+  - **Personal Overrides & 1-Klik Resolver *Ta'arudh* (`/schedule?tab=exams`, `MyExamsTab`):** Mahasiswa melihat seluruh ujian hasil auto-match pada tab **My Exams** (selalu tersedia bahkan saat transportasi masih dalam mode `REGULAR`), lengkap dengan deteksi bentrok waktu otomatis (`hasConflict`), banner resolver 1-klik **Move to Ta'arudh Slot** (`USE_TAARUDH_MASTER`), penetapan tanggal/ruang kustom (`CUSTOM_DATE`), penandaan mata kuliah tanpa ujian tulis (`NO_EXAM`), penambahan ujian ekstra di luar PDF, rekomendasi jam bus asrama per ujian, serta dialog **Add Exams to Calendar** (`ExamCalendarExportDialog` + `buildExamsIcsWithStats` single-date `Asia/Riyadh` tanpa `RRULE`, opsi alarm `15m`/`1h`/`1d` `-P1D`, filter online, dan `UID` deterministik).
+  - **4 Slot Bus Ujian & Aturan *Stay Between Sessions* (`/transport`, `ExamDispatchTab`):** Saat `TransportConfig.activeMode === "EXAM"`, `/transport` menampilkan *Exam Dispatch* dengan chip tanggal ujian kronologis, 4 slot bus harian (**Session 1:** `08:00` Berangkat → `11:00` Pulang; **Session 2:** `11:40` Berangkat → `15:00` Pulang; ambang sesi default `12:00` dapat dikonfigurasi via `examSessionCutoffMinute`), variasi rute per tanggal (`TransportTrip.specificDate`), auto-suggest armada per tanggal ujian, dan export Excel 4 sheet (`Exam Summary`, `All Exam Dates`, `Student Exam Roster`, `Unscheduled & Conflicts`). Mahasiswa yang memiliki 2 ujian tatap muka di Sesi 1 & Sesi 2 pada tanggal sama **tidak** dihitung pada pulang `11:00` maupun berangkat `11:40`—hanya berangkat `08:00` (zona ujian 1) dan pulang `15:00` (zona ujian 2) dan dicatat pada panel *Staying on Campus Between Sessions*. Mahasiswa dengan ujian daring saja, izin keluar `APPROVED`/`ACTIVE`, atau check-in `NOT_RIDING` otomatis dikeluarkan dari beban kursi. Selama mode `REGULAR` di minggu *Ta'arudh*, banner ringkas menampilkan daftar mahasiswa yang memiliki ujian *Ta'arudh* hari itu (`taarudhExamsToday`).
+  - **Student Dashboard (`StudentBusBoardCard`):** Menampilkan kartu ringkas **Next Final Exam** bila ada ujian mendatang dalam `<= 7 hari` atau saat `activeMode === "EXAM"` (termasuk jam keberangkatan bus ujian dan tautan `My Exams →`), serta mengganti judul papan bus menjadi **Exam Bus Schedule** dengan `examNoticeEn`/`examNoticeAr` dan 4 jadwal bus ujian saat mode `EXAM` aktif.
+- **Integrasi Dashboard & Direktori:** Student Dashboard (`/`) menampilkan quick action `/schedule`, slim alert *Ta'liq Dirosah* bila ada override hari ini, slim alert bila semester aktif belum punya jadwal, kartu *Next Final Exam*, `StudentBusBoardCard`, dan `TodayClassWidget` berbasis waktu `Asia/Riyadh` (otomatis menandai kelas `Online` dan melewati sesi `CANCELLED`/`SUSPENDED` hari ini). Admin Dashboard (`/`) menampilkan `AdminTransportSummaryCard` (kepatuhan, puncak bus hari ini, & badge *Ta'liq Dirosah* bila aktif) dengan tautan langsung ke `/transport?tab=waves` dan `/transport?tab=compliance&filter=missing`. `StudentQuickViewDrawer` (`/students`) menampilkan ringkasan jadwal Minggu–Kamis mahasiswa.
 
 ---
 
@@ -230,7 +237,7 @@ Perlindungan halaman optimistik ditangani oleh `proxy.ts` (bukan batas keamanan 
 
 Seluruh model didefinisikan pada `prisma/schema.prisma` dengan generator Prisma v7 (`provider = "prisma-client"`, output `../prisma/generated/prisma`) dan konfigurasi CLI di `prisma7.config.ts`.
 
-### Enums (18)
+### Enums (20)
 - `Role`: `ADMIN`, `STAFF`, `STUDENT`
 - `ResidenceStatus`: `INSIDE_SAKAN`, `OUTSIDE_SAKAN`
 - `AcademicStatus`: `ACTIVE`, `ON_LEAVE`
@@ -249,8 +256,10 @@ Seluruh model didefinisikan pada `prisma/schema.prisma` dengan generator Prisma 
 - `TransportScheduleMode`: `REGULAR`, `EXAM`
 - `TransportTripDirection`: `OUTBOUND`, `RETURN`
 - `StudentBusCheckinStatus`: `NOT_RIDING`, `EARLY_RETURN`
+- `ExamSlotType`: `REGULAR`, `TAARUDH`
+- `StudentExamOverrideMode`: `USE_TAARUDH_MASTER`, `CUSTOM_DATE`, `NO_EXAM`
 
-### Models (31 — 28 Domain + 3 Better Auth)
+### Models (33 — 30 Domain + 3 Better Auth)
 
 | Model (`@@map`) | Kunci & Relasi Utama | Catatan & Constraint Khusus |
 | :--- | :--- | :--- |
@@ -274,18 +283,20 @@ Seluruh model didefinisikan pada `prisma/schema.prisma` dengan generator Prisma 
 | `ScheduleEntry` (`schedule_entry`) | PK `id`; FK `scheduleId (Cascade)`; 1:N `ScheduleEntryException` | `isOnline Boolean @default(false)`; **Check Constraint SQL:** `schedule_entry_valid_minutes_check` (`0 <= startMinute < 1440`, `startMinute < endMinute <= 1440`); index `[scheduleId, dayOfWeek]`, `[dayOfWeek, startMinute]`, `[dayOfWeek, endMinute]`, `[building]` |
 | `ScheduleEntryException` (`schedule_entry_exception`) | PK `id`; FK `entryId → ScheduleEntry (Cascade)` | `date @db.Date`, `type` (`CANCELLED` / `ONLINE`), `reason?`; unique `[entryId, date]`; index `[date]` |
 | `CampusDayOverride` (`campus_day_override`) | PK `id`; FK `termId → AcademicTerm (Cascade)`, `createdById → User (SetNull)` | `date @db.Date`, `type` (`SUSPENDED` / `ONLINE_ONLY`), `building?` (`null` = seluruh kampus), `titleEn`, `titleAr`, `notes?`; index `[termId, date]`, `[date]` |
-| `TransportConfig` (`transport_config`) | Singleton PK `id = "default"` | `showBusScheduleToStudents` (`false`), `showReturnWavesOnly` (`false`), `enableBusCheckin` (`true`), `activeMode` (`REGULAR`/`EXAM`), `outboundCutoffMinute` (`600`), `earlyReleaseMinDuration` (`150`), `noticeEn?`, `noticeAr?` |
-| `TransportZone` (`transport_zone`) | PK `id`; unique `code`; 1:N `TransportTripAssignment` | `nameEn`, `nameAr`, `buildingAliases String[]`, `isDefaultFallback`, `sortOrder` |
+| `TransportConfig` (`transport_config`) | Singleton PK `id = "default"` | `showBusScheduleToStudents` (`false`), `showReturnWavesOnly` (`false`), `enableBusCheckin` (`true`), `activeMode` (`REGULAR`/`EXAM`), `outboundCutoffMinute` (`600`), `earlyReleaseMinDuration` (`150`), `examSessionCutoffMinute` (`720`), `noticeEn?`, `noticeAr?`, `examNoticeEn?`, `examNoticeAr?` |
+| `TransportZone` (`transport_zone`) | PK `id`; unique `code`; 1:N `TransportTripAssignment`, `ExamMasterEntry` | `nameEn`, `nameAr`, `buildingAliases String[]`, `isDefaultFallback`, `sortOrder` |
 | `TransportBus` (`transport_bus`) | PK `id`; 1:N `TransportTripAssignment` | `name`, `capacity` (**Check Constraint SQL:** `transport_bus_capacity_check` `1..120`), opsional `plateNumber`, `driverName`, `driverPhone`, `color`, `notes`, `isActive` |
-| `TransportTrip` (`transport_trip`) | PK `id`; 1:N `TransportTripAssignment` | `mode`, `direction` (`OUTBOUND`/`RETURN`), `dayOfWeek?` (`null` = Default semua hari, atau override hari tertentu), `departureMinute` (**Check Constraint SQL:** `transport_trip_minute_check` `0..1439`), opsional `labelEn/Ar`, `waitingPointEn/Ar`, `notesEn/Ar`; index `[mode, direction, departureMinute]`, `[mode, direction, dayOfWeek, departureMinute]` |
+| `TransportTrip` (`transport_trip`) | PK `id`; 1:N `TransportTripAssignment` | `mode`, `direction` (`OUTBOUND`/`RETURN`), `dayOfWeek?` (`REGULAR` default/override), `specificDate? @db.Date` (`EXAM` default/override), `departureMinute` (**Check Constraint SQL:** `transport_trip_minute_check` `0..1439`), opsional `labelEn/Ar`, `waitingPointEn/Ar`, `notesEn/Ar`; index `[mode, direction, departureMinute]`, `[mode, direction, dayOfWeek, departureMinute]`, `[mode, direction, specificDate, departureMinute]` |
 | `TransportTripAssignment` (`transport_trip_assignment`) | PK `id`; FK `tripId (Cascade)`, `busId (Cascade)`, `zoneId? → TransportZone (SetNull)` | Unique `[tripId, busId]`; `zoneId = null` berarti rute gabungan semua zona; override opsional `waitingPointEn/Ar`; index `[zoneId]` |
 | `StudentBusCheckin` (`student_bus_checkin`) | PK `id`; FK `studentId → Student.userId (Cascade)`, `termId → AcademicTerm (Cascade)` | `date @db.Date`, `status` (`NOT_RIDING`/`EARLY_RETURN`), `returnWaveMinute?`, `reason?`; unique `[studentId, date]`; index `[termId, date]` |
+| `ExamMasterEntry` (`exam_master_entry`) | PK `id`; FK `termId → AcademicTerm (Cascade)`, `zoneId? → TransportZone (SetNull)`, `createdById? → User (SetNull)`; 1:N `StudentExamOverride` | `normalizedCourseCode`, `courseCode`, `slotType` (`REGULAR`/`TAARUDH`), `examDate @db.Date`, `startMinute`, `endMinute`, `isOnline`, `building?`, `room?`, `faculty?`; unique `[termId, normalizedCourseCode, slotType]`; **Check Constraint SQL:** `exam_master_entry_valid_minutes_check`; index `[termId, examDate]`, `[termId, normalizedCourseCode]` |
+| `StudentExamOverride` (`student_exam_override`) | PK `id`; FK `studentId → Student.userId (Cascade)`, `termId → AcademicTerm (Cascade)`, `masterEntryId? → ExamMasterEntry (SetNull)` | `normalizedCourseCode`, `courseCode`, `mode` (`USE_TAARUDH_MASTER`/`CUSTOM_DATE`/`NO_EXAM`), `examDate? @db.Date`, `startMinute?`, `endMinute?`, `isOnline`, `building?`, `room?`, `notes?`; unique `[studentId, termId, normalizedCourseCode]`; **Check Constraint SQL:** `student_exam_override_valid_minutes_check`; index `[termId, examDate]` |
 | `FileRecord` (`file_record`) | PK `id`; FK `uploadedById → User (SetNull)` | `uploadedById` nullable (`onDelete: SetNull`, migrasi Wave 1) agar file sistem tidak terhapus saat staf dihapus |
 | `SystemSetting` (`system_setting`) | PK `id = "global"` | Pengaturan kop cetak, `profileEditPermissions`, `permissionGeofence`, `permissionDefaultApprovalNote` |
 | `Session`, `Account`, `Verification` | Tabel inti Better Auth (`session`, `account`, `verification`) | Token unik, cascade delete terhadap `User` |
 
 ### Pola Migrasi Prisma 7 (Neon `-pooler`)
-Terdapat **24 migrasi** terurut di `prisma/migrations/` (hingga `20261207133000_add_transport_board_toggles_and_day_routes`).
+Terdapat **25 migrasi** terurut di `prisma/migrations/` (hingga `20261208113000_add_exam_mode_master_and_overrides`).
 - **DILARANG** menjalankan `prisma db push` karena akan menghapus partial unique index raw SQL `document_request_active_unique` (dari migrasi `20261125210000_document_request_active_unique`).
 - Karena `DATABASE_URL` menggunakan endpoint Neon `-pooler` (PgBouncer), `prisma migrate dev` dapat tertahan saat membuat shadow database. Alur resmi membuat migrasi baru:
   1. Ubah `prisma/schema.prisma`.
@@ -297,7 +308,7 @@ Terdapat **24 migrasi** terurut di `prisma/migrations/` (hingga `20261207133000_
 
 ## 6. API Contract & Security Boundaries
 
-### Ringkasan Seluruh Endpoint API (77 Route)
+### Ringkasan Seluruh Endpoint API (86 Route)
 
 | Endpoint | Methods | Role Guard | Perilaku Ringkas |
 | :--- | :--- | :--- | :--- |
@@ -378,6 +389,15 @@ Terdapat **24 migrasi** terurut di `prisma/migrations/` (hingga `20261207133000_
 | `/api/schedules/[studentId]` | `GET` | `ADMIN`, `STAFF` | Inspeksi profil ringkas, jadwal lengkap (`isOnline`, `exceptions`, `campusOverrides`), overlaps, dan ringkasan harian Minggu–Kamis mahasiswa (`hasLongGap >= 180m`) |
 | `/api/schedules/transport-analytics` | `GET` | `ADMIN`, `STAFF` | Agregasi permintaan bus 3 lapis (`isOnline`, `ScheduleEntryException`, `CampusDayOverride`, `Permission`), gelombang berangkat/pulang, estimasi armada, heatmap mingguan, & kepatuhan |
 | `/api/schedules/transport-analytics/export` | `GET` | `ADMIN`, `STAFF` | Export workbook `.xlsx` 4 sheet (`Summary & Waves` + metadata override/exception, `Weekly Matrix`, `Student Roster`, `Missing Schedules`) via `lib/excel.ts` |
+| `/api/exams/master` | `GET`, `POST` | `ADMIN`, `STAFF` | Daftar (filter `termId`, `faculty`, `slotType`, `date`, `q`) & tambah entri `ExamMasterEntry` (`REGULAR`/`TAARUDH`, auto-resolve zona) |
+| `/api/exams/master/[id]` | `PATCH`, `DELETE` | `ADMIN`, `STAFF` | Edit & hapus entri `ExamMasterEntry` |
+| `/api/exams/master/template` | `GET` | `ADMIN`, `STAFF` | Unduh template resmi `.xlsx` (`exceljs`) 2 sheet (contoh `REGULAR`/`TAARUDH`/Online + petunjuk kolom) |
+| `/api/exams/master/import` | `POST` | `ADMIN`, `STAFF` | Bulk import `.xlsx`/`.csv` (`?dryRun=true` untuk validasi & pratinjau; `dryRun=false` untuk upsert atomik; maksimal 5 MB) |
+| `/api/exams/me` | `GET` | `STUDENT` | Jadwal ujian hybrid mahasiswa (auto-match + override), deteksi bentrok *Ta'arudh*, rekomendasi bus, `nextExam`, & statistik (anti-IDOR) |
+| `/api/exams/me/overrides` | `PUT` | `STUDENT` | Upsert override ujian pribadi (`USE_TAARUDH_MASTER`, `CUSTOM_DATE`, `NO_EXAM`) untuk `(studentId, termId, normalizedCourseCode)` |
+| `/api/exams/me/overrides/[id]` | `DELETE` | `STUDENT` | Hapus override ujian pribadi milik sendiri (kembali ke jadwal master fakultas) |
+| `/api/exams/transport-analytics` | `GET` | `ADMIN`, `STAFF` | Analitik permintaan bus ujian 4 slot (`08:00`, `11:00`, `11:40`, `15:00`), `examDatesOverview`, `twoExamsStayStudents`, `onlineOnlyStudents`, & eksklusi |
+| `/api/exams/transport-analytics/export` | `GET` | `ADMIN`, `STAFF` | Export workbook `.xlsx` 4 sheet Mode Ujian (`Exam Summary`, `All Exam Dates`, `Student Exam Roster`, `Unscheduled & Conflicts`) |
 
 ### Kontrol Keamanan Aktual
 - **CSRF & Content-Type Enforcement (`lib/server/http.ts`):** Wrapper `handle()` memeriksa kecocokan `Origin`/`Referer` terhadap host request & `BETTER_AUTH_URL` untuk seluruh mutasi; `readJson()` mewajibkan `application/json` (menolak `text/plain` simple CSRF).

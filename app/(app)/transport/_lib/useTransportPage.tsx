@@ -4,7 +4,7 @@ import axios from "axios";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { api, API } from "@/lib/api";
+import { api, API, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
 import type { ScheduleDayOfWeek } from "@/lib/schedule/time";
@@ -17,6 +17,7 @@ import {
   type TransportBucketMode,
   type TransportMode,
 } from "@/lib/schedule/analytics-validation";
+import type { TransportScheduleModeValue } from "@/lib/schedule/transport-config-validation";
 import type {
   TransportAnalyticsResponse,
   TransportBucketDto,
@@ -27,13 +28,14 @@ import type {
   TransportTripDto,
   TransportZoneDto,
 } from "@/lib/server/transport-config";
+import type { ExamTransportAnalyticsResponse } from "@/lib/server/exams";
 import type {
   AcademicTermDto,
   AcademicTermsListResponse,
   CampusDayOverrideDto,
 } from "../../schedule/_lib/types";
 
-export type TransportTab = "waves" | "compliance" | "fleet" | "overrides" | "terms";
+export type TransportTab = "waves" | "exams" | "compliance" | "fleet" | "overrides" | "terms";
 export type ComplianceFilter =
   | "all"
   | "submitted"
@@ -75,6 +77,7 @@ export function useTransportPage() {
 
   const initialTab = useMemo<TransportTab>(() => {
     const raw = (searchParams.get("tab") ?? "").toLowerCase();
+    if (raw === "exams") return "exams";
     if (raw === "compliance") return "compliance";
     if (raw === "fleet") return "fleet";
     if (raw === "overrides") return "overrides";
@@ -106,6 +109,7 @@ export function useTransportPage() {
   const [mode, setMode] = useState<TransportMode>("WEEKLY");
   const [day, setDay] = useState<ScheduleDayOfWeek>(() => getRiyadhTodayDayOfWeek(true));
   const [date, setDate] = useState<string>(() => todayRiyadhDateInput());
+  const [examDate, setExamDate] = useState<string>("");
   const [building, setBuilding] = useState<string>("");
   const [zoneId, setZoneId] = useState<string>("");
   const [bucketMode, setBucketMode] = useState<TransportBucketMode>("WAVE");
@@ -113,7 +117,9 @@ export function useTransportPage() {
   const [whatIfOverride, setWhatIfOverride] = useState<WhatIfFleetOverride | null>(null);
   const [masterConfig, setMasterConfig] = useState<TransportMasterConfigResponse | null>(null);
   const [analytics, setAnalytics] = useState<TransportAnalyticsResponse | null>(null);
+  const [examAnalytics, setExamAnalytics] = useState<ExamTransportAnalyticsResponse | null>(null);
   const [campusOverrides, setCampusOverrides] = useState<CampusDayOverrideDto[]>([]);
+  const [switchingMode, setSwitchingMode] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
@@ -165,6 +171,18 @@ export function useTransportPage() {
     ],
   );
 
+  const buildExamQueryString = useCallback(
+    (includeLang = false) => {
+      const params = new URLSearchParams();
+      if (selectedTermId) params.set("termId", selectedTermId);
+      if (examDate) params.set("date", examDate);
+      if (zoneId) params.set("zoneId", zoneId);
+      if (includeLang) params.set("lang", lang);
+      return params.toString();
+    },
+    [examDate, lang, selectedTermId, zoneId],
+  );
+
   const fetchAll = useCallback(
     async (opts: { silent?: boolean } = {}) => {
       if (!isStaff) {
@@ -174,17 +192,23 @@ export function useTransportPage() {
       if (!opts.silent) setRefreshing(true);
       try {
         const qs = buildQueryString(false);
+        const examQs = buildExamQueryString(false);
         const ovQs = selectedTermId ? `?termId=${encodeURIComponent(selectedTermId)}` : "";
-        const [termsRes, analyticsRes, overridesRes, configRes] = await Promise.all([
-          api.get<AcademicTermsListResponse>("/academic-terms"),
-          api.get<TransportAnalyticsResponse>(`/schedules/transport-analytics?${qs}`),
-          api.get<{ overrides: CampusDayOverrideDto[] }>(`/schedules/overrides${ovQs}`),
-          api.get<TransportMasterConfigResponse>("/transport/config"),
-        ]);
+        const [termsRes, analyticsRes, overridesRes, configRes, examAnalyticsRes] =
+          await Promise.all([
+            api.get<AcademicTermsListResponse>("/academic-terms"),
+            api.get<TransportAnalyticsResponse>(`/schedules/transport-analytics?${qs}`),
+            api.get<{ overrides: CampusDayOverrideDto[] }>(`/schedules/overrides${ovQs}`),
+            api.get<TransportMasterConfigResponse>("/transport/config"),
+            api.get<ExamTransportAnalyticsResponse>(
+              `/exams/transport-analytics${examQs ? `?${examQs}` : ""}`,
+            ),
+          ]);
         setTerms(termsRes.data.terms);
         setAnalytics(analyticsRes.data);
         setCampusOverrides(overridesRes.data.overrides ?? []);
         setMasterConfig(configRes.data);
+        setExamAnalytics(examAnalyticsRes.data);
         setError(false);
         setErrorDetail(null);
       } catch (e) {
@@ -198,7 +222,7 @@ export function useTransportPage() {
         setRefreshing(false);
       }
     },
-    [buildQueryString, isStaff, selectedTermId],
+    [buildExamQueryString, buildQueryString, isStaff, selectedTermId],
   );
 
   useEffect(() => {
@@ -213,6 +237,29 @@ export function useTransportPage() {
     };
   }, [authLoading, fetchAll, isStaff]);
 
+  const handleSwitchTransportMode = useCallback(
+    async (nextMode: TransportScheduleModeValue) => {
+      if (!isAdmin || masterConfig?.config.activeMode === nextMode) return;
+      setSwitchingMode(true);
+      try {
+        await api.patch("/transport/config", { activeMode: nextMode });
+        toast.success(t("trans_cfg_saved_toast"));
+        await fetchAll({ silent: false });
+      } catch (e) {
+        toast.error(
+          formatApiError(
+            axios.isAxiosError(e)
+              ? (e.response?.data as { detail?: string } | undefined)?.detail
+              : undefined,
+          ),
+        );
+      } finally {
+        setSwitchingMode(false);
+      }
+    },
+    [fetchAll, isAdmin, masterConfig?.config.activeMode, t],
+  );
+
   const fleetSettings = useMemo(
     () => ({
       waves: whatIfOverride?.waves ?? analytics?.filters.waves ?? [...DEFAULT_RETURN_WAVES],
@@ -221,7 +268,7 @@ export function useTransportPage() {
         analytics?.filters.busCapacities ??
         [...DEFAULT_BUS_CAPACITIES],
     }),
-    [analytics?.filters.busCapacities, analytics?.filters.waves, whatIfOverride],
+    [analytics?.filters, whatIfOverride],
   );
 
   const updateFleetSettings = useCallback(
@@ -248,11 +295,26 @@ export function useTransportPage() {
     toast.success(t("trans_settings_reset"));
   }, [t]);
 
+  const activeOperationalMode: TransportScheduleModeValue =
+    masterConfig?.config.activeMode ?? "REGULAR";
+
   const handleExportExcel = useCallback(() => {
+    if (activeOperationalMode === "EXAM") {
+      const qs = buildExamQueryString(true);
+      const url = `${API}/exams/transport-analytics/export?${qs}`;
+      window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
     const qs = buildQueryString(true);
     const url = `${API}/schedules/transport-analytics/export?${qs}`;
     window.open(url, "_blank", "noopener,noreferrer");
-  }, [buildQueryString]);
+  }, [activeOperationalMode, buildExamQueryString, buildQueryString]);
+
+  const handleExportExamExcel = useCallback(() => {
+    const qs = buildExamQueryString(true);
+    const url = `${API}/exams/transport-analytics/export?${qs}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }, [buildExamQueryString]);
 
   const handleSelectMatrixDay = useCallback((targetDay: ScheduleDayOfWeek) => {
     setMode("WEEKLY");
@@ -284,6 +346,8 @@ export function useTransportPage() {
     setDay,
     date,
     setDate,
+    examDate,
+    setExamDate,
     building,
     setBuilding,
     zoneId,
@@ -296,6 +360,10 @@ export function useTransportPage() {
     resetFleetSettings,
     masterConfig,
     analytics,
+    examAnalytics,
+    activeOperationalMode,
+    switchingMode,
+    handleSwitchTransportMode,
     campusOverrides,
     loading,
     refreshing,
@@ -303,6 +371,7 @@ export function useTransportPage() {
     errorDetail,
     reload: () => fetchAll({ silent: false }),
     handleExportExcel,
+    handleExportExamExcel,
     handleSelectMatrixDay,
     drilldown,
     setDrilldown,

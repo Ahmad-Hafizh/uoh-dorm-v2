@@ -68,6 +68,7 @@ import { AutoSuggestDialog } from "./AutoSuggestDialog";
 interface FleetManagementTabProps {
   masterConfig: TransportMasterConfigResponse;
   termId?: string | null;
+  examDates?: string[];
   isAdmin: boolean;
   onRefresh: () => Promise<void>;
 }
@@ -159,6 +160,7 @@ interface TripAssignmentDraft {
 interface TripFormState {
   direction: TransportTripDirectionValue;
   dayOfWeek: ScheduleDayOfWeek | null;
+  specificDate: string;
   departureTime: string;
   labelEn: string;
   labelAr: string;
@@ -173,6 +175,7 @@ interface TripFormState {
 const EMPTY_TRIP_FORM: TripFormState = {
   direction: "OUTBOUND",
   dayOfWeek: null,
+  specificDate: "",
   departureTime: "07:20",
   labelEn: "",
   labelAr: "",
@@ -187,29 +190,37 @@ const EMPTY_TRIP_FORM: TripFormState = {
 export function FleetManagementTab({
   masterConfig,
   termId = null,
+  examDates = [],
   isAdmin,
   onRefresh,
 }: FleetManagementTabProps) {
   const { t, lang, dir } = useI18n();
   const { config, zones, buses, trips } = masterConfig;
+  const isExamMode = config.activeMode === "EXAM";
 
   // ── 1. Operational Config State ───────────────────────────────────────────
   const [togglingField, setTogglingField] = useState<
-    "board" | "returnOnly" | "checkin" | null
+    "board" | "returnOnly" | "checkin" | "mode" | null
   >(null);
   const [savingConfig, setSavingConfig] = useState(false);
   const [configDraft, setConfigDraft] = useState<{
     sourceUpdatedAt: string;
     outboundCutoffTime: string;
     earlyReleaseMinDuration: string;
+    examSessionCutoffTime: string;
     noticeEn: string;
     noticeAr: string;
+    examNoticeEn: string;
+    examNoticeAr: string;
   }>({
     sourceUpdatedAt: config.updatedAt,
     outboundCutoffTime: config.outboundCutoffTime,
     earlyReleaseMinDuration: String(config.earlyReleaseMinDuration),
+    examSessionCutoffTime: config.examSessionCutoffTime,
     noticeEn: config.noticeEn ?? "",
     noticeAr: config.noticeAr ?? "",
+    examNoticeEn: config.examNoticeEn ?? "",
+    examNoticeAr: config.examNoticeAr ?? "",
   });
 
   const isConfigFresh = configDraft.sourceUpdatedAt === config.updatedAt;
@@ -217,32 +228,44 @@ export function FleetManagementTab({
   const earlyMinVal = isConfigFresh
     ? configDraft.earlyReleaseMinDuration
     : String(config.earlyReleaseMinDuration);
+  const examCutoffVal = isConfigFresh
+    ? configDraft.examSessionCutoffTime
+    : config.examSessionCutoffTime;
   const noticeEnVal = isConfigFresh ? configDraft.noticeEn : (config.noticeEn ?? "");
   const noticeArVal = isConfigFresh ? configDraft.noticeAr : (config.noticeAr ?? "");
+  const examNoticeEnVal = isConfigFresh ? configDraft.examNoticeEn : (config.examNoticeEn ?? "");
+  const examNoticeArVal = isConfigFresh ? configDraft.examNoticeAr : (config.examNoticeAr ?? "");
 
   const patchConfigDraft = (
     patch: Partial<{
       outboundCutoffTime: string;
       earlyReleaseMinDuration: string;
+      examSessionCutoffTime: string;
       noticeEn: string;
       noticeAr: string;
+      examNoticeEn: string;
+      examNoticeAr: string;
     }>,
   ) => {
     setConfigDraft({
       sourceUpdatedAt: config.updatedAt,
       outboundCutoffTime: patch.outboundCutoffTime ?? cutoffTimeVal,
       earlyReleaseMinDuration: patch.earlyReleaseMinDuration ?? earlyMinVal,
+      examSessionCutoffTime: patch.examSessionCutoffTime ?? examCutoffVal,
       noticeEn: patch.noticeEn ?? noticeEnVal,
       noticeAr: patch.noticeAr ?? noticeArVal,
+      examNoticeEn: patch.examNoticeEn ?? examNoticeEnVal,
+      examNoticeAr: patch.examNoticeAr ?? examNoticeArVal,
     });
   };
 
   const handleToggleConfigFlag = async (
-    field: "board" | "returnOnly" | "checkin",
+    field: "board" | "returnOnly" | "checkin" | "mode",
     payload: Partial<{
       showBusScheduleToStudents: boolean;
       showReturnWavesOnly: boolean;
       enableBusCheckin: boolean;
+      activeMode: "REGULAR" | "EXAM";
     }>,
   ) => {
     if (!isAdmin) return;
@@ -271,11 +294,15 @@ export function FleetManagementTab({
     try {
       const outboundCutoffMinute = parseTime24hToMinute(cutoffTimeVal);
       const earlyReleaseMinDuration = Math.max(30, Math.min(480, Number(earlyMinVal) || 150));
+      const examSessionCutoffMinute = parseTime24hToMinute(examCutoffVal);
       await api.patch("/transport/config", {
         outboundCutoffMinute,
         earlyReleaseMinDuration,
+        examSessionCutoffMinute,
         noticeEn: noticeEnVal.trim() || null,
         noticeAr: noticeArVal.trim() || null,
+        examNoticeEn: examNoticeEnVal.trim() || null,
+        examNoticeAr: examNoticeArVal.trim() || null,
       });
       toast.success(t("trans_cfg_saved_toast"));
       await onRefresh();
@@ -497,12 +524,14 @@ export function FleetManagementTab({
     }
   };
 
-  // ── 4. Trips & Assignments CRUD State + Day Scope + Auto-Suggest ──────────
+  // ── 4. Trips & Assignments CRUD State + Day/Exam Date Scope + Auto-Suggest ─
   const [selectedDayScope, setSelectedDayScope] = useState<DayScopeKey>("DEFAULT");
+  const [selectedExamDateScope, setSelectedExamDateScope] = useState<string>("DEFAULT");
   const [autoSuggestOpen, setAutoSuggestOpen] = useState(false);
   const [resetTarget, setResetTarget] = useState<{
     direction: TransportTripDirectionValue;
-    dayOfWeek: ScheduleDayOfWeek;
+    dayOfWeek?: ScheduleDayOfWeek;
+    specificDate?: string;
   } | null>(null);
   const [resettingDay, setResettingDay] = useState(false);
 
@@ -517,8 +546,15 @@ export function FleetManagementTab({
     setTripForm({
       ...EMPTY_TRIP_FORM,
       direction,
-      dayOfWeek: selectedDayScope === "DEFAULT" ? null : selectedDayScope,
-      departureTime: direction === "OUTBOUND" ? "07:20" : "12:00",
+      dayOfWeek: !isExamMode && selectedDayScope !== "DEFAULT" ? selectedDayScope : null,
+      specificDate: isExamMode && selectedExamDateScope !== "DEFAULT" ? selectedExamDateScope : "",
+      departureTime: isExamMode
+        ? direction === "OUTBOUND"
+          ? "08:00"
+          : "11:00"
+        : direction === "OUTBOUND"
+          ? "07:20"
+          : "12:00",
     });
     setTripDialogOpen(true);
   };
@@ -528,6 +564,7 @@ export function FleetManagementTab({
     setTripForm({
       direction: trip.direction,
       dayOfWeek: trip.dayOfWeek ?? null,
+      specificDate: trip.specificDate ?? "",
       departureTime: trip.departureTime,
       labelEn: trip.labelEn ?? "",
       labelAr: trip.labelAr ?? "",
@@ -575,7 +612,8 @@ export function FleetManagementTab({
       const payload = {
         mode: config.activeMode,
         direction: tripForm.direction,
-        dayOfWeek: tripForm.dayOfWeek,
+        dayOfWeek: isExamMode ? null : tripForm.dayOfWeek,
+        specificDate: isExamMode ? (tripForm.specificDate.trim() || null) : null,
         departureMinute,
         labelEn: tripForm.labelEn.trim() || null,
         labelAr: tripForm.labelAr.trim() || null,
@@ -642,8 +680,12 @@ export function FleetManagementTab({
       const params = new URLSearchParams({
         mode: config.activeMode,
         direction: resetTarget.direction,
-        dayOfWeek: resetTarget.dayOfWeek,
       });
+      if (isExamMode && resetTarget.specificDate) {
+        params.set("specificDate", resetTarget.specificDate);
+      } else if (resetTarget.dayOfWeek) {
+        params.set("dayOfWeek", resetTarget.dayOfWeek);
+      }
       await api.delete(`/transport/trips/apply-day-schedule?${params.toString()}`);
       toast.success(t("trans_day_override_reset_toast"));
       setResetTarget(null);
@@ -663,9 +705,46 @@ export function FleetManagementTab({
 
   const activeModeTrips = trips.filter((tr) => tr.mode === config.activeMode);
   const customDaysSet = new Set(getDaysWithCustomTrips(activeModeTrips));
+  const customExamDatesSet = new Set(
+    activeModeTrips.map((tr) => tr.specificDate).filter((d): d is string => Boolean(d)),
+  );
+  const examDateScopeChoices = Array.from(new Set([...examDates, ...customExamDatesSet])).sort();
 
   const getScopedGroup = (direction: TransportTripDirectionValue) => {
     const dirTrips = activeModeTrips.filter((tr) => tr.direction === direction);
+
+    if (isExamMode) {
+      const defaultTrips = dirTrips
+        .filter((tr) => !tr.specificDate)
+        .sort((a, b) => a.departureMinute - b.departureMinute);
+
+      if (selectedExamDateScope === "DEFAULT") {
+        return {
+          list: defaultTrips,
+          isCustomOverride: false,
+          isInheritedDefault: false,
+        };
+      }
+
+      const dateSpecific = dirTrips
+        .filter((tr) => tr.specificDate === selectedExamDateScope)
+        .sort((a, b) => a.departureMinute - b.departureMinute);
+
+      if (dateSpecific.length > 0) {
+        return {
+          list: dateSpecific,
+          isCustomOverride: true,
+          isInheritedDefault: false,
+        };
+      }
+
+      return {
+        list: defaultTrips,
+        isCustomOverride: false,
+        isInheritedDefault: true,
+      };
+    }
+
     const defaultTrips = dirTrips
       .filter((tr) => !tr.dayOfWeek)
       .sort((a, b) => a.departureMinute - b.departureMinute);
@@ -696,6 +775,20 @@ export function FleetManagementTab({
       isInheritedDefault: true,
     };
   };
+
+  const isCustomScopeSelected = isExamMode
+    ? selectedExamDateScope !== "DEFAULT"
+    : selectedDayScope !== "DEFAULT";
+  const currentScopeShortLabel = isExamMode
+    ? selectedExamDateScope
+    : selectedDayScope === "DEFAULT"
+      ? ""
+      : t(DAY_SHORT_KEY[selectedDayScope]);
+  const currentScopeFullLabel = isExamMode
+    ? selectedExamDateScope
+    : selectedDayScope === "DEFAULT"
+      ? ""
+      : t(DAY_FULL_KEY[selectedDayScope]);
 
   const outboundGroup = getScopedGroup("OUTBOUND");
   const returnGroup = getScopedGroup("RETURN");
@@ -730,8 +823,53 @@ export function FleetManagementTab({
           />
         </div>
 
-        {/* 3 Clean Student Board & Check-in Toggles */}
+        {/* Mode Switcher + 3 Clean Student Board & Check-in Toggles */}
         <div className="space-y-2.5">
+          {/* Operational Mode Switcher (REGULAR vs EXAM) */}
+          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-slate-900">
+                {t("trans_mode_switcher_label")}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-600">
+                {t("trans_mode_switcher_desc")}
+              </p>
+            </div>
+            <div className="inline-flex items-center rounded-full bg-white p-1 border border-slate-200 self-start sm:self-auto">
+              {(
+                [
+                  { key: "REGULAR", label: t("trans_mode_regular_label") },
+                  { key: "EXAM", label: t("trans_mode_exam_label") },
+                ] as const
+              ).map((opt) => {
+                const active = config.activeMode === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    disabled={!isAdmin || togglingField !== null}
+                    onClick={() => {
+                      if (!active) {
+                        void handleToggleConfigFlag("mode", { activeMode: opt.key });
+                      }
+                    }}
+                    className={cn(
+                      "h-8 rounded-full px-3.5 text-xs transition-all whitespace-nowrap",
+                      active
+                        ? opt.key === "EXAM"
+                          ? "bg-amber-600 font-semibold text-white shadow-xs"
+                          : "bg-primary font-semibold text-white shadow-xs"
+                        : "font-medium text-slate-600 hover:text-slate-900 disabled:opacity-60",
+                    )}
+                    data-testid={`fleet-mode-${opt.key.toLowerCase()}`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Toggle 1: Show Bus Schedule on Student Dashboard */}
           <div className="rounded-2xl border border-blue-200/80 bg-blue-50/40 p-4 space-y-3">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -830,7 +968,7 @@ export function FleetManagementTab({
         </div>
 
         <form onSubmit={handleSaveOperationalConfig} className="space-y-3.5 pt-1">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="cfg-cutoff-time" className="text-xs">
                 {t("trans_cfg_cutoff_label")}
@@ -864,6 +1002,22 @@ export function FleetManagementTab({
               />
               <p className="text-[11px] text-slate-500">{t("trans_cfg_early_min_hint")}</p>
             </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="cfg-exam-cutoff-time" className="text-xs">
+                {t("trans_cfg_exam_cutoff_label")}
+              </Label>
+              <Input
+                id="cfg-exam-cutoff-time"
+                type="time"
+                dir="ltr"
+                value={examCutoffVal}
+                disabled={!isAdmin}
+                onChange={(e) => patchConfigDraft({ examSessionCutoffTime: e.target.value })}
+                className="h-9 text-sm tabular-nums"
+              />
+              <p className="text-[11px] text-slate-500">{t("trans_cfg_exam_cutoff_hint")}</p>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -891,6 +1045,37 @@ export function FleetManagementTab({
                 value={noticeArVal}
                 disabled={!isAdmin}
                 onChange={(e) => patchConfigDraft({ noticeAr: e.target.value })}
+                maxLength={500}
+                className="h-9 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="cfg-exam-notice-en" className="text-xs">
+                {t("trans_cfg_exam_notice_en_label")}
+              </Label>
+              <Input
+                id="cfg-exam-notice-en"
+                dir="ltr"
+                value={examNoticeEnVal}
+                disabled={!isAdmin}
+                onChange={(e) => patchConfigDraft({ examNoticeEn: e.target.value })}
+                maxLength={500}
+                className="h-9 text-xs"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cfg-exam-notice-ar" className="text-xs">
+                {t("trans_cfg_exam_notice_ar_label")}
+              </Label>
+              <Input
+                id="cfg-exam-notice-ar"
+                dir="rtl"
+                value={examNoticeArVal}
+                disabled={!isAdmin}
+                onChange={(e) => patchConfigDraft({ examNoticeAr: e.target.value })}
                 maxLength={500}
                 className="h-9 text-xs"
               />
@@ -1169,48 +1354,101 @@ export function FleetManagementTab({
           )}
         </div>
 
-        {/* Day Scope Selector */}
-        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-slate-100/90 p-1.5">
-          <button
-            type="button"
-            onClick={() => setSelectedDayScope("DEFAULT")}
-            className={cn(
-              "h-8 rounded-full px-3 text-xs transition-all whitespace-nowrap",
-              selectedDayScope === "DEFAULT"
-                ? "bg-white font-semibold text-slate-900 shadow-xs"
-                : "font-medium text-slate-600 hover:text-slate-900",
-            )}
-            data-testid="trip-scope-default"
-          >
-            {t("trans_day_scope_default")}
-          </button>
-          {SAUDI_ACADEMIC_DAYS.map((day) => {
-            const active = selectedDayScope === day;
-            const hasCustom = customDaysSet.has(day);
-            return (
-              <button
-                key={day}
-                type="button"
-                onClick={() => setSelectedDayScope(day)}
-                className={cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs transition-all whitespace-nowrap",
-                  active
-                    ? "bg-white font-semibold text-slate-900 shadow-xs"
-                    : "font-medium text-slate-600 hover:text-slate-900",
-                )}
-                data-testid={`trip-scope-${day.toLowerCase()}`}
-              >
-                <span>{t(DAY_SHORT_KEY[day])}</span>
-                {hasCustom && (
-                  <span
-                    className="h-1.5 w-1.5 rounded-full bg-primary"
-                    title={t("trans_day_scope_has_custom_hint")}
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
+        {/* Day / Exam Date Scope Selector */}
+        {isExamMode ? (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-slate-100/90 p-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedExamDateScope("DEFAULT")}
+              className={cn(
+                "h-8 rounded-full px-3 text-xs transition-all whitespace-nowrap",
+                selectedExamDateScope === "DEFAULT"
+                  ? "bg-white font-semibold text-slate-900 shadow-xs"
+                  : "font-medium text-slate-600 hover:text-slate-900",
+              )}
+              data-testid="trip-scope-exam-default"
+            >
+              {t("exam_trip_scope_default")}
+            </button>
+            {examDateScopeChoices.slice(0, 12).map((d) => {
+              const active = selectedExamDateScope === d;
+              const hasCustom = customExamDatesSet.has(d);
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  dir="ltr"
+                  onClick={() => setSelectedExamDateScope(d)}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs tabular-nums transition-all whitespace-nowrap",
+                    active
+                      ? "bg-white font-semibold text-slate-900 shadow-xs"
+                      : "font-medium text-slate-600 hover:text-slate-900",
+                  )}
+                  data-testid={`trip-scope-exam-${d}`}
+                >
+                  <span>{d.slice(5)}</span>
+                  {hasCustom && (
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-primary"
+                      title={t("exam_date_custom_route_hint")}
+                    />
+                  )}
+                </button>
+              );
+            })}
+            <Input
+              type="date"
+              dir="ltr"
+              value={selectedExamDateScope === "DEFAULT" ? "" : selectedExamDateScope}
+              onChange={(e) => setSelectedExamDateScope(e.target.value || "DEFAULT")}
+              className="h-8 w-[140px] rounded-full bg-white text-xs tabular-nums"
+              aria-label={t("exam_date_label")}
+            />
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-slate-100/90 p-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedDayScope("DEFAULT")}
+              className={cn(
+                "h-8 rounded-full px-3 text-xs transition-all whitespace-nowrap",
+                selectedDayScope === "DEFAULT"
+                  ? "bg-white font-semibold text-slate-900 shadow-xs"
+                  : "font-medium text-slate-600 hover:text-slate-900",
+              )}
+              data-testid="trip-scope-default"
+            >
+              {t("trans_day_scope_default")}
+            </button>
+            {SAUDI_ACADEMIC_DAYS.map((day) => {
+              const active = selectedDayScope === day;
+              const hasCustom = customDaysSet.has(day);
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  onClick={() => setSelectedDayScope(day)}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs transition-all whitespace-nowrap",
+                    active
+                      ? "bg-white font-semibold text-slate-900 shadow-xs"
+                      : "font-medium text-slate-600 hover:text-slate-900",
+                  )}
+                  data-testid={`trip-scope-${day.toLowerCase()}`}
+                >
+                  <span>{t(DAY_SHORT_KEY[day])}</span>
+                  {hasCustom && (
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-primary"
+                      title={t("trans_day_scope_has_custom_hint")}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {[
@@ -1231,14 +1469,14 @@ export function FleetManagementTab({
                   <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
                     {title}
                   </h3>
-                  {selectedDayScope !== "DEFAULT" && (
+                  {isCustomScopeSelected && (
                     <StatusBadge
                       tone={group.isCustomOverride ? "info" : "neutral"}
                       label={
                         group.isCustomOverride
                           ? t("trans_day_scope_custom_badge").replace(
                               "{day}",
-                              t(DAY_SHORT_KEY[selectedDayScope]),
+                              currentScopeShortLabel,
                             )
                           : t("trans_day_scope_using_default_badge")
                       }
@@ -1247,13 +1485,17 @@ export function FleetManagementTab({
                   )}
                 </div>
 
-                {isAdmin && selectedDayScope !== "DEFAULT" && group.isCustomOverride && (
+                {isAdmin && isCustomScopeSelected && group.isCustomOverride && (
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
                     onClick={() =>
-                      setResetTarget({ direction, dayOfWeek: selectedDayScope })
+                      setResetTarget(
+                        isExamMode
+                          ? { direction, specificDate: selectedExamDateScope }
+                          : { direction, dayOfWeek: selectedDayScope as ScheduleDayOfWeek },
+                      )
                     }
                     className="h-7 gap-1 px-2 text-[11px] text-slate-600 hover:text-rose-600"
                     data-testid={`reset-day-override-${direction.toLowerCase()}`}
@@ -1264,12 +1506,9 @@ export function FleetManagementTab({
                 )}
               </div>
 
-              {group.isInheritedDefault && selectedDayScope !== "DEFAULT" && (
+              {group.isInheritedDefault && isCustomScopeSelected && (
                 <p className="text-[11px] text-slate-500">
-                  {t("trans_day_scope_inherited_hint").replace(
-                    "{day}",
-                    t(DAY_FULL_KEY[selectedDayScope]),
-                  )}
+                  {t("trans_day_scope_inherited_hint").replace("{day}", currentScopeFullLabel)}
                 </p>
               )}
 
@@ -1670,29 +1909,41 @@ export function FleetManagementTab({
                 </Select>
               </div>
               <div className="space-y-1.5 text-start">
-                <Label className="text-xs">{t("trans_trip_day_scope_label")}</Label>
-                <Select
-                  dir={dir}
-                  value={tripForm.dayOfWeek ?? "__DEFAULT__"}
-                  onValueChange={(v) =>
-                    setTripForm((p) => ({
-                      ...p,
-                      dayOfWeek: v === "__DEFAULT__" ? null : (v as ScheduleDayOfWeek),
-                    }))
-                  }
-                >
-                  <SelectTrigger className="rounded-lg text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__DEFAULT__">{t("trans_day_scope_default")}</SelectItem>
-                    {ALL_DAYS.map((d) => (
-                      <SelectItem key={d} value={d}>
-                        {t(DAY_FULL_KEY[d])}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label className="text-xs">
+                  {isExamMode ? t("exam_trip_date_scope_label") : t("trans_trip_day_scope_label")}
+                </Label>
+                {isExamMode ? (
+                  <Input
+                    type="date"
+                    dir="ltr"
+                    value={tripForm.specificDate}
+                    onChange={(e) => setTripForm((p) => ({ ...p, specificDate: e.target.value }))}
+                    className="h-9 text-xs tabular-nums"
+                  />
+                ) : (
+                  <Select
+                    dir={dir}
+                    value={tripForm.dayOfWeek ?? "__DEFAULT__"}
+                    onValueChange={(v) =>
+                      setTripForm((p) => ({
+                        ...p,
+                        dayOfWeek: v === "__DEFAULT__" ? null : (v as ScheduleDayOfWeek),
+                      }))
+                    }
+                  >
+                    <SelectTrigger className="rounded-lg text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__DEFAULT__">{t("trans_day_scope_default")}</SelectItem>
+                      {ALL_DAYS.map((d) => (
+                        <SelectItem key={d} value={d}>
+                          {t(DAY_FULL_KEY[d])}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
               <div className="space-y-1.5 text-start">
                 <Label htmlFor="trip-time" className="text-xs">
@@ -1964,7 +2215,11 @@ export function FleetManagementTab({
           resetTarget
             ? t("trans_day_scope_reset_confirm_desc").replace(
                 "{day}",
-                t(DAY_FULL_KEY[resetTarget.dayOfWeek]),
+                resetTarget.specificDate
+                  ? resetTarget.specificDate
+                  : resetTarget.dayOfWeek
+                    ? t(DAY_FULL_KEY[resetTarget.dayOfWeek])
+                    : "",
               )
             : ""
         }
@@ -1982,6 +2237,12 @@ export function FleetManagementTab({
           termId={termId}
           activeMode={config.activeMode}
           initialDay={selectedDayScope === "DEFAULT" ? "SUNDAY" : selectedDayScope}
+          examDates={examDateScopeChoices}
+          initialExamDate={
+            selectedExamDateScope !== "DEFAULT"
+              ? selectedExamDateScope
+              : (examDateScopeChoices[0] ?? null)
+          }
           onApplied={onRefresh}
         />
       )}

@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils";
 interface AutoSuggestApiResponse {
   term: { id: string; code: string; nameEn: string; nameAr: string } | null;
   day: ScheduleDayOfWeek;
+  date?: string | null;
   direction: TransportTripDirectionValue;
   mode: TransportScheduleModeValue;
   waves: number[];
@@ -52,6 +53,8 @@ interface AutoSuggestDialogProps {
   termId: string | null;
   activeMode: TransportScheduleModeValue;
   initialDay: ScheduleDayOfWeek;
+  examDates?: string[];
+  initialExamDate?: string | null;
   onApplied: () => Promise<void>;
 }
 
@@ -105,11 +108,15 @@ export function AutoSuggestDialog({
   termId,
   activeMode,
   initialDay,
+  examDates = [],
+  initialExamDate = null,
   onApplied,
 }: AutoSuggestDialogProps) {
   const { t, lang } = useI18n();
+  const isExamMode = activeMode === "EXAM";
 
   const [day, setDay] = useState<ScheduleDayOfWeek>(initialDay);
+  const [examDate, setExamDate] = useState<string>(initialExamDate ?? examDates[0] ?? "");
   const [direction, setDirection] = useState<TransportTripDirectionValue>("RETURN");
   const [wavePreset, setWavePreset] = useState<string>("12:00,13:00,15:00");
   const [customWavesDraft, setCustomWavesDraft] = useState("12:00, 13:00, 15:00");
@@ -125,15 +132,17 @@ export function AutoSuggestDialog({
   const [confirmTarget, setConfirmTarget] = useState<"DAY" | "DEFAULT" | null>(null);
   const [applying, setApplying] = useState(false);
 
+  const effectiveExamDate = examDate || initialExamDate || examDates[0] || "";
+
   const wavesParam =
-    direction === "RETURN"
+    !isExamMode && direction === "RETURN"
       ? wavePreset === "custom"
         ? appliedCustomWaves.trim()
         : wavePreset
       : "";
 
   const requestKey = open
-    ? `${termId ?? ""}|${day}|${direction}|${wavesParam}|${reloadNonce}`
+    ? `${activeMode}|${termId ?? ""}|${isExamMode ? effectiveExamDate : day}|${direction}|${wavesParam}|${reloadNonce}`
     : "";
 
   const isLoading = open && fetched.key !== requestKey;
@@ -146,9 +155,14 @@ export function AutoSuggestDialog({
       try {
         const params = new URLSearchParams();
         if (termId) params.set("termId", termId);
-        params.set("day", day);
+        params.set("mode", activeMode);
+        if (isExamMode) {
+          if (effectiveExamDate) params.set("date", effectiveExamDate);
+        } else {
+          params.set("day", day);
+        }
         params.set("direction", direction);
-        if (direction === "RETURN" && wavesParam) {
+        if (!isExamMode && direction === "RETURN" && wavesParam) {
           params.set("waves", wavesParam);
         }
         const { data } = await api.get<AutoSuggestApiResponse>(
@@ -174,18 +188,20 @@ export function AutoSuggestDialog({
     return () => {
       active = false;
     };
-  }, [open, requestKey, termId, day, direction, wavesParam]);
+  }, [open, requestKey, activeMode, isExamMode, termId, day, effectiveExamDate, direction, wavesParam]);
 
   const data = fetched.data;
   const activeSuggestions = (data?.suggestions ?? []).filter(
     (s) => s.assignments.length > 0,
   );
   const canApply = !isLoading && activeSuggestions.length > 0 && !applying;
+  const resolvedExamDate = data?.date ?? effectiveExamDate;
 
   const handleOpenChange = (next: boolean) => {
     if (applying) return;
     if (next) {
       setDay(initialDay);
+      setExamDate(initialExamDate ?? examDates[0] ?? "");
     }
     onOpenChange(next);
   };
@@ -194,15 +210,20 @@ export function AutoSuggestDialog({
     if (activeSuggestions.length === 0) return;
     setApplying(true);
     try {
-      const targetDayOfWeek = target === "DAY" ? day : null;
       const tripsPayload = activeSuggestions.map((s, idx) => ({
         departureMinute: s.departureMinute,
-        labelEn:
-          direction === "RETURN"
+        labelEn: isExamMode
+          ? direction === "RETURN"
+            ? `Exam Return ${s.departureTime}`
+            : `Exam Departure ${s.departureTime}`
+          : direction === "RETURN"
             ? `Return Wave ${s.departureTime}`
             : `Morning Departure ${s.departureTime}`,
-        labelAr:
-          direction === "RETURN"
+        labelAr: isExamMode
+          ? direction === "RETURN"
+            ? `عودة الاختبار ${s.departureTime}`
+            : `ذهاب الاختبار ${s.departureTime}`
+          : direction === "RETURN"
             ? `موجة العودة ${s.departureTime}`
             : `الرحلة الصباحية ${s.departureTime}`,
         isActive: true,
@@ -213,16 +234,26 @@ export function AutoSuggestDialog({
         })),
       }));
 
-      await api.post("/transport/trips/apply-day-schedule", {
-        mode: activeMode,
-        direction,
-        dayOfWeek: targetDayOfWeek,
-        trips: tripsPayload,
-      });
+      if (isExamMode) {
+        await api.post("/transport/trips/apply-day-schedule", {
+          mode: "EXAM",
+          direction,
+          specificDate: target === "DAY" && resolvedExamDate ? resolvedExamDate : null,
+          trips: tripsPayload,
+        });
+      } else {
+        await api.post("/transport/trips/apply-day-schedule", {
+          mode: "REGULAR",
+          direction,
+          dayOfWeek: target === "DAY" ? day : null,
+          trips: tripsPayload,
+        });
+      }
 
+      const targetLabel = isExamMode ? resolvedExamDate : t(DAY_FULL_KEY[day]);
       toast.success(
         target === "DAY"
-          ? t("trans_as_applied_day_toast").replace("{day}", t(DAY_FULL_KEY[day]))
+          ? t("trans_as_applied_day_toast").replace("{day}", targetLabel)
           : t("trans_as_applied_default_toast"),
       );
       setConfirmTarget(null);
@@ -241,7 +272,9 @@ export function AutoSuggestDialog({
     }
   };
 
-  const dayLabel = t(DAY_FULL_KEY[day]);
+  const dayLabel = isExamMode
+    ? resolvedExamDate || t("exam_date_label")
+    : t(DAY_FULL_KEY[day]);
 
   return (
     <>
@@ -261,29 +294,65 @@ export function AutoSuggestDialog({
           </DialogHeader>
 
           <div className="space-y-4">
-            {/* Controls: Day + Direction */}
+            {/* Controls: Day / Exam Date + Direction */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-wrap items-center gap-1 rounded-full bg-slate-100 p-1">
-                {SAUDI_ACADEMIC_DAYS.map((d) => {
-                  const active = day === d;
-                  return (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => setDay(d)}
-                      className={cn(
-                        "h-7 rounded-full px-3 text-xs transition-all",
-                        active
-                          ? "bg-white font-semibold text-slate-900 shadow-xs"
-                          : "font-medium text-slate-600 hover:text-slate-900",
-                      )}
-                      data-testid={`auto-suggest-day-${d.toLowerCase()}`}
-                    >
-                      {t(DAY_SHORT_KEY[d])}
-                    </button>
-                  );
-                })}
-              </div>
+              {isExamMode ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {examDates.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1 rounded-2xl bg-slate-100 p-1">
+                      {examDates.slice(0, 8).map((d) => {
+                        const active = effectiveExamDate === d;
+                        return (
+                          <button
+                            key={d}
+                            type="button"
+                            dir="ltr"
+                            onClick={() => setExamDate(d)}
+                            className={cn(
+                              "h-7 rounded-full px-2.5 text-xs tabular-nums transition-all",
+                              active
+                                ? "bg-white font-semibold text-slate-900 shadow-xs"
+                                : "font-medium text-slate-600 hover:text-slate-900",
+                            )}
+                          >
+                            {d.slice(5)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <Input
+                    type="date"
+                    dir="ltr"
+                    value={effectiveExamDate}
+                    onChange={(e) => setExamDate(e.target.value)}
+                    className="h-8 w-[145px] text-xs tabular-nums"
+                    data-testid="auto-suggest-exam-date-input"
+                  />
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1 rounded-full bg-slate-100 p-1">
+                  {SAUDI_ACADEMIC_DAYS.map((d) => {
+                    const active = day === d;
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => setDay(d)}
+                        className={cn(
+                          "h-7 rounded-full px-3 text-xs transition-all",
+                          active
+                            ? "bg-white font-semibold text-slate-900 shadow-xs"
+                            : "font-medium text-slate-600 hover:text-slate-900",
+                        )}
+                        data-testid={`auto-suggest-day-${d.toLowerCase()}`}
+                      >
+                        {t(DAY_SHORT_KEY[d])}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               <div className="inline-flex items-center rounded-full bg-slate-100 p-1 self-start sm:self-auto">
                 {(
@@ -313,8 +382,8 @@ export function AutoSuggestDialog({
               </div>
             </div>
 
-            {/* Return Wave Presets */}
-            {direction === "RETURN" && (
+            {/* Return Wave Presets (REGULAR mode only) */}
+            {!isExamMode && direction === "RETURN" && (
               <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 space-y-2.5 text-start">
                 <p className="text-[11px] font-semibold text-slate-600">
                   {t("trans_as_wave_presets_label")}
@@ -551,7 +620,7 @@ export function AutoSuggestDialog({
               <Button
                 type="button"
                 variant="pillPrimary"
-                disabled={!canApply}
+                disabled={!canApply || (isExamMode && !resolvedExamDate)}
                 onClick={() => setConfirmTarget("DAY")}
                 className="gap-1.5"
                 data-testid="auto-suggest-apply-day-btn"

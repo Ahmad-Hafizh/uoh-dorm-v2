@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   BookOpen,
@@ -18,9 +18,12 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+import { api } from "@/lib/api";
+import type { StudentExamScheduleResponse } from "@/lib/server/exams";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
   SelectContent,
@@ -46,12 +49,45 @@ import { WeeklyTimetableGrid } from "./_components/WeeklyTimetableGrid";
 import { ImportSchedulePdfDialog } from "./_components/ImportSchedulePdfDialog";
 import { ManualClassDialog } from "./_components/ManualClassDialog";
 import { CalendarExportDialog } from "./_components/CalendarExportDialog";
+import { MyExamsTab } from "./_components/MyExamsTab";
 
-export default function SchedulePage() {
+type ScheduleMainTab = "timetable" | "exams";
+
+function SchedulePageInner() {
   const s = useSchedulePage();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { t, lang, dir } = s;
   const [calendarDialogOpen, setCalendarDialogOpen] = useState(false);
+
+  const initialTab: ScheduleMainTab =
+    searchParams.get("tab") === "exams" ? "exams" : "timetable";
+  const [activeTab, setActiveTab] = useState<ScheduleMainTab>(initialTab);
+  const [examStats, setExamStats] = useState<StudentExamScheduleResponse["stats"] | null>(null);
+
+  const effectiveTermId = s.selectedTermId ?? s.currentTerm?.id ?? null;
+
+  useEffect(() => {
+    if (!s.isStudent || !effectiveTermId) return;
+    let active = true;
+    (async () => {
+      try {
+        const { data } = await api.get<StudentExamScheduleResponse>(
+          `/exams/me?termId=${encodeURIComponent(effectiveTermId)}`,
+        );
+        if (active) setExamStats(data.stats);
+      } catch {
+        // Non-critical badge pre-fetch
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [s.isStudent, effectiveTermId, s.schedule?.entries.length]);
+
+  const handleExamStatsUpdated = useCallback((stats: StudentExamScheduleResponse["stats"]) => {
+    setExamStats(stats);
+  }, []);
 
   useEffect(() => {
     if (!s.authLoading && s.user && !s.isStudent) {
@@ -152,7 +188,7 @@ export default function SchedulePage() {
           ) : null
         }
         actions={
-          s.currentTerm ? (
+          s.currentTerm && activeTab === "timetable" ? (
             <>
               <Button
                 type="button"
@@ -243,8 +279,32 @@ export default function SchedulePage() {
           description={t("sched_no_active_term_desc")}
         />
       ) : (
-        <>
-          {/* 3. Summary KPI Row */}
+        <Tabs
+          dir={dir}
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as ScheduleMainTab)}
+          className="space-y-5"
+        >
+          <TabsList variant="pill">
+            <TabsTrigger value="timetable" data-testid="schedule-tab-timetable">
+              {t("sched_tab_timetable")}
+            </TabsTrigger>
+            <TabsTrigger value="exams" data-testid="schedule-tab-exams">
+              <span>{t("sched_tab_my_exams")}</span>
+              {examStats && examStats.conflictCount > 0 ? (
+                <span className="ms-1.5 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                  {examStats.conflictCount}
+                </span>
+              ) : examStats && examStats.scheduledCount > 0 ? (
+                <span className="ms-1.5 rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-primary tabular-nums">
+                  {examStats.scheduledCount}
+                </span>
+              ) : null}
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="timetable" className="mt-0 space-y-5">
+            {/* 3. Summary KPI Row */}
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <KpiCard
               label={t("sched_kpi_courses")}
@@ -432,7 +492,17 @@ export default function SchedulePage() {
               }
             />
           )}
-        </>
+          </TabsContent>
+
+          <TabsContent value="exams" className="mt-0">
+            <MyExamsTab
+              termId={effectiveTermId}
+              termCode={s.currentTerm.code}
+              termName={termName}
+              onStatsUpdated={handleExamStatsUpdated}
+            />
+          </TabsContent>
+        </Tabs>
       )}
 
       {/* 7. Dialogs */}
@@ -481,5 +551,13 @@ export default function SchedulePage() {
         onConfirm={() => void s.handleClearSchedule()}
       />
     </div>
+  );
+}
+
+export default function SchedulePage() {
+  return (
+    <Suspense fallback={<SchedulePageSkeleton />}>
+      <SchedulePageInner />
+    </Suspense>
   );
 }

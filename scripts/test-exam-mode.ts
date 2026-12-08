@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { buildExamsIcsWithStats } from "../lib/schedule/ics";
 import {
   formatCourseCodeDisplay,
   getDatesWithCustomExamTrips,
@@ -432,6 +433,62 @@ async function main() {
     assert.equal(parsedCsv.validRows[1].normalizedCourseCode, "IC111");
     assert.equal(parsedCsv.validRows[1].startMinute, 540);
     assert.equal(parsedCsv.validRows[1].isOnline, true);
+  });
+
+  // 6. buildExamsIcsWithStats (single-date Asia/Riyadh VEVENTs, no RRULE, -P1D alarm, includeOnline filter)
+  await test("buildExamsIcsWithStats emits single-date Asia/Riyadh VEVENTs without RRULE, supports -P1D alarm and includeOnline filter", () => {
+    const sampleExams = [
+      {
+        courseCode: "SHAR 101",
+        normalizedCourseCode: "SHAR101",
+        courseName: "Fiqh 1",
+        examDate: "2027-01-04",
+        startMinute: 510, // 08:30
+        endMinute: 630, // 10:30
+        building: "Shariah Male",
+        room: "247",
+        isOnline: false,
+        slotType: "REGULAR" as const,
+      },
+      {
+        courseCode: "IC 111",
+        normalizedCourseCode: "IC111",
+        courseName: "Islamic Culture",
+        examDate: "2027-01-02",
+        startMinute: 540, // 09:00
+        endMinute: 660, // 11:00
+        building: "Blackboard",
+        room: null,
+        isOnline: true,
+        slotType: "REGULAR" as const,
+      },
+    ];
+
+    const withAll = buildExamsIcsWithStats({
+      termCode: "1448-1",
+      termName: "First Semester 1448",
+      exams: sampleExams,
+      enableAlarm: true,
+      reminderMinutes: 1440,
+      includeOnline: true,
+    });
+    assert.equal(withAll.exportedCount, 2);
+    assert.equal(withAll.excludedOnlineCount, 0);
+    assert.ok(withAll.ics.includes("TZID=Asia/Riyadh:20270104T083000"));
+    assert.ok(withAll.ics.includes("UID:uoh-dorm-exam-1448-1-shar101@uoh-dorm.local"));
+    assert.ok(withAll.ics.includes("TRIGGER:-P1D"));
+    assert.ok(!withAll.ics.includes("RRULE:"));
+
+    const inPersonOnly = buildExamsIcsWithStats({
+      termCode: "1448-1",
+      exams: sampleExams,
+      enableAlarm: false,
+      includeOnline: false,
+    });
+    assert.equal(inPersonOnly.exportedCount, 1);
+    assert.equal(inPersonOnly.excludedOnlineCount, 1);
+    assert.ok(!inPersonOnly.ics.includes("VALARM"));
+    assert.ok(!inPersonOnly.ics.includes("IC 111"));
   });
 
   console.log(`\nAll ${passed} tests passed!`);

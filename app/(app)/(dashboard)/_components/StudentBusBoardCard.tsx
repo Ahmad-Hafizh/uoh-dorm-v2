@@ -1,12 +1,18 @@
 "use client";
 
 import axios from "axios";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
+  ArrowRight,
   Bus,
+  CalendarDays,
   CheckCircle2,
   ChevronDown,
+  Clock,
   CloudLightning,
+  GraduationCap,
+  Laptop,
   Loader2,
   MapPin,
   Phone,
@@ -19,6 +25,7 @@ import { toast } from "sonner";
 import { api, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
 import { formatMinuteTo24h, type ScheduleDayOfWeek } from "@/lib/schedule/time";
+import type { ResolvedStudentExamItem } from "@/lib/schedule/exam-engine";
 import type {
   StudentBusCheckinDto,
   TransportConfigDto,
@@ -61,6 +68,13 @@ interface TransportBoardResponse {
   todayOverrides: CampusDayOverrideDto[];
   tomorrowOverrides: CampusDayOverrideDto[];
   myCheckins: StudentBusCheckinDto[];
+  nextExam?: ResolvedStudentExamItem | null;
+}
+
+function diffIsoDays(fromIso: string, toIso: string): number {
+  const [fy, fm, fd] = fromIso.split("-").map(Number);
+  const [ty, tm, td] = toIso.split("-").map(Number);
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
 }
 
 const SHORT_DAY_KEY: Record<ScheduleDayOfWeek, string> = {
@@ -157,12 +171,127 @@ export function StudentBusBoardCard() {
     return null;
   }
 
+  const isExamMode = board.config.activeMode === "EXAM";
   const canCheckin = board.enableBusCheckin && board.studentNeedsTransport;
+  const nextExam = board.nextExam ?? null;
+  const daysUntilNextExam =
+    nextExam?.examDate ? diffIsoDays(board.todayDate, nextExam.examDate) : null;
+  const showNextExamCard = Boolean(
+    nextExam &&
+      nextExam.examDate &&
+      (isExamMode ||
+        (daysUntilNextExam !== null && daysUntilNextExam >= 0 && daysUntilNextExam <= 7)),
+  );
 
-  // State 1: Schedule hidden AND check-in unavailable -> render 0 DOM
-  if (!board.showBusSchedule && !canCheckin) {
+  // State 1: Schedule hidden AND check-in unavailable AND no upcoming next exam -> render 0 DOM
+  if (!board.showBusSchedule && !canCheckin && !showNextExamCard) {
     return null;
   }
+
+  const renderNextExamCard = () => {
+    if (!showNextExamCard || !nextExam || !nextExam.examDate) return null;
+    const examTitle =
+      lang === "ar"
+        ? nextExam.courseNameAr || nextExam.courseName || nextExam.courseNameEn
+        : nextExam.courseNameEn || nextExam.courseName || nextExam.courseNameAr;
+    const locText = [nextExam.building, nextExam.room].filter(Boolean).join(" · ");
+    const countdownTone =
+      daysUntilNextExam === 0
+        ? "destructive"
+        : daysUntilNextExam === 1
+          ? "warning"
+          : "info";
+    const countdownLabel =
+      daysUntilNextExam === 0
+        ? t("my_exams_countdown_today")
+        : daysUntilNextExam === 1
+          ? t("my_exams_countdown_tomorrow")
+          : t("my_exams_countdown_days").replace("{days}", String(Math.max(0, daysUntilNextExam ?? 0)));
+
+    return (
+      <section
+        className="rounded-[20px] border border-amber-200/80 bg-white p-4 sm:p-5 shadow-card"
+        data-testid="student-next-exam-card"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3 min-w-0 text-start">
+            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-amber-50 text-amber-700">
+              <GraduationCap className="h-4.5 w-4.5" />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-amber-800">
+                  {t("dash_next_exam_title")}
+                </span>
+                <StatusBadge
+                  tone={countdownTone}
+                  label={countdownLabel}
+                  className="text-[10px] py-0 px-2"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-slate-900">
+                <span dir="ltr" className="font-mono text-xs rounded bg-slate-100 px-1.5 py-0.5">
+                  {nextExam.courseCode}
+                </span>
+                <span className="truncate">{examTitle}</span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 tabular-nums">
+                <span dir="ltr" className="inline-flex items-center gap-1">
+                  <CalendarDays className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                  {nextExam.examDate}
+                </span>
+                {nextExam.startTime && nextExam.endTime && (
+                  <span dir="ltr" className="inline-flex items-center gap-1 font-semibold text-slate-800">
+                    <Clock className="h-3.5 w-3.5 text-primary shrink-0" />
+                    {nextExam.startTime}–{nextExam.endTime}
+                  </span>
+                )}
+                {nextExam.isOnline ? (
+                  <span className="inline-flex items-center gap-1 text-sky-700 font-semibold">
+                    <Laptop className="h-3.5 w-3.5 shrink-0" />
+                    {t("sched_online_badge")}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    <span>{locText || t("my_exams_location_tba")}</span>
+                  </span>
+                )}
+                {!nextExam.isOnline &&
+                  board.studentNeedsTransport &&
+                  nextExam.recommendedOutboundTime && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                      <Bus className="h-3 w-3 shrink-0" />
+                      <span>
+                        {t("dash_next_exam_bus_departure").replace(
+                          "{time}",
+                          nextExam.recommendedOutboundTime,
+                        )}
+                      </span>
+                    </span>
+                  )}
+              </div>
+            </div>
+          </div>
+
+          <Button
+            asChild
+            size="sm"
+            variant="pillSecondary"
+            className="gap-1.5 shrink-0 self-start sm:self-center"
+            data-testid="dash-next-exam-link"
+          >
+            <Link href="/schedule?tab=exams">
+              <span>{t("sched_tab_my_exams")}</span>
+              <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
+            </Link>
+          </Button>
+        </div>
+      </section>
+    );
+  };
 
   const selectedDate = selectedDayTab === "today" ? board.todayDate : board.tomorrowDate;
   const activeOverrides =
@@ -403,29 +532,37 @@ export function StudentBusBoardCard() {
     </div>
   );
 
+  // State 1b: Only Next Exam card visible (schedule hidden & check-in unavailable)
+  if (!board.showBusSchedule && !canCheckin) {
+    return renderNextExamCard();
+  }
+
   // State 2: Schedule hidden, Check-in enabled & student needs transport -> Compact 1-strip Check-in Card
   if (!board.showBusSchedule && canCheckin) {
     return (
-      <section
-        className="rounded-[20px] border border-border bg-white px-4 py-3.5 sm:px-5 sm:py-4 shadow-card space-y-3"
-        data-testid="student-bus-checkin-only-card"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0 text-start">
-            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-blue-50 text-primary">
-              <Bus className="h-4 w-4" />
+      <div className="space-y-4">
+        {renderNextExamCard()}
+        <section
+          className="rounded-[20px] border border-border bg-white px-4 py-3.5 sm:px-5 sm:py-4 shadow-card space-y-3"
+          data-testid="student-bus-checkin-only-card"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0 text-start">
+              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-blue-50 text-primary">
+                <Bus className="h-4 w-4" />
+              </div>
+              <h2 className="text-sm font-bold tracking-tight text-slate-900 truncate">
+                {t("board_checkin_strip_title")}
+              </h2>
             </div>
-            <h2 className="text-sm font-bold tracking-tight text-slate-900 truncate">
-              {t("board_checkin_strip_title")}
-            </h2>
+
+            {renderDaySwitcher()}
           </div>
 
-          {renderDaySwitcher()}
-        </div>
-
-        {renderOverrideAlerts()}
-        {renderCheckinControls()}
-      </section>
+          {renderOverrideAlerts()}
+          {renderCheckinControls()}
+        </section>
+      </div>
     );
   }
 
@@ -434,10 +571,18 @@ export function StudentBusBoardCard() {
   const effectiveDirection: "RETURN" | "OUTBOUND" = board.showReturnWavesOnly
     ? "RETURN"
     : selectedDirection;
-  const visibleTrips =
-    effectiveDirection === "RETURN" ? dayTrips.return : dayTrips.outbound;
-  const isDayOverride =
-    effectiveDirection === "RETURN"
+  const visibleTrips = isExamMode
+    ? board.showReturnWavesOnly
+      ? dayTrips.return
+      : [...dayTrips.outbound, ...dayTrips.return].sort(
+          (a, b) => a.departureMinute - b.departureMinute,
+        )
+    : effectiveDirection === "RETURN"
+      ? dayTrips.return
+      : dayTrips.outbound;
+  const isDayOverride = isExamMode
+    ? dayTrips.isOutboundDayOverride || dayTrips.isReturnDayOverride
+    : effectiveDirection === "RETURN"
       ? dayTrips.isReturnDayOverride
       : dayTrips.isOutboundDayOverride;
 
@@ -447,22 +592,29 @@ export function StudentBusBoardCard() {
       : board.config.noticeEn || board.config.noticeAr;
 
   return (
-    <section
-      className="rounded-[20px] border border-border bg-white p-4 sm:p-5 shadow-card space-y-3.5"
-      data-testid="student-bus-board-card"
-    >
+    <div className="space-y-4">
+      {renderNextExamCard()}
+      <section
+        className="rounded-[20px] border border-border bg-white p-4 sm:p-5 shadow-card space-y-3.5"
+        data-testid="student-bus-board-card"
+      >
       {/* Clean Header — No duplicate Class Schedule link */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0 text-start">
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blue-50 text-primary">
+          <div
+            className={cn(
+              "grid h-9 w-9 shrink-0 place-items-center rounded-full",
+              isExamMode ? "bg-amber-50 text-amber-700" : "bg-blue-50 text-primary",
+            )}
+          >
             <Bus className="h-4 w-4" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <h2 className="text-sm sm:text-base font-bold tracking-tight text-slate-900">
-                {t("board_title")}
+                {isExamMode ? t("board_exam_title") : t("board_title")}
               </h2>
-              {board.config.activeMode === "EXAM" && (
+              {isExamMode && (
                 <StatusBadge
                   tone="warning"
                   label={t("trans_mode_exam")}
@@ -489,8 +641,8 @@ export function StudentBusBoardCard() {
       {/* Synchronized Ta'liq Dirosah Banner */}
       {renderOverrideAlerts()}
 
-      {/* Direction Switcher (only when NOT showReturnWavesOnly) */}
-      {!board.showReturnWavesOnly && (
+      {/* Direction Switcher (REGULAR mode only when NOT showReturnWavesOnly; EXAM shows all 4 slots cleanly) */}
+      {!isExamMode && !board.showReturnWavesOnly && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div
             className="inline-flex items-center rounded-full bg-slate-100 p-0.5"
@@ -562,12 +714,25 @@ export function StudentBusBoardCard() {
                   className="flex w-full items-center justify-between gap-3 py-3 px-1 text-start rounded-xl transition-colors hover:bg-slate-50/80"
                 >
                   <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4 min-w-0 flex-1">
-                    <span
-                      dir="ltr"
-                      className="text-base font-bold tracking-tight text-slate-900 tabular-nums shrink-0 sm:w-14"
-                    >
-                      {trip.departureTime}
-                    </span>
+                    <div className="flex items-center gap-2 shrink-0 sm:w-32">
+                      <span
+                        dir="ltr"
+                        className="text-base font-bold tracking-tight text-slate-900 tabular-nums"
+                      >
+                        {trip.departureTime}
+                      </span>
+                      {isExamMode && (
+                        <StatusBadge
+                          tone={trip.direction === "OUTBOUND" ? "info" : "success"}
+                          label={
+                            trip.direction === "OUTBOUND"
+                              ? t("board_dir_morning_short")
+                              : t("board_dir_return_short")
+                          }
+                          className="text-[10px] py-0 px-1.5"
+                        />
+                      )}
+                    </div>
 
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0 text-xs">
                       {trip.assignments.length > 0 ? (
@@ -727,5 +892,6 @@ export function StudentBusBoardCard() {
         </div>
       )}
     </section>
+    </div>
   );
 }

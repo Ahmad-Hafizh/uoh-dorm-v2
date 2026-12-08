@@ -347,3 +347,177 @@ export function downloadScheduleIcs(
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   return { exportedCount, excludedOnlineCount };
 }
+
+// ─── Final Exams Single-Date iCalendar (`.ics`) Export ───────────────────────
+
+export interface IcsExamEntry {
+  courseCode: string;
+  normalizedCourseCode?: string | null;
+  courseName: string;
+  examDate: string; // YYYY-MM-DD
+  startMinute: number;
+  endMinute: number;
+  building?: string | null;
+  room?: string | null;
+  isOnline?: boolean;
+  slotType?: "REGULAR" | "TAARUDH" | null;
+  faculty?: string | null;
+  notes?: string | null;
+}
+
+export interface BuildExamsIcsParams {
+  termName?: string | null;
+  termCode?: string | null;
+  exams: readonly IcsExamEntry[];
+  enableAlarm?: boolean;
+  reminderMinutes?: number; // e.g. 15, 60, 1440 (1 day)
+  includeOnline?: boolean;
+}
+
+/**
+ * Generates an RFC 5545 iCalendar (`.ics`) document for a student's Final Exams:
+ * - Single-date `VEVENT`s in `Asia/Riyadh` (no `RRULE`)
+ * - Deterministic UID `uoh-dorm-exam-${term}-${courseCode}@uoh-dorm.local`
+ * - Optional `VALARM` (`-PT15M`, `-PT60M`, `-P1D`)
+ * - Optional filtering of online exams
+ */
+export function buildExamsIcsWithStats(params: BuildExamsIcsParams): BuildScheduleIcsResult {
+  const enableAlarm = params.enableAlarm ?? true;
+  const includeOnline = params.includeOnline ?? true;
+  const reminderMinutes =
+    typeof params.reminderMinutes === "number" &&
+    Number.isFinite(params.reminderMinutes) &&
+    params.reminderMinutes >= 0
+      ? Math.round(params.reminderMinutes)
+      : 60;
+
+  const dtstamp = formatUtcStamp(new Date());
+  const calName = params.termName
+    ? `UoH Final Exams — ${params.termName}`
+    : "UoH Final Exams";
+  const safeTerm = (params.termCode ?? "term").replace(/[^A-Za-z0-9_-]+/g, "-").toLowerCase();
+
+  const lines: string[] = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//UoH Dormitory//Final Exams v2//EN",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    `X-WR-CALNAME:${escapeIcsText(calName)}`,
+    "X-WR-TIMEZONE:Asia/Riyadh",
+    "BEGIN:VTIMEZONE",
+    "TZID:Asia/Riyadh",
+    "X-LIC-LOCATION:Asia/Riyadh",
+    "BEGIN:STANDARD",
+    "TZOFFSETFROM:+0300",
+    "TZOFFSETTO:+0300",
+    "TZNAME:AST",
+    "DTSTART:19700101T000000",
+    "END:STANDARD",
+    "END:VTIMEZONE",
+  ];
+
+  let exportedCount = 0;
+  let excludedOnlineCount = 0;
+
+  params.exams.forEach((exam, idx) => {
+    const isOnline = Boolean(exam.isOnline);
+    if (!includeOnline && isOnline) {
+      excludedOnlineCount++;
+      return;
+    }
+
+    const dateParts = parseDateParts(exam.examDate);
+    if (!dateParts) return;
+
+    exportedCount++;
+    const dtStart = formatLocalDateTime(dateParts, exam.startMinute);
+    const dtEnd = formatLocalDateTime(dateParts, exam.endMinute);
+
+    const baseTitle = exam.courseCode
+      ? `${exam.courseCode} — ${exam.courseName}`
+      : exam.courseName;
+    const summary = isOnline ? `[Online Exam] ${baseTitle}` : `Exam: ${baseTitle}`;
+
+    const locationParts = [exam.building, exam.room].filter(
+      (v): v is string => Boolean(v && v.trim()),
+    );
+    const location = isOnline ? "Online" : locationParts.join(" · ");
+
+    const descLines: string[] = [];
+    if (exam.slotType === "TAARUDH") {
+      descLines.push("Slot: Conflict / Ta'arudh");
+    }
+    if (exam.faculty) descLines.push(`Faculty: ${exam.faculty}`);
+    if (location) descLines.push(`Location: ${location}`);
+    if (exam.notes) descLines.push(`Notes: ${exam.notes}`);
+
+    const cleanCode = (exam.normalizedCourseCode || exam.courseCode || "")
+      .replace(/[^A-Za-z0-9_-]+/g, "")
+      .toLowerCase();
+    const uid = cleanCode
+      ? `uoh-dorm-exam-${safeTerm}-${cleanCode}@uoh-dorm.local`
+      : `uoh-dorm-exam-${safeTerm}-${exam.examDate}-${idx + 1}@uoh-dorm.local`;
+
+    const trigger =
+      reminderMinutes >= 1440 && reminderMinutes % 1440 === 0
+        ? `-P${reminderMinutes / 1440}D`
+        : `-PT${reminderMinutes}M`;
+
+    lines.push("BEGIN:VEVENT");
+    lines.push(`UID:${uid}`);
+    lines.push(`DTSTAMP:${dtstamp}`);
+    lines.push(`DTSTART;TZID=Asia/Riyadh:${dtStart}`);
+    lines.push(`DTEND;TZID=Asia/Riyadh:${dtEnd}`);
+    lines.push(`SUMMARY:${escapeIcsText(summary)}`);
+    if (location) {
+      lines.push(`LOCATION:${escapeIcsText(location)}`);
+    }
+    if (descLines.length > 0) {
+      lines.push(`DESCRIPTION:${escapeIcsText(descLines.join("\n"))}`);
+    }
+    if (enableAlarm) {
+      lines.push("BEGIN:VALARM");
+      lines.push("ACTION:DISPLAY");
+      lines.push(`TRIGGER:${trigger}`);
+      lines.push(`DESCRIPTION:${escapeIcsText(`Upcoming exam: ${summary}`)}`);
+      lines.push("END:VALARM");
+    }
+    lines.push("END:VEVENT");
+  });
+
+  lines.push("END:VCALENDAR");
+
+  return {
+    ics: lines.map(foldIcsLine).join(CRLF) + CRLF,
+    exportedCount,
+    excludedOnlineCount,
+  };
+}
+
+export function buildExamsIcs(params: BuildExamsIcsParams): string {
+  return buildExamsIcsWithStats(params).ics;
+}
+
+export function downloadExamsIcs(
+  params: BuildExamsIcsParams,
+  filename?: string,
+): { exportedCount: number; excludedOnlineCount: number } {
+  const { ics, exportedCount, excludedOnlineCount } = buildExamsIcsWithStats(params);
+  if (exportedCount === 0) {
+    return { exportedCount: 0, excludedOnlineCount };
+  }
+  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const safeCode = (params.termCode ?? "exams").replace(/[^A-Za-z0-9_-]+/g, "-");
+  const outName = filename ?? `uoh-exams-${safeCode}.ics`;
+
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = outName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return { exportedCount, excludedOnlineCount };
+}
