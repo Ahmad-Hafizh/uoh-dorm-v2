@@ -5,6 +5,7 @@ import {
   DEFAULT_OUTBOUND_CUTOFF_MINUTE,
   resolveBuildingZone,
 } from "@/lib/schedule/transport-config-validation";
+import { DEFAULT_EXAM_SESSION_CUTOFF_MINUTE } from "@/lib/schedule/exam-validation";
 import { formatDateOnlyUtc } from "@/lib/server/schedules";
 import type {
   Prisma,
@@ -40,8 +41,12 @@ export interface TransportConfigDto {
   outboundCutoffMinute: number;
   outboundCutoffTime: string;
   earlyReleaseMinDuration: number;
+  examSessionCutoffMinute: number;
+  examSessionCutoffTime: string;
   noticeEn: string | null;
   noticeAr: string | null;
+  examNoticeEn: string | null;
+  examNoticeAr: string | null;
   updatedAt: string;
 }
 
@@ -104,6 +109,7 @@ export interface TransportTripDto {
   mode: "REGULAR" | "EXAM";
   direction: "OUTBOUND" | "RETURN";
   dayOfWeek: ScheduleDayOfWeek | null;
+  specificDate: string | null;
   departureMinute: number;
   departureTime: string;
   labelEn: string | null;
@@ -142,8 +148,12 @@ export function toTransportConfigDto(config: TransportConfig): TransportConfigDt
     outboundCutoffMinute: config.outboundCutoffMinute,
     outboundCutoffTime: formatMinuteTo24h(config.outboundCutoffMinute),
     earlyReleaseMinDuration: config.earlyReleaseMinDuration,
+    examSessionCutoffMinute: config.examSessionCutoffMinute,
+    examSessionCutoffTime: formatMinuteTo24h(config.examSessionCutoffMinute),
     noticeEn: config.noticeEn,
     noticeAr: config.noticeAr,
+    examNoticeEn: config.examNoticeEn,
+    examNoticeAr: config.examNoticeAr,
     updatedAt: config.updatedAt.toISOString(),
   };
 }
@@ -185,6 +195,7 @@ export function toTransportTripDto(trip: TransportTripWithAssignments): Transpor
     mode: trip.mode,
     direction: trip.direction,
     dayOfWeek: trip.dayOfWeek ?? null,
+    specificDate: trip.specificDate ? formatDateOnlyUtc(trip.specificDate) : null,
     departureMinute: trip.departureMinute,
     departureTime: formatMinuteTo24h(trip.departureMinute),
     labelEn: trip.labelEn,
@@ -333,6 +344,7 @@ export async function ensureDefaultTransportSetup(): Promise<FullTransportSetup>
       activeMode: "REGULAR",
       outboundCutoffMinute: DEFAULT_OUTBOUND_CUTOFF_MINUTE,
       earlyReleaseMinDuration: DEFAULT_EARLY_RELEASE_MIN_DURATION,
+      examSessionCutoffMinute: DEFAULT_EXAM_SESSION_CUTOFF_MINUTE,
     },
     update: {},
   });
@@ -494,6 +506,117 @@ export async function ensureDefaultTransportSetup(): Promise<FullTransportSetup>
         { mode: "asc" },
         { direction: "asc" },
         { dayOfWeek: "asc" },
+        { specificDate: "asc" },
+        { departureMinute: "asc" },
+        { sortOrder: "asc" },
+      ],
+    });
+  }
+
+  // 5. Default EXAM Trips + Assignments (only seed if EXAM trips are empty)
+  const hasExamTrips = trips.some((t) => t.mode === "EXAM");
+  if (!hasExamTrips) {
+    const shariahZone = zones.find((z) => z.code === "SHARIAH_ADAB") ?? zones[0] ?? null;
+    const madinahZone =
+      zones.find((z) => z.code === "MADINAH_JAMIYYAH") ??
+      zones.find((z) => z.isDefaultFallback) ??
+      zones[1] ??
+      null;
+    const bus1 = buses[0] ?? null;
+    const bus2 = buses[1] ?? null;
+
+    await prisma.$transaction(async (tx) => {
+      const examCount = await tx.transportTrip.count({ where: { mode: "EXAM" } });
+      if (examCount > 0) return;
+
+      const examSpecs: Array<{
+        direction: TransportTrip["direction"];
+        departureMinute: number;
+        labelEn: string;
+        labelAr: string;
+        sortOrder: number;
+        assignments: Array<{ busId: string; zoneId: string | null }>;
+      }> = [
+        {
+          direction: "OUTBOUND",
+          departureMinute: 480, // 08:00
+          labelEn: "Session 1 Departure",
+          labelAr: "ذهاب الفترة الأولى",
+          sortOrder: 1,
+          assignments: [
+            ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
+            ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
+          ],
+        },
+        {
+          direction: "OUTBOUND",
+          departureMinute: 700, // 11:40
+          labelEn: "Session 2 Departure",
+          labelAr: "ذهاب الفترة الثانية",
+          sortOrder: 2,
+          assignments: [
+            ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
+            ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
+          ],
+        },
+        {
+          direction: "RETURN",
+          departureMinute: 660, // 11:00
+          labelEn: "Session 1 Return",
+          labelAr: "عودة الفترة الأولى",
+          sortOrder: 3,
+          assignments: [
+            ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
+            ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
+          ],
+        },
+        {
+          direction: "RETURN",
+          departureMinute: 900, // 15:00
+          labelEn: "Session 2 Return",
+          labelAr: "عودة الفترة الثانية",
+          sortOrder: 4,
+          assignments: [
+            ...(bus1 ? [{ busId: bus1.id, zoneId: shariahZone?.id ?? null }] : []),
+            ...(bus2 ? [{ busId: bus2.id, zoneId: madinahZone?.id ?? null }] : []),
+          ],
+        },
+      ];
+
+      for (const spec of examSpecs) {
+        await tx.transportTrip.create({
+          data: {
+            mode: "EXAM",
+            direction: spec.direction,
+            dayOfWeek: null,
+            specificDate: null,
+            departureMinute: spec.departureMinute,
+            labelEn: spec.labelEn,
+            labelAr: spec.labelAr,
+            isActive: true,
+            sortOrder: spec.sortOrder,
+            ...(spec.assignments.length > 0
+              ? {
+                  assignments: {
+                    create: spec.assignments.map((a) => ({
+                      busId: a.busId,
+                      zoneId: a.zoneId,
+                    })),
+                  },
+                }
+              : {}),
+          },
+        });
+      }
+    });
+
+    trips = await prisma.transportTrip.findMany({
+      include: transportTripInclude,
+      orderBy: [
+        { mode: "asc" },
+        { direction: "asc" },
+        { dayOfWeek: "asc" },
+        { specificDate: "asc" },
         { departureMinute: "asc" },
         { sortOrder: "asc" },
       ],

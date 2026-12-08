@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { badRequest, handle, readJson, requireRole } from "@/lib/server/http";
+import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import { createTransportTripSchema } from "@/lib/schedule/transport-config-validation";
 import {
   ensureDefaultTransportSetup,
@@ -25,6 +26,13 @@ export const POST = handle(async (req: Request) => {
   await requireRole("ADMIN");
   await ensureDefaultTransportSetup();
   const input = createTransportTripSchema.parse(await readJson(req));
+
+  let specificDateUtc: Date | null = null;
+  if (input.specificDate) {
+    const range = getRiyadhDateRange(input.specificDate);
+    if (!range) throw badRequest("specificDate must be a valid YYYY-MM-DD calendar date");
+    specificDateUtc = range.dateOnlyUtc;
+  }
 
   const created = await prisma.$transaction(async (tx) => {
     const assignments = input.assignments ?? [];
@@ -51,6 +59,7 @@ export const POST = handle(async (req: Request) => {
         mode: input.mode,
         direction: input.direction,
         dayOfWeek: input.dayOfWeek ?? null,
+        specificDate: specificDateUtc,
         departureMinute: input.departureMinute,
         labelEn: input.labelEn ?? null,
         labelAr: input.labelAr ?? null,

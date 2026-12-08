@@ -56,8 +56,13 @@ export const PATCH = handle(async (req: Request) => {
       ...(input.earlyReleaseMinDuration !== undefined
         ? { earlyReleaseMinDuration: input.earlyReleaseMinDuration }
         : {}),
+      ...(input.examSessionCutoffMinute !== undefined
+        ? { examSessionCutoffMinute: input.examSessionCutoffMinute }
+        : {}),
       ...(input.noticeEn !== undefined ? { noticeEn: input.noticeEn } : {}),
       ...(input.noticeAr !== undefined ? { noticeAr: input.noticeAr } : {}),
+      ...(input.examNoticeEn !== undefined ? { examNoticeEn: input.examNoticeEn } : {}),
+      ...(input.examNoticeAr !== undefined ? { examNoticeAr: input.examNoticeAr } : {}),
     },
   });
 

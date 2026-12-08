@@ -3,6 +3,7 @@ import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { badRequest, handle, readJson, requireRole } from "@/lib/server/http";
 import { ALL_DAYS, type ScheduleDayOfWeek } from "@/lib/schedule/time";
+import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import {
   applyDayScheduleSchema,
   TRANSPORT_SCHEDULE_MODES,
@@ -16,21 +17,39 @@ import {
   transportTripInclude,
 } from "@/lib/server/transport-config";
 
-const resetDayScheduleQuerySchema = z.object({
-  mode: z.enum(TRANSPORT_SCHEDULE_MODES),
+const resetRegularQuerySchema = z.object({
+  mode: z.literal("REGULAR"),
   direction: z.enum(TRANSPORT_TRIP_DIRECTIONS),
   dayOfWeek: z.enum(ALL_DAYS),
 });
 
+const resetExamQuerySchema = z.object({
+  mode: z.literal("EXAM"),
+  direction: z.enum(TRANSPORT_TRIP_DIRECTIONS),
+  specificDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "must be YYYY-MM-DD"),
+});
+
 /**
  * POST /api/transport/trips/apply-day-schedule — Atomically replace trips and bus/zone
- * assignments for a specific `(mode, direction, dayOfWeek)` scope (or Default when `dayOfWeek: null`).
+ * assignments for:
+ * - `mode: "REGULAR"`: scoped by `dayOfWeek` (`SUNDAY..SATURDAY` or `null` for Default All Days)
+ * - `mode: "EXAM"`: scoped by `specificDate` (`YYYY-MM-DD` or `null` for Default Exam)
  * ADMIN only.
  */
 export const POST = handle(async (req: Request) => {
   await requireRole("ADMIN");
   await ensureDefaultTransportSetup();
   const input = applyDayScheduleSchema.parse(await readJson(req));
+
+  let specificDateUtc: Date | null = null;
+  if (input.mode === "EXAM" && input.specificDate) {
+    const range = getRiyadhDateRange(input.specificDate);
+    if (!range) throw badRequest("specificDate must be a valid YYYY-MM-DD calendar date");
+    specificDateUtc = range.dateOnlyUtc;
+  }
+
+  const targetDayOfWeek = input.mode === "REGULAR" ? (input.dayOfWeek ?? null) : null;
+  const targetSpecificDate = input.mode === "EXAM" ? specificDateUtc : null;
 
   const createdTrips = await prisma.$transaction(async (tx) => {
     const busIds = [
@@ -58,11 +77,18 @@ export const POST = handle(async (req: Request) => {
     }
 
     await tx.transportTrip.deleteMany({
-      where: {
-        mode: input.mode,
-        direction: input.direction,
-        dayOfWeek: input.dayOfWeek,
-      },
+      where:
+        input.mode === "EXAM"
+          ? {
+              mode: "EXAM",
+              direction: input.direction,
+              specificDate: targetSpecificDate,
+            }
+          : {
+              mode: "REGULAR",
+              direction: input.direction,
+              dayOfWeek: targetDayOfWeek,
+            },
     });
 
     const results = [];
@@ -72,7 +98,8 @@ export const POST = handle(async (req: Request) => {
         data: {
           mode: input.mode,
           direction: input.direction,
-          dayOfWeek: input.dayOfWeek,
+          dayOfWeek: targetDayOfWeek,
+          specificDate: targetSpecificDate,
           departureMinute: tripSpec.departureMinute,
           labelEn: tripSpec.labelEn ?? null,
           labelAr: tripSpec.labelAr ?? null,
@@ -111,21 +138,56 @@ export const POST = handle(async (req: Request) => {
 });
 
 /**
- * DELETE /api/transport/trips/apply-day-schedule?mode=...&direction=...&dayOfWeek=... —
- * Delete day-specific override trips so that weekday reverts to Default (All Days).
- * Refuses missing/null `dayOfWeek` so Default trips are never accidentally wiped. ADMIN only.
+ * DELETE /api/transport/trips/apply-day-schedule —
+ * - REGULAR: `?mode=REGULAR&direction=...&dayOfWeek=SUNDAY..SATURDAY` (resets weekday override to Default)
+ * - EXAM: `?mode=EXAM&direction=...&specificDate=YYYY-MM-DD` (resets exam date override to Default Exam)
+ * Refuses missing scope so Default trips are never accidentally wiped. ADMIN only.
  */
 export const DELETE = handle(async (req: Request) => {
   await requireRole("ADMIN");
   const { searchParams } = new URL(req.url);
+
+  const rawMode = (searchParams.get("mode")?.toUpperCase() ?? "") as TransportScheduleModeValue;
+  if (!TRANSPORT_SCHEDULE_MODES.includes(rawMode)) {
+    throw badRequest("mode must be REGULAR or EXAM");
+  }
+
+  if (rawMode === "EXAM") {
+    const rawDate = searchParams.get("specificDate")?.trim() ?? "";
+    if (!rawDate) {
+      throw badRequest("specificDate is required to reset an exam date schedule override");
+    }
+    const parsed = resetExamQuerySchema.parse({
+      mode: "EXAM",
+      direction: searchParams.get("direction")?.toUpperCase() as
+        | TransportTripDirectionValue
+        | undefined,
+      specificDate: rawDate,
+    });
+    const range = getRiyadhDateRange(parsed.specificDate);
+    if (!range) throw badRequest("specificDate must be a valid YYYY-MM-DD calendar date");
+
+    const deleted = await prisma.transportTrip.deleteMany({
+      where: {
+        mode: "EXAM",
+        direction: parsed.direction,
+        specificDate: range.dateOnlyUtc,
+      },
+    });
+
+    return NextResponse.json({
+      ok: true,
+      deletedCount: deleted.count,
+    });
+  }
 
   const rawDay = searchParams.get("dayOfWeek")?.toUpperCase() ?? "";
   if (!rawDay) {
     throw badRequest("dayOfWeek is required to reset a day-specific schedule override");
   }
 
-  const parsed = resetDayScheduleQuerySchema.parse({
-    mode: searchParams.get("mode")?.toUpperCase() as TransportScheduleModeValue | undefined,
+  const parsed = resetRegularQuerySchema.parse({
+    mode: "REGULAR",
     direction: searchParams.get("direction")?.toUpperCase() as
       | TransportTripDirectionValue
       | undefined,
@@ -134,7 +196,7 @@ export const DELETE = handle(async (req: Request) => {
 
   const deleted = await prisma.transportTrip.deleteMany({
     where: {
-      mode: parsed.mode,
+      mode: "REGULAR",
       direction: parsed.direction,
       dayOfWeek: parsed.dayOfWeek,
     },

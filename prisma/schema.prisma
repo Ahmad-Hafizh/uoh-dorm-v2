@@ -56,6 +56,7 @@ model User {
   complaintMessages         ComplaintMessage[]            @relation("ComplaintMessageSender")
   handledPermissions        Permission[]                  @relation("HandledPermissions")
   createdCampusOverrides    CampusDayOverride[]           @relation("CreatedCampusOverrides")
+  createdExamMasterEntries  ExamMasterEntry[]             @relation("CreatedExamMasterEntries")
 
   @@unique([email])
   @@map("user")
@@ -104,6 +105,7 @@ model Student {
   permissions      Permission[]
   schedules        StudentSchedule[]
   busCheckins      StudentBusCheckin[]
+  examOverrides    StudentExamOverride[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -577,7 +579,9 @@ model AcademicTerm {
 
   schedules       StudentSchedule[]
   campusOverrides CampusDayOverride[]
-  busCheckins     StudentBusCheckin[]
+  busCheckins       StudentBusCheckin[]
+  examMasterEntries ExamMasterEntry[]
+  examOverrides     StudentExamOverride[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -703,8 +707,11 @@ model TransportConfig {
   activeMode                TransportScheduleMode @default(REGULAR)
   outboundCutoffMinute      Int                   @default(600)
   earlyReleaseMinDuration   Int                   @default(150)
+  examSessionCutoffMinute   Int                   @default(720)
   noticeEn                  String?
   noticeAr                  String?
+  examNoticeEn              String?
+  examNoticeAr              String?
 
   updatedAt DateTime @updatedAt
 
@@ -720,7 +727,8 @@ model TransportZone {
   isDefaultFallback Boolean  @default(false)
   sortOrder         Int      @default(0)
 
-  assignments TransportTripAssignment[]
+  assignments       TransportTripAssignment[]
+  examMasterEntries ExamMasterEntry[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -753,6 +761,7 @@ model TransportTrip {
   mode            TransportScheduleMode  @default(REGULAR)
   direction       TransportTripDirection
   dayOfWeek       DayOfWeek?
+  specificDate    DateTime?              @db.Date
   departureMinute Int
   labelEn         String?
   labelAr         String?
@@ -770,6 +779,7 @@ model TransportTrip {
 
   @@index([mode, direction, departureMinute])
   @@index([mode, direction, dayOfWeek, departureMinute])
+  @@index([mode, direction, specificDate, departureMinute])
   @@map("transport_trip")
 }
 
@@ -810,6 +820,80 @@ model StudentBusCheckin {
   @@unique([studentId, date])
   @@index([termId, date])
   @@map("student_bus_checkin")
+}
+
+// ─── Final Exam Mode: Master Exam Schedule & Student Hybrid Overrides ───────
+
+enum ExamSlotType {
+  REGULAR
+  TAARUDH
+}
+
+enum StudentExamOverrideMode {
+  USE_TAARUDH_MASTER
+  CUSTOM_DATE
+  NO_EXAM
+}
+
+model ExamMasterEntry {
+  id                   String         @id @default(uuid())
+  termId               String
+  term                 AcademicTerm   @relation(fields: [termId], references: [id], onDelete: Cascade)
+  normalizedCourseCode String
+  courseCode           String
+  courseNameEn         String?
+  courseNameAr         String?
+  faculty              String?
+  slotType             ExamSlotType   @default(REGULAR)
+  examDate             DateTime       @db.Date
+  startMinute          Int
+  endMinute            Int
+  isOnline             Boolean        @default(false)
+  building             String?
+  room                 String?
+  zoneId               String?
+  zone                 TransportZone? @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  notes                String?
+  createdById          String?
+  createdBy            User?          @relation("CreatedExamMasterEntries", fields: [createdById], references: [id], onDelete: SetNull)
+
+  overrides StudentExamOverride[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([termId, normalizedCourseCode, slotType])
+  @@index([termId, examDate])
+  @@index([termId, faculty])
+  @@map("exam_master_entry")
+}
+
+model StudentExamOverride {
+  id                   String                  @id @default(uuid())
+  studentId            String
+  student              Student                 @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  termId               String
+  term                 AcademicTerm            @relation(fields: [termId], references: [id], onDelete: Cascade)
+  normalizedCourseCode String
+  courseCode           String
+  courseName           String?
+  mode                 StudentExamOverrideMode
+  masterEntryId        String?
+  masterEntry          ExamMasterEntry?        @relation(fields: [masterEntryId], references: [id], onDelete: SetNull)
+  examDate             DateTime?               @db.Date
+  startMinute          Int?
+  endMinute            Int?
+  isOnline             Boolean                 @default(false)
+  building             String?
+  room                 String?
+  notes                String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([studentId, termId, normalizedCourseCode])
+  @@index([termId, examDate])
+  @@map("student_exam_override")
 }
 
 // ─── Pluggable file storage metadata & system print settings ─────

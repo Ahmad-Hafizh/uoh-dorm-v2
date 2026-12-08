@@ -35,13 +35,24 @@ type ProxyUser = { id: string; role?: string | null; mustChangePassword?: boolea
 /**
  * Resolve the signed-in user. Reads Better Auth's signed cookie cache first (no network);
  * falls back to /api/auth/get-session so proxy.ts stays edge-compatible without bundling pg/Prisma.
+ * Pass `bypassCache: true` on guest-only routes (/login) so a stale cookie cache cannot bounce
+ * between "/" and "/login" when AppGroupLayout validates against the DB.
  */
-async function getUser(request: NextRequest): Promise<ProxyUser | null> {
-  const cached = await getCookieCache(request);
-  if (cached?.user) return cached.user as ProxyUser;
+async function getUser(
+  request: NextRequest,
+  opts: { bypassCache?: boolean } = {},
+): Promise<ProxyUser | null> {
+  if (!opts.bypassCache) {
+    const cached = await getCookieCache(request);
+    if (cached?.user) return cached.user as ProxyUser;
+  }
   if (!getSessionCookie(request)) return null;
   try {
-    const res = await fetch(new URL("/api/auth/get-session", request.url), {
+    const url = new URL("/api/auth/get-session", request.url);
+    if (opts.bypassCache) {
+      url.searchParams.set("disableCookieCache", "true");
+    }
+    const res = await fetch(url, {
       headers: { cookie: request.headers.get("cookie") ?? "" },
       cache: "no-store",
     });
@@ -63,10 +74,10 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Guest-only pages: send signed-in users home. Validates the session so a stale
-  // cookie can't bounce between "/" and "/login".
+  // Guest-only pages: send signed-in users home. Validates live DB session (bypassing cookie cache)
+  // so a stale cookie can't bounce between "/" and "/login".
   if (PUBLIC_ROUTES.some((r) => matches(pathname, r))) {
-    const user = await getUser(request);
+    const user = await getUser(request, { bypassCache: true });
     if (!user) return NextResponse.next();
     return redirect(user.mustChangePassword ? CHANGE_PASSWORD : "/");
   }

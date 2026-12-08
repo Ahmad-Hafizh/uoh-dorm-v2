@@ -5,6 +5,11 @@ import { addDaysToIsoDate, getRiyadhTodayIsoDate } from "@/lib/schedule/time";
 import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import { DEFAULT_DB_RETURN_WAVES } from "@/lib/schedule/transport-config-validation";
 import { resolveTripsForDay } from "@/lib/schedule/transport-auto-suggest";
+import {
+  DEFAULT_EXAM_RETURN_WAVES,
+  resolveExamTripsForDate,
+} from "@/lib/schedule/exam-validation";
+import { resolveStudentExamSchedule } from "@/lib/server/exams";
 import { toCampusOverrideDto } from "@/lib/server/schedules";
 import {
   ensureDefaultTransportSetup,
@@ -26,16 +31,15 @@ function sanitizeBoardTrips(trips: ReturnType<typeof toTransportTripDto>[]): Tra
  * GET /api/transport/board — Live Bus Schedule Board & 1-Tap Check-in payload for Student Dashboard
  * (also readable by ADMIN/STAFF).
  *
- * Independently honors:
- * - `showBusScheduleToStudents` (controls whether the bus schedule & trip details are visible to students)
- * - `showReturnWavesOnly` (controls whether only return waves are shown on the student card)
- * - `enableBusCheckin` (independently controls 1-tap check-in availability for transport-needing students)
+ * Supports both `REGULAR` (day-of-week routes via `resolveTripsForDay`) and `EXAM` (date-scoped
+ * routes via `resolveExamTripsForDate`, `examNoticeEn/Ar`, 11:00/15:00 return waves, and `nextExam`).
  */
 export const GET = handle(async () => {
   const session = await requireSession();
   const isStudent = session.user.role === "STUDENT";
 
   const setup = await ensureDefaultTransportSetup();
+  const isExamMode = setup.config.activeMode === "EXAM";
   const todayDate = getRiyadhTodayIsoDate();
   const tomorrowDate = addDaysToIsoDate(todayDate, 1);
 
@@ -57,14 +61,47 @@ export const GET = handle(async () => {
     (trip) => trip.isActive && trip.mode === setup.config.activeMode,
   );
 
-  const todayOutboundResolved = resolveTripsForDay(activeModeTrips, todayDayOfWeek, "OUTBOUND");
-  const todayReturnResolved = resolveTripsForDay(activeModeTrips, todayDayOfWeek, "RETURN");
-  const tomorrowOutboundResolved = resolveTripsForDay(
-    activeModeTrips,
-    tomorrowDayOfWeek,
-    "OUTBOUND",
-  );
-  const tomorrowReturnResolved = resolveTripsForDay(activeModeTrips, tomorrowDayOfWeek, "RETURN");
+  const todayOutboundResolved = isExamMode
+    ? (() => {
+        const r = resolveExamTripsForDate(activeModeTrips, todayDate, "OUTBOUND");
+        return { trips: r.trips, isOverride: r.isDateOverride };
+      })()
+    : (() => {
+        const r = resolveTripsForDay(activeModeTrips, todayDayOfWeek, "OUTBOUND");
+        return { trips: r.trips, isOverride: r.isDayOverride };
+      })();
+
+  const todayReturnResolved = isExamMode
+    ? (() => {
+        const r = resolveExamTripsForDate(activeModeTrips, todayDate, "RETURN");
+        return { trips: r.trips, isOverride: r.isDateOverride };
+      })()
+    : (() => {
+        const r = resolveTripsForDay(activeModeTrips, todayDayOfWeek, "RETURN");
+        return { trips: r.trips, isOverride: r.isDayOverride };
+      })();
+
+  const tomorrowOutboundResolved = isExamMode
+    ? (() => {
+        const r = resolveExamTripsForDate(activeModeTrips, tomorrowDate, "OUTBOUND");
+        return { trips: r.trips, isOverride: r.isDateOverride };
+      })()
+    : (() => {
+        const r = resolveTripsForDay(activeModeTrips, tomorrowDayOfWeek, "OUTBOUND");
+        return { trips: r.trips, isOverride: r.isDayOverride };
+      })();
+
+  const tomorrowReturnResolved = isExamMode
+    ? (() => {
+        const r = resolveExamTripsForDate(activeModeTrips, tomorrowDate, "RETURN");
+        return { trips: r.trips, isOverride: r.isDateOverride };
+      })()
+    : (() => {
+        const r = resolveTripsForDay(activeModeTrips, tomorrowDayOfWeek, "RETURN");
+        return { trips: r.trips, isOverride: r.isDayOverride };
+      })();
+
+  const fallbackReturnWaves = isExamMode ? DEFAULT_EXAM_RETURN_WAVES : DEFAULT_DB_RETURN_WAVES;
 
   const todayReturnWaveMinutes =
     showBusSchedule || enableBusCheckin
@@ -72,7 +109,7 @@ export const GET = handle(async () => {
           const mins = [
             ...new Set(todayReturnResolved.trips.map((t) => t.departureMinute)),
           ].sort((a, b) => a - b);
-          return mins.length > 0 ? mins : [...DEFAULT_DB_RETURN_WAVES];
+          return mins.length > 0 ? mins : [...fallbackReturnWaves];
         })()
       : [];
 
@@ -82,14 +119,14 @@ export const GET = handle(async () => {
           const mins = [
             ...new Set(tomorrowReturnResolved.trips.map((t) => t.departureMinute)),
           ].sort((a, b) => a - b);
-          return mins.length > 0 ? mins : [...DEFAULT_DB_RETURN_WAVES];
+          return mins.length > 0 ? mins : [...fallbackReturnWaves];
         })()
       : [];
 
   const shouldLoadStudentSchedule = isStudent && Boolean(activeTerm);
   const shouldLoadBoardContext = showBusSchedule || enableBusCheckin;
 
-  const [studentSchedule, overrides, myCheckinRows] = await Promise.all([
+  const [studentSchedule, overrides, myCheckinRows, studentExamSummary] = await Promise.all([
     shouldLoadStudentSchedule && activeTerm
       ? prisma.studentSchedule.findUnique({
           where: {
@@ -121,6 +158,9 @@ export const GET = handle(async () => {
           orderBy: { date: "asc" },
         })
       : Promise.resolve([]),
+    isStudent && activeTerm
+      ? resolveStudentExamSchedule(session.user.id, activeTerm.id)
+      : Promise.resolve(null),
   ]);
 
   const studentNeedsTransport = isStudent ? Boolean(studentSchedule?.needsTransport) : false;
@@ -140,8 +180,8 @@ export const GET = handle(async () => {
     ? {
         outbound: sanitizeBoardTrips(todayOutboundResolved.trips.map(toTransportTripDto)),
         return: sanitizeBoardTrips(todayReturnResolved.trips.map(toTransportTripDto)),
-        isOutboundDayOverride: todayOutboundResolved.isDayOverride,
-        isReturnDayOverride: todayReturnResolved.isDayOverride,
+        isOutboundDayOverride: todayOutboundResolved.isOverride,
+        isReturnDayOverride: todayReturnResolved.isOverride,
       }
     : emptyDayTrips;
 
@@ -149,12 +189,14 @@ export const GET = handle(async () => {
     ? {
         outbound: sanitizeBoardTrips(tomorrowOutboundResolved.trips.map(toTransportTripDto)),
         return: sanitizeBoardTrips(tomorrowReturnResolved.trips.map(toTransportTripDto)),
-        isOutboundDayOverride: tomorrowOutboundResolved.isDayOverride,
-        isReturnDayOverride: tomorrowReturnResolved.isDayOverride,
+        isOutboundDayOverride: tomorrowOutboundResolved.isOverride,
+        isReturnDayOverride: tomorrowReturnResolved.isOverride,
       }
     : emptyDayTrips;
 
   const configDto = toTransportConfigDto(setup.config);
+  const effectiveNoticeEn = isExamMode ? configDto.examNoticeEn : configDto.noticeEn;
+  const effectiveNoticeAr = isExamMode ? configDto.examNoticeAr : configDto.noticeAr;
 
   return NextResponse.json(
     {
@@ -164,7 +206,11 @@ export const GET = handle(async () => {
       enableBusCheckin,
       studentNeedsTransport,
       config: showBusSchedule
-        ? configDto
+        ? {
+            ...configDto,
+            noticeEn: effectiveNoticeEn,
+            noticeAr: effectiveNoticeAr,
+          }
         : {
             showBusScheduleToStudents: configDto.showBusScheduleToStudents,
             showReturnWavesOnly: configDto.showReturnWavesOnly,
@@ -172,6 +218,8 @@ export const GET = handle(async () => {
             activeMode: configDto.activeMode,
             noticeEn: null,
             noticeAr: null,
+            examNoticeEn: null,
+            examNoticeAr: null,
           },
       zones: showBusSchedule ? setup.zones.map(toTransportZoneDto) : [],
       todayDate,
@@ -185,6 +233,7 @@ export const GET = handle(async () => {
       todayOverrides: shouldLoadBoardContext ? todayOverrides : [],
       tomorrowOverrides: shouldLoadBoardContext ? tomorrowOverrides : [],
       myCheckins: myCheckinRows.map(toStudentBusCheckinDto),
+      nextExam: studentExamSummary?.nextExam ?? null,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

@@ -239,6 +239,21 @@ export interface ComplianceDirectoryItemDto {
   checkinStatus: "NOT_RIDING" | "EARLY_RETURN" | null;
 }
 
+export interface TaarudhExamTodayStudentDto {
+  studentId: string;
+  universityId: string | null;
+  name: string;
+  arabicName: string | null;
+  roomNumber: string | null;
+  courseCode: string;
+  courseName: string | null;
+  startTime: string;
+  endTime: string;
+  building: string | null;
+  room: string | null;
+  isOnline: boolean;
+}
+
 export interface TransportAnalyticsResponse {
   activeTerm: ReturnType<typeof toAcademicTermDto> | null;
   term: ReturnType<typeof toAcademicTermDto> | null;
@@ -261,6 +276,10 @@ export interface TransportAnalyticsResponse {
   activeCampusOverrides: ActiveCampusOverrideDto[];
   classExceptionsSummary: ClassExceptionsSummaryDto;
   checkinsSummary: StudentCheckinsSummaryDto;
+  taarudhExamsToday: {
+    count: number;
+    students: TaarudhExamTodayStudentDto[];
+  };
   summary: {
     totalActiveStudents: number;
     submittedCount: number;
@@ -487,6 +506,10 @@ export async function getTransportAnalytics(
         notRidingCount: 0,
         earlyReturnCount: 0,
       },
+      taarudhExamsToday: {
+        count: 0,
+        students: [],
+      },
       summary: {
         totalActiveStudents: 0,
         submittedCount: 0,
@@ -522,6 +545,7 @@ export async function getTransportAnalytics(
     rawCampusOverrides,
     rawEntryExceptions,
     rawBusCheckins,
+    rawTaarudhOverrides,
   ] = await Promise.all([
     prisma.student.findMany({
       where: { academicStatus: "ACTIVE" },
@@ -620,7 +644,63 @@ export async function getTransportAnalytics(
           },
         })
       : Promise.resolve([]),
+    riyadhRange
+      ? prisma.studentExamOverride.findMany({
+          where: {
+            termId: targetTerm.id,
+            mode: "USE_TAARUDH_MASTER",
+            masterEntry: {
+              slotType: "TAARUDH",
+              examDate: riyadhRange.dateOnlyUtc,
+            },
+          },
+          select: {
+            studentId: true,
+            courseCode: true,
+            courseName: true,
+            student: {
+              select: {
+                arabicName: true,
+                roomNumber: true,
+                user: { select: { name: true, universityId: true } },
+              },
+            },
+            masterEntry: {
+              select: {
+                courseCode: true,
+                courseNameEn: true,
+                courseNameAr: true,
+                startMinute: true,
+                endMinute: true,
+                building: true,
+                room: true,
+                isOnline: true,
+              },
+            },
+          },
+        })
+      : Promise.resolve([]),
   ]);
+
+  const taarudhExamsTodayStudents: TaarudhExamTodayStudentDto[] = rawTaarudhOverrides
+    .filter((ov) => ov.masterEntry !== null)
+    .map((ov) => {
+      const m = ov.masterEntry!;
+      return {
+        studentId: ov.studentId,
+        universityId: ov.student.user.universityId,
+        name: ov.student.user.name,
+        arabicName: ov.student.arabicName,
+        roomNumber: ov.student.roomNumber,
+        courseCode: m.courseCode || ov.courseCode,
+        courseName: ov.courseName ?? m.courseNameEn ?? m.courseNameAr ?? null,
+        startTime: formatMinuteTo24h(m.startMinute),
+        endTime: formatMinuteTo24h(m.endMinute),
+        building: m.building,
+        room: m.room,
+        isOnline: m.isOnline,
+      };
+    });
 
   const permissionMap = new Map(approvedPermissions.map((p) => [p.studentId, p]));
   const checkinMap = new Map(rawBusCheckins.map((c) => [c.studentId, c]));
@@ -1389,6 +1469,10 @@ export async function getTransportAnalytics(
       totalCount: optedOutStudents.length + earlyReturnCheckinsCount,
       notRidingCount: optedOutStudents.length,
       earlyReturnCount: earlyReturnCheckinsCount,
+    },
+    taarudhExamsToday: {
+      count: taarudhExamsTodayStudents.length,
+      students: taarudhExamsTodayStudents,
     },
     summary: {
       totalActiveStudents,

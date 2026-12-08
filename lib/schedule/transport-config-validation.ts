@@ -67,8 +67,11 @@ export const updateTransportConfigSchema = z.object({
   activeMode: z.enum(TRANSPORT_SCHEDULE_MODES).optional(),
   outboundCutoffMinute: z.number().int().min(0).max(1439).optional(),
   earlyReleaseMinDuration: z.number().int().min(30).max(480).optional(),
+  examSessionCutoffMinute: z.number().int().min(0).max(1439).optional(),
   noticeEn: optionalTrimmedString(500),
   noticeAr: optionalTrimmedString(500),
+  examNoticeEn: optionalTrimmedString(500),
+  examNoticeAr: optionalTrimmedString(500),
 });
 
 export const createTransportZoneSchema = z.object({
@@ -146,6 +149,7 @@ export const createTransportTripSchema = z.object({
   mode: z.enum(TRANSPORT_SCHEDULE_MODES).default("REGULAR"),
   direction: z.enum(TRANSPORT_TRIP_DIRECTIONS),
   dayOfWeek: z.enum(ALL_DAYS).nullable().optional(),
+  specificDate: isoCalendarDateSchema.nullable().optional(),
   departureMinute: z.number().int().min(0).max(1439),
   labelEn: optionalTrimmedString(120),
   labelAr: optionalTrimmedString(120),
@@ -162,6 +166,7 @@ export const updateTransportTripSchema = z.object({
   mode: z.enum(TRANSPORT_SCHEDULE_MODES).optional(),
   direction: z.enum(TRANSPORT_TRIP_DIRECTIONS).optional(),
   dayOfWeek: z.enum(ALL_DAYS).nullable().optional(),
+  specificDate: isoCalendarDateSchema.nullable().optional(),
   departureMinute: z.number().int().min(0).max(1439).optional(),
   labelEn: optionalTrimmedString(120),
   labelAr: optionalTrimmedString(120),
@@ -190,7 +195,8 @@ export const applyDayScheduleTripSchema = z.object({
 export const applyDayScheduleSchema = z.object({
   mode: z.enum(TRANSPORT_SCHEDULE_MODES).default("REGULAR"),
   direction: z.enum(TRANSPORT_TRIP_DIRECTIONS),
-  dayOfWeek: z.enum(ALL_DAYS).nullable(),
+  dayOfWeek: z.enum(ALL_DAYS).nullable().optional(),
+  specificDate: isoCalendarDateSchema.nullable().optional(),
   trips: z.array(applyDayScheduleTripSchema).min(1).max(20),
 });
 

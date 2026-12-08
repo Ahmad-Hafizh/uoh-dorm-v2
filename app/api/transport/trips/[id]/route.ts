@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { badRequest, handle, notFound, readJson, requireRole } from "@/lib/server/http";
+import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import { updateTransportTripSchema } from "@/lib/schedule/transport-config-validation";
 import { toTransportTripDto, transportTripInclude } from "@/lib/server/transport-config";
 
@@ -14,6 +15,17 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   await requireRole("ADMIN");
   const { id } = await params;
   const input = updateTransportTripSchema.parse(await readJson(req));
+
+  let specificDateData: { specificDate: Date | null } | Record<string, never> = {};
+  if (input.specificDate !== undefined) {
+    if (input.specificDate === null) {
+      specificDateData = { specificDate: null };
+    } else {
+      const range = getRiyadhDateRange(input.specificDate);
+      if (!range) throw badRequest("specificDate must be a valid YYYY-MM-DD calendar date");
+      specificDateData = { specificDate: range.dateOnlyUtc };
+    }
+  }
 
   const updated = await prisma.$transaction(async (tx) => {
     const existing = await tx.transportTrip.findUnique({ where: { id }, select: { id: true } });
@@ -59,6 +71,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
         ...(input.mode !== undefined ? { mode: input.mode } : {}),
         ...(input.direction !== undefined ? { direction: input.direction } : {}),
         ...(input.dayOfWeek !== undefined ? { dayOfWeek: input.dayOfWeek } : {}),
+        ...specificDateData,
         ...(input.departureMinute !== undefined ? { departureMinute: input.departureMinute } : {}),
         ...(input.labelEn !== undefined ? { labelEn: input.labelEn } : {}),
         ...(input.labelAr !== undefined ? { labelAr: input.labelAr } : {}),
