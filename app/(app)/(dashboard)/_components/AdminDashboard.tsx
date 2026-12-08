@@ -77,9 +77,11 @@ export function AdminDashboard() {
 
   return (
     <div className="w-full space-y-5" data-testid="admin-dashboard">
-      {/* Header Row: 24px Title + Single Timeframe Pill + Refresh + Export */}
+      {/* Header Row: Title + Single Timeframe Pill + Refresh + Export */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">{t("dashboard")}</h1>
+        <h1 className="text-[1.75rem] sm:text-2xl font-bold tracking-tight text-slate-900">
+          {t("dashboard")}
+        </h1>
 
         <div className="flex items-center gap-2">
           <DropdownMenu>
@@ -87,7 +89,7 @@ export function AdminDashboard() {
               <button
                 type="button"
                 data-testid="dashboard-range-btn"
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+                className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 text-sm sm:text-xs font-semibold text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
               >
                 <span>
                   {range === "1d"
@@ -141,29 +143,42 @@ export function AdminDashboard() {
         </div>
       </div>
 
-      {/* 4 Calm Student KPI Cards */}
-      <DashboardKpiRow state={state} data={data} />
+      {/* Unified Bento Grid: 2 cols on mobile/tablet, 4 cols on xl desktop (Inside Dorm aligns straight over Task Progress) */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <DashboardKpiRow state={state} data={data} />
 
       {/* Schedule Compliance & Today's Bus Demand Summary */}
-      {data.schedule_summary && <AdminTransportSummaryCard summary={data.schedule_summary} />}
-
-      {/* Middle 2-Card Row: Activity Overview + Half-Circle Task Progress */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px] xl:grid-cols-[1fr_400px]">
+      {data.schedule_summary && (
+        <div className="col-span-full">
+          <AdminTransportSummaryCard summary={data.schedule_summary} />
+        </div>
+      )}
         {state.rangeLoading || refreshing ? (
           <>
-            <CardBlock className="h-[310px] rounded-[20px]" />
-            <CardBlock className="h-[310px] rounded-[20px]" />
+            <CardBlock className="col-span-2 xl:col-span-3 h-[19.375rem] rounded-card" />
+            <CardBlock className="col-span-2 xl:col-span-1 h-[19.375rem] rounded-card" />
           </>
         ) : (
           <>
-            <ActivityOverviewCard state={state} data={data} />
-            <TaskProgressCard state={state} data={data} />
+            <ActivityOverviewCard
+              state={state}
+              data={data}
+              className="col-span-2 xl:col-span-3"
+            />
+            <TaskProgressCard
+              state={state}
+              data={data}
+              className="col-span-2 xl:col-span-1"
+            />
           </>
         )}
-      </div>
 
-      {/* Unified Needs Your Action Inbox */}
-      <NeedsActionInboxCard state={state} data={data} />
+        <NeedsActionInboxCard
+          state={state}
+          data={data}
+          className="col-span-2 xl:col-span-4"
+        />
+      </div>
     </div>
   );
 }

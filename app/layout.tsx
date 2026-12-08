@@ -5,7 +5,7 @@ import Providers from "./providers";
 
 const ibmPlexArabic = IBM_Plex_Sans_Arabic({
   variable: "--font-ibm-plex-arabic",
-  subsets: ["arabic", "latin"],
+  subsets: ["arabic"],
   weight: ["400", "500", "600", "700"],
 });
 const ibmPlexSans = IBM_Plex_Sans({

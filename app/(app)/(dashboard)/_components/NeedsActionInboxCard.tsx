@@ -22,12 +22,6 @@ function formatRelativeTime(iso: string, lang: "en" | "ar"): string {
   return lang === "ar" ? `منذ ${days} ي` : `${days}d ago`;
 }
 
-function isDepartingSoon(startDateIso: string): boolean {
-  const startMs = new Date(`${startDateIso}T00:00:00+03:00`).getTime();
-  const diffDays = (startMs - Date.now()) / (24 * 60 * 60 * 1000);
-  return diffDays >= -1 && diffDays <= 2;
-}
-
 function formatPermissionType(raw: string, t: (k: string) => string): string {
   const translated = t(raw);
   if (translated && translated !== raw) return translated;
@@ -46,9 +40,11 @@ const MAX_VISIBLE_ROWS = 5;
 export function NeedsActionInboxCard({
   state,
   data,
+  className = "",
 }: {
   state: AdminDashboardState;
   data: DashboardData;
+  className?: string;
 }) {
   const {
     t,
@@ -195,20 +191,20 @@ export function NeedsActionInboxCard({
 
   return (
     <section
-      className="rounded-[20px] border border-[#EAEFF5] bg-white p-5 sm:p-6 shadow-[0_2px_12px_rgba(15,23,42,0.04)]"
+      className={`rounded-card border border-[#EAEFF5] bg-white p-4 sm:p-6 shadow-card ${className}`}
       data-testid="needs-action-inbox"
     >
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 sm:gap-4 min-w-0">
-          <h2 className="text-base font-bold text-slate-900 tracking-tight">
+          <h2 className="text-lg sm:text-base font-bold text-slate-900 tracking-tight">
             {t("dash_needs_action")}
           </h2>
 
           <div
             role="tablist"
             aria-label={t("dash_needs_action")}
-            className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-slate-100 p-[3px]"
+            className="flex w-full sm:w-auto flex-wrap items-center gap-1 rounded-2xl sm:rounded-full bg-slate-100 p-1 sm:p-[0.1875rem]"
           >
             {tabs.map((tab) => {
               const isActive = activeTab === tab.key;
@@ -220,7 +216,7 @@ export function NeedsActionInboxCard({
                   aria-selected={isActive}
                   onClick={() => setActiveTab(tab.key)}
                   data-testid={`inbox-tab-${tab.key}`}
-                  className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs transition-all ${
+                  className={`inline-flex h-8 sm:h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm sm:text-xs transition-all ${
                     isActive
                       ? "bg-white font-semibold text-slate-900 shadow-[0_1px_3px_rgba(15,23,42,0.08)]"
                       : "font-normal text-slate-500 hover:text-slate-800"
@@ -228,7 +224,7 @@ export function NeedsActionInboxCard({
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums ${
+                    className={`inline-flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full px-1.5 text-[0.625rem] font-bold tabular-nums ${
                       tab.urgent
                         ? "bg-rose-100 text-rose-600"
                         : isActive
@@ -245,7 +241,7 @@ export function NeedsActionInboxCard({
         </div>
 
         {/* Search Pill */}
-        <div className="relative w-full sm:w-[220px]">
+        <div className="relative w-full sm:w-[13.75rem]">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
@@ -253,13 +249,13 @@ export function NeedsActionInboxCard({
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("dash_search_placeholder")}
             data-testid="inbox-search-input"
-            className="h-[34px] w-full rounded-full bg-slate-100/90 ps-8.5 pe-3.5 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-200"
+            className="h-10 sm:h-[2.125rem] w-full rounded-full bg-slate-100/90 ps-8.5 pe-3.5 text-sm sm:text-xs text-slate-800 placeholder:text-slate-400 focus:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-200"
           />
         </div>
       </div>
 
-      {/* Table with dedicated Room column + 16px Student base text + 12px labels + full-pill CTAs */}
-      <div className="mt-4 overflow-x-auto">
+      {/* Responsive Inbox: Stacked Mobile Cards (< md) + 6-Column Table (>= md) */}
+      <div className="mt-4">
         {isEmpty ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200/80 bg-slate-50/50 py-10 text-center">
             <p className="text-sm text-slate-500">{t("dash_all_caught_up")}</p>
@@ -272,7 +268,275 @@ export function NeedsActionInboxCard({
             </Link>
           </div>
         ) : (
-          <table className="w-full min-w-[740px] text-xs">
+          <>
+            {/* Mobile Stacked Action Cards (< 768px) */}
+            <div className="space-y-3 md:hidden">
+              {activeTab === "permissions" &&
+                filteredPermissions.slice(0, MAX_VISIBLE_ROWS).map((item) => {
+                  const isBusy = busyId === item.id;
+                  return (
+                    <div
+                      key={`m-${item.kind}-${item.id}`}
+                      className="rounded-2xl border border-[#EAEFF5] bg-[#FAFBFD] p-3.5 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-base font-semibold text-slate-900">
+                          {item.studentName}
+                        </span>
+                        {item.kind === "overstay" ? (
+                          <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-rose-50 px-2 text-xs font-semibold text-rose-600 tabular-nums">
+                            <span className="h-1.5 w-1.5 rounded-full bg-rose-600" />
+                            {t("overstay_badge")} +{item.daysOverdue}d
+                          </span>
+                        ) : (
+                          <span className="inline-flex h-6 shrink-0 items-center rounded-md bg-blue-50 px-2 text-xs font-semibold text-[#2563EB]">
+                            {t("pending")}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm text-slate-600">
+                        <span className="font-medium text-slate-700 tabular-nums">
+                          {item.roomNumber || "—"}
+                        </span>
+                        {" · "}
+                        {formatPermissionType(item.permissionType, t)}
+                        {item.destination ? ` · ${item.destination}` : ""}
+                      </p>
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span className="text-xs text-slate-400 tabular-nums">
+                          {item.kind === "overstay"
+                            ? t("dash_overdue")
+                            : formatRelativeTime(item.createdAt, lang)}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {item.kind === "overstay" ? (
+                            <>
+                              {item.phone && (
+                                <a
+                                  href={`tel:${item.phone}`}
+                                  className="inline-flex h-8 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700"
+                                >
+                                  <Phone className="h-3 w-3 text-slate-500" />
+                                  {t("dash_call")}
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void resolveOverstay(item.id)}
+                                className="inline-flex h-8 items-center gap-1 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-xs font-semibold text-[#2563EB] disabled:opacity-60"
+                              >
+                                {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                                {lang === "ar" ? "تسجيل العودة" : "Log Return"}
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <Link
+                                href="/permissions"
+                                className="inline-flex h-8 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700"
+                              >
+                                {t("review")}
+                              </Link>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void approvePermission(item.id)}
+                                className="inline-flex h-8 items-center gap-1 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-xs font-semibold text-[#2563EB] disabled:opacity-60"
+                              >
+                                {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                                {t("approve")}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+
+              {activeTab === "documents" &&
+                filteredDocs.slice(0, MAX_VISIBLE_ROWS).map((doc) => {
+                  const isBusy = busyId === doc.id;
+                  const docTitle =
+                    lang === "ar" && doc.document_name_ar
+                      ? doc.document_name_ar
+                      : doc.document_name_en;
+                  const isPending = doc.status === "PENDING";
+                  return (
+                    <div
+                      key={`m-doc-${doc.id}`}
+                      className="rounded-2xl border border-[#EAEFF5] bg-[#FAFBFD] p-3.5 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-base font-semibold text-slate-900">
+                          {doc.user_name}
+                        </span>
+                        <span
+                          className={`inline-flex h-6 shrink-0 items-center rounded-md px-2 text-xs font-semibold ${
+                            isPending
+                              ? "bg-blue-50 text-[#2563EB]"
+                              : "bg-indigo-50 text-indigo-600"
+                          }`}
+                        >
+                          {t(doc.status.toLowerCase()) || doc.status}
+                        </span>
+                      </div>
+                      <p className="text-sm text-slate-600">
+                        <span className="font-medium text-slate-700 tabular-nums">
+                          {doc.room_number || "—"}
+                        </span>
+                        {" · "}
+                        {docTitle}
+                      </p>
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span className="text-xs text-slate-400 tabular-nums">
+                          {formatRelativeTime(doc.updated_at || doc.created_at, lang)}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <Link
+                            href="/documents"
+                            className="inline-flex h-8 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700"
+                          >
+                            {t("review")}
+                          </Link>
+                          {isPending && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void approveDocumentRequest(doc.id)}
+                              className="inline-flex h-8 items-center gap-1 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-xs font-semibold text-[#2563EB] disabled:opacity-60"
+                            >
+                              {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                              {t("approve")}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+
+              {activeTab === "complaints" &&
+                filteredComplaints.slice(0, MAX_VISIBLE_ROWS).map((c) => {
+                  const isBusy = busyId === c.id;
+                  const isUrgent = c.priority === "URGENT";
+                  const isHigh = c.priority === "HIGH";
+                  return (
+                    <div
+                      key={`m-comp-${c.id}`}
+                      className="rounded-2xl border border-[#EAEFF5] bg-[#FAFBFD] p-3.5 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-base font-semibold text-slate-900">
+                          {c.user_name}
+                        </span>
+                        <span
+                          className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-semibold ${
+                            isUrgent
+                              ? "bg-rose-50 text-rose-600"
+                              : isHigh
+                                ? "bg-amber-50 text-amber-700"
+                                : "bg-blue-50 text-[#2563EB]"
+                          }`}
+                        >
+                          {isUrgent && <span className="h-1.5 w-1.5 rounded-full bg-rose-600" />}
+                          {c.priority}
+                        </span>
+                      </div>
+                      <p className="text-sm text-slate-600">
+                        <span className="font-medium text-slate-700 tabular-nums">
+                          {c.room_number || "—"}
+                        </span>
+                        {" · "}
+                        {c.title}
+                      </p>
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span className="text-xs text-slate-400 tabular-nums">
+                          {formatRelativeTime(c.updated_at || c.created_at, lang)}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <Link
+                            href="/complaints"
+                            className="inline-flex h-8 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700"
+                          >
+                            {t("review")}
+                          </Link>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void resolveComplaint(c.id)}
+                            className="inline-flex h-8 items-center gap-1 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-xs font-semibold text-[#2563EB] disabled:opacity-60"
+                          >
+                            {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                            {t("dash_resolve")}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+
+              {activeTab === "iqomah" &&
+                filteredIqomah.slice(0, MAX_VISIBLE_ROWS).map((s) => {
+                  const expired = s.days_left < 0;
+                  const urgent = s.days_left <= 14;
+                  return (
+                    <div
+                      key={`m-iq-${s.id}`}
+                      className="rounded-2xl border border-[#EAEFF5] bg-[#FAFBFD] p-3.5 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-base font-semibold text-slate-900">
+                          {s.full_name}
+                        </span>
+                        <span
+                          className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-semibold tabular-nums ${
+                            expired
+                              ? "bg-rose-50 text-rose-600"
+                              : urgent
+                                ? "bg-amber-50 text-amber-700"
+                                : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {expired
+                            ? `${t("dash_expired")} (${Math.abs(s.days_left)}d)`
+                            : `${s.days_left} ${t("days_left")}`}
+                        </span>
+                      </div>
+                      <p className="text-sm text-slate-600 tabular-nums">
+                        {s.room_number || "—"} · {s.iqomah_number || "—"}
+                      </p>
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span className="text-xs text-slate-400 tabular-nums">
+                          {s.iqomah_expiry}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {s.phone && (
+                            <a
+                              href={`tel:${s.phone}`}
+                              className="inline-flex h-8 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700"
+                            >
+                              <Phone className="h-3 w-3 text-slate-500" />
+                              {t("dash_call")}
+                            </a>
+                          )}
+                          <Link
+                            href="/students"
+                            className="inline-flex h-8 items-center rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-xs font-semibold text-[#2563EB]"
+                          >
+                            {t("review")}
+                          </Link>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+
+            {/* Tablet & Desktop 6-Column Table (>= 768px) */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[42.5rem] text-xs">
             <thead>
               <tr className="bg-[#F8FAFC] text-xs font-semibold text-slate-500">
                 <th className="rounded-s-xl px-4 py-2.5 text-start font-semibold">
@@ -280,7 +544,7 @@ export function NeedsActionInboxCard({
                 </th>
                 <th className="px-4 py-2.5 text-start font-semibold">{t("room")}</th>
                 <th className="px-4 py-2.5 text-start font-semibold">{t("dash_col_details")}</th>
-                <th className="px-4 py-2.5 text-start font-semibold">{t("dash_col_status")}</th>
+                <th className="px-4 py-2.5 text-start font-semibold">{t("status")}</th>
                 <th className="px-4 py-2.5 text-start font-semibold">{t("dash_col_updated")}</th>
                 <th className="rounded-e-xl px-4 py-2.5 text-end font-semibold">
                   {t("dash_col_action")}
@@ -292,8 +556,6 @@ export function NeedsActionInboxCard({
               {activeTab === "permissions" &&
                 filteredPermissions.slice(0, MAX_VISIBLE_ROWS).map((item) => {
                   const isBusy = busyId === item.id;
-                  const departsSoon =
-                    item.kind === "pending" && isDepartingSoon(item.startDate);
                   return (
                     <tr
                       key={`${item.kind}-${item.id}`}
@@ -337,10 +599,6 @@ export function NeedsActionInboxCard({
                             <span>
                               {t("overstay_badge")} +{item.daysOverdue}d
                             </span>
-                          </span>
-                        ) : departsSoon ? (
-                          <span className="inline-flex h-6 items-center rounded-md bg-amber-50 px-2.5 text-xs font-semibold text-amber-700">
-                            {t("dash_departs_soon")}
                           </span>
                         ) : (
                           <span className="inline-flex h-6 items-center rounded-md bg-blue-50 px-2.5 text-xs font-semibold text-[#2563EB]">
@@ -611,6 +869,8 @@ export function NeedsActionInboxCard({
                 })}
             </tbody>
           </table>
+            </div>
+          </>
         )}
       </div>
 

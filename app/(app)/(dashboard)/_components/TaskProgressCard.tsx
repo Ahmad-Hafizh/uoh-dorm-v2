@@ -17,9 +17,11 @@ function arcPath(cx: number, cy: number, r: number, startDeg: number, endDeg: nu
 export function TaskProgressCard({
   state,
   data,
+  className = "",
 }: {
   state: AdminDashboardState;
   data: DashboardData;
+  className?: string;
 }) {
   const { lang, range } = state;
 
@@ -62,15 +64,15 @@ export function TaskProgressCard({
 
   return (
     <section
-      className="flex flex-col justify-between rounded-[20px] border border-[#EAEFF5] bg-white p-5 sm:p-6 shadow-[0_2px_12px_rgba(15,23,42,0.04)]"
+      className={`flex flex-col justify-between rounded-card border border-[#EAEFF5] bg-white p-5 sm:p-6 shadow-card ${className}`}
       data-testid="task-progress-card"
     >
       {/* Header */}
       <div>
-        <h2 className="text-base font-bold text-slate-900 tracking-tight">
+        <h2 className="text-lg sm:text-base font-bold text-slate-900 tracking-tight">
           {lang === "ar" ? "تقدّم المهام" : "Task Progress"}
         </h2>
-        <p className="mt-0.5 text-xs text-slate-500">
+        <p className="mt-0.5 text-sm sm:text-xs text-slate-500">
           {range === "1d"
             ? lang === "ar"
               ? "نشاط اليوم"
@@ -93,7 +95,7 @@ export function TaskProgressCard({
       <div className="my-2 flex items-center justify-center">
         <svg
           viewBox="36 18 240 140"
-          className="w-full max-w-[340px] overflow-visible"
+          className="w-full max-w-[21.25rem] overflow-visible"
           role="img"
           aria-label={
             lang === "ar"
@@ -175,7 +177,7 @@ export function TaskProgressCard({
       </div>
 
       {/* Bottom 3-item Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-500">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 pt-1 text-sm sm:text-xs text-slate-500">
         <span className="inline-flex items-center gap-1.5 tabular-nums">
           <span className="h-2.5 w-2.5 rounded-full bg-[#2563EB] shrink-0" />
           <span>

@@ -24,19 +24,13 @@ export function AdminDashboardSkeleton() {
         </div>
       </div>
 
-      {/* 4 KPI cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <CardBlocks count={4} className="h-[126px] rounded-[20px]" />
+      {/* Unified Bento Grid Skeleton */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <CardBlocks count={4} className="h-[7.5rem] sm:h-[7.875rem] rounded-card" />
+        <CardBlock className="col-span-2 xl:col-span-3 h-[19.375rem] rounded-card" />
+        <CardBlock className="col-span-2 xl:col-span-1 h-[19.375rem] rounded-card" />
+        <CardBlock className="col-span-2 xl:col-span-4 h-[20rem] rounded-card" />
       </div>
-
-      {/* Activity Overview + Task Progress */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px] xl:grid-cols-[1fr_400px]">
-        <CardBlock className="h-[310px] rounded-[20px]" />
-        <CardBlock className="h-[310px] rounded-[20px]" />
-      </div>
-
-      {/* Needs Your Action inbox card */}
-      <CardBlock className="h-[320px] rounded-[20px]" />
     </div>
   );
 }

@@ -514,6 +514,7 @@ model Permission {
   reason             String
   status             PermissionStatus @default(PENDING)
   adminNote          String           @default("")
+  requireGeofence    Boolean          @default(false)
 
   handledById String?
   handledBy   User?   @relation("HandledPermissions", fields: [handledById], references: [id], onDelete: SetNull)

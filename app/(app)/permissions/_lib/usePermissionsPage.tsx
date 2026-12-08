@@ -59,6 +59,16 @@ export function usePermissionsPage() {
   const [saving, setSaving] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [iqomahExpiry, setIqomahExpiry] = useState<string | null>(null);
+  // Staff/Admin Create-on-Behalf-of-Student states
+  const [students, setStudents] = useState<
+    { id: string; full_name: string; room_number?: string | null; university_id?: string | null }[]
+  >([]);
+  const [selectedStudentId, setSelectedStudentId] = useState("");
+  const [staffInitialStatus, setStaffInitialStatus] = useState<"APPROVED" | "PENDING" | "ACTIVE">(
+    "APPROVED",
+  );
+  const [staffInitialNote, setStaffInitialNote] = useState("");
+  const [staffRequireGeofence, setStaffRequireGeofence] = useState(false);
   // Staff/Admin Search & Filters
   const [searchQuery, setSearchQuery] = useState("");
   const [filterStatus, setFilterStatus] = useState("ALL");
@@ -244,6 +254,15 @@ export function usePermissionsPage() {
     if (user && user.role === "student") void markRead("permissions");
     if (!user) return;
 
+    if (user.role === "admin" || user.role === "staff") {
+      api
+        .get<
+          { id: string; full_name: string; room_number?: string | null; university_id?: string | null }[]
+        >("/students")
+        .then((res) => setStudents(res.data || []))
+        .catch(() => {});
+    }
+
     const refreshLive = () => {
       if (document.visibilityState !== "visible") return;
       void load({ silent: true });
@@ -260,11 +279,28 @@ export function usePermissionsPage() {
     };
   }, [user, load, markRead]);
   const onSubmit = async (data: PermissionFormData) => {
+    if (isStaff && !selectedStudentId) {
+      toast.error(lang === "ar" ? "يرجى اختيار الطالب" : "Please select a student");
+      return;
+    }
     setSaving(true);
     try {
-      await api.post("/permissions", data);
+      const payload = isStaff
+        ? {
+            ...data,
+            student_id: selectedStudentId,
+            status: staffInitialStatus,
+            admin_note: staffInitialNote.trim() || undefined,
+            require_geofence: staffRequireGeofence,
+          }
+        : data;
+      await api.post("/permissions", payload);
       toast.success(t("perm_submitted_toast"));
       setOpenNew(false);
+      setSelectedStudentId("");
+      setStaffInitialStatus("APPROVED");
+      setStaffInitialNote("");
+      setStaffRequireGeofence(false);
       reset({
         permission_type: "OUT_OF_TOWN",
         destination: "",
@@ -323,6 +359,7 @@ export function usePermissionsPage() {
       const res = await api.patch<Permission>(`/permissions/${edit.id}`, {
         status: edit.status,
         admin_note: edit.admin_note,
+        require_geofence: Boolean(edit.require_geofence),
       });
       patchLocalRow(res.data);
       toast.success(t("permission_updated"));
@@ -350,6 +387,23 @@ export function usePermissionsPage() {
       });
       patchLocalRow(res.data);
       toast.success(t("permission_approved_quick"));
+      void refreshNotifications();
+      void load({ silent: true });
+    } catch (e) {
+      toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+  // Staff Shortcut 1b: One-Click Log Return (Mark COMPLETED)
+  const handleQuickMarkReturned = async (permissionId: string) => {
+    setActionLoadingId(permissionId);
+    try {
+      const res = await api.patch<Permission>(`/permissions/${permissionId}`, {
+        status: "COMPLETED",
+      });
+      patchLocalRow(res.data);
+      toast.success(t("dash_overstay_resolved"));
       void refreshNotifications();
       void load({ silent: true });
     } catch (e) {
@@ -427,8 +481,9 @@ export function usePermissionsPage() {
         // Fallback to local state
       }
 
-      // If geofencing is enabled, verify GPS coordinates
-      if (geo && geo.enabled) {
+      // If global geofencing AND this permission's require_geofence are both enabled, verify GPS coordinates
+      const targetPerm = rows.find((r) => r.id === permissionId);
+      if (geo && geo.enabled && targetPerm?.require_geofence) {
         if (!("geolocation" in navigator)) {
           toast.error(t("geolocation_not_supported"));
           setActionLoadingId(null);
@@ -565,14 +620,16 @@ export function usePermissionsPage() {
   };
   // Filtered rows for Staff/Admin
   const filteredStaffRows = useMemo(() => {
+    const today = todayRiyadhStr();
     return rows.filter((r) => {
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const matchUser = r.user_name?.toLowerCase().includes(q);
+        const matchRoom = r.room_number?.toLowerCase().includes(q);
         const matchDest = r.destination?.toLowerCase().includes(q);
         const matchAddr = r.overnight_address?.toLowerCase().includes(q);
         const matchReason = r.reason?.toLowerCase().includes(q);
-        if (!matchUser && !matchDest && !matchAddr && !matchReason) {
+        if (!matchUser && !matchRoom && !matchDest && !matchAddr && !matchReason) {
           return false;
         }
       }
@@ -580,7 +637,13 @@ export function usePermissionsPage() {
         const normStatus = (r.status || "").toUpperCase();
         const effectiveStatus =
           normStatus === "APPROVED" && isPast24Hours(r.start_date) ? "ACTIVE" : normStatus;
-        if (effectiveStatus !== filterStatus) {
+        const isOverdue =
+          (effectiveStatus === "ACTIVE" || effectiveStatus === "APPROVED") &&
+          !!r.end_date &&
+          r.end_date.slice(0, 10) < today;
+        if (filterStatus === "OVERDUE") {
+          if (!isOverdue) return false;
+        } else if (effectiveStatus !== filterStatus) {
           return false;
         }
       }
@@ -592,6 +655,96 @@ export function usePermissionsPage() {
       return true;
     });
   }, [rows, searchQuery, filterStatus, filterType]);
+
+  // Live Staff KPI Stats (reconciled from loaded permissions)
+  const staffStats = useMemo(() => {
+    const today = todayRiyadhStr();
+    const monthPrefix = today.slice(0, 7);
+    const tomorrow = new Date(`${today}T00:00:00+03:00`);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowIso = tomorrow.toISOString().slice(0, 10);
+
+    let active = 0;
+    let domesticActive = 0;
+    let internationalActive = 0;
+    let pending = 0;
+    let departingSoon = 0;
+    let overdue = 0;
+    let completedMonth = 0;
+    let completedTotal = 0;
+
+    for (const r of rows) {
+      const norm = (r.status || "").toUpperCase();
+      const effective = norm === "APPROVED" && isPast24Hours(r.start_date) ? "ACTIVE" : norm;
+      const isRowOverdue =
+        (effective === "ACTIVE" || effective === "APPROVED") &&
+        !!r.end_date &&
+        r.end_date.slice(0, 10) < today;
+
+      if (effective === "ACTIVE") {
+        active += 1;
+        if ((r.permission_type || "").toUpperCase() === "VACATION") {
+          internationalActive += 1;
+        } else {
+          domesticActive += 1;
+        }
+      }
+      if (effective === "PENDING") {
+        pending += 1;
+        const sd = (r.start_date || "").slice(0, 10);
+        if (sd && sd >= today && sd <= tomorrowIso) departingSoon += 1;
+      }
+      if (isRowOverdue) overdue += 1;
+      if (effective === "COMPLETED") {
+        completedTotal += 1;
+        if ((r.updated_at || r.end_date || "").slice(0, 7) === monthPrefix) {
+          completedMonth += 1;
+        }
+      }
+    }
+
+    return {
+      total: rows.length,
+      active,
+      domesticActive,
+      internationalActive,
+      pending,
+      departingSoon,
+      overdue,
+      completedMonth,
+      completedTotal,
+    };
+  }, [rows]);
+
+  const handleExportCsv = () => {
+    const csvRows: string[][] = [
+      ["Student", "Room", "Type", "Destination", "Transport", "Start Date", "End Date", "Status", "Admin Note"],
+      ...filteredStaffRows.map((r) => [
+        r.user_name || "",
+        r.room_number || "",
+        r.permission_type || "",
+        r.destination || r.overnight_address || "",
+        r.transportation_mode || "",
+        r.start_date || "",
+        r.end_date || "",
+        r.status || "",
+        r.admin_note || "",
+      ]),
+    ];
+    const sanitizeCsvCell = (val: unknown) => {
+      const s = String(val ?? "");
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const csv = csvRows.map((row) => row.map(sanitizeCsvCell).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `uoh-dorm-permissions-${todayRiyadhStr()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
   // Grouped rows for Student
   const activeStudentRows = useMemo(() => {
     return rows.filter((r) =>
@@ -860,6 +1013,15 @@ export function usePermissionsPage() {
     setActionLoadingId,
     iqomahExpiry,
     setIqomahExpiry,
+    students,
+    selectedStudentId,
+    setSelectedStudentId,
+    staffInitialStatus,
+    setStaffInitialStatus,
+    staffInitialNote,
+    setStaffInitialNote,
+    staffRequireGeofence,
+    setStaffRequireGeofence,
     searchQuery,
     setSearchQuery,
     filterStatus,
@@ -917,16 +1079,19 @@ export function usePermissionsPage() {
     onSubmitStudentEdit,
     submitEdit,
     handleQuickStaffApprove,
+    handleQuickMarkReturned,
     handleConfirmReject,
     handleConfirmCancelTrip,
     handleStartJourney,
     handleStudentReturnWithGeofence,
     handleCaptureAdminLocation,
     handleSaveAdminSettings,
+    handleExportCsv,
     isStartReached,
     isPast24Hours,
     isPastEndDate,
     filteredStaffRows,
+    staffStats,
     activeStudentRows,
     historyStudentRows,
     renderPermissionCard,
