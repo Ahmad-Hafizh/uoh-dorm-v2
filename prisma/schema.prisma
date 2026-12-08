@@ -698,6 +698,8 @@ enum StudentBusCheckinStatus {
 model TransportConfig {
   id                        String                @id @default("default")
   showBusScheduleToStudents Boolean               @default(false)
+  showReturnWavesOnly       Boolean               @default(false)
+  enableBusCheckin          Boolean               @default(true)
   activeMode                TransportScheduleMode @default(REGULAR)
   outboundCutoffMinute      Int                   @default(600)
   earlyReleaseMinDuration   Int                   @default(150)
@@ -750,6 +752,7 @@ model TransportTrip {
   id              String                 @id @default(uuid())
   mode            TransportScheduleMode  @default(REGULAR)
   direction       TransportTripDirection
+  dayOfWeek       DayOfWeek?
   departureMinute Int
   labelEn         String?
   labelAr         String?
@@ -766,6 +769,7 @@ model TransportTrip {
   updatedAt DateTime @updatedAt
 
   @@index([mode, direction, departureMinute])
+  @@index([mode, direction, dayOfWeek, departureMinute])
   @@map("transport_trip")
 }
 

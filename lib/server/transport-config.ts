@@ -1,5 +1,5 @@
 import prisma from "@/lib/prisma";
-import { formatMinuteTo24h } from "@/lib/schedule/time";
+import { formatMinuteTo24h, type ScheduleDayOfWeek } from "@/lib/schedule/time";
 import {
   DEFAULT_EARLY_RELEASE_MIN_DURATION,
   DEFAULT_OUTBOUND_CUTOFF_MINUTE,
@@ -34,6 +34,8 @@ export type TransportTripWithAssignments = Prisma.TransportTripGetPayload<{
 export interface TransportConfigDto {
   id: string;
   showBusScheduleToStudents: boolean;
+  showReturnWavesOnly: boolean;
+  enableBusCheckin: boolean;
   activeMode: "REGULAR" | "EXAM";
   outboundCutoffMinute: number;
   outboundCutoffTime: string;
@@ -101,6 +103,7 @@ export interface TransportTripDto {
   id: string;
   mode: "REGULAR" | "EXAM";
   direction: "OUTBOUND" | "RETURN";
+  dayOfWeek: ScheduleDayOfWeek | null;
   departureMinute: number;
   departureTime: string;
   labelEn: string | null;
@@ -133,6 +136,8 @@ export function toTransportConfigDto(config: TransportConfig): TransportConfigDt
   return {
     id: config.id,
     showBusScheduleToStudents: config.showBusScheduleToStudents,
+    showReturnWavesOnly: config.showReturnWavesOnly,
+    enableBusCheckin: config.enableBusCheckin,
     activeMode: config.activeMode,
     outboundCutoffMinute: config.outboundCutoffMinute,
     outboundCutoffTime: formatMinuteTo24h(config.outboundCutoffMinute),
@@ -179,6 +184,7 @@ export function toTransportTripDto(trip: TransportTripWithAssignments): Transpor
     id: trip.id,
     mode: trip.mode,
     direction: trip.direction,
+    dayOfWeek: trip.dayOfWeek ?? null,
     departureMinute: trip.departureMinute,
     departureTime: formatMinuteTo24h(trip.departureMinute),
     labelEn: trip.labelEn,
@@ -322,6 +328,8 @@ export async function ensureDefaultTransportSetup(): Promise<FullTransportSetup>
     create: {
       id: "default",
       showBusScheduleToStudents: false,
+      showReturnWavesOnly: false,
+      enableBusCheckin: true,
       activeMode: "REGULAR",
       outboundCutoffMinute: DEFAULT_OUTBOUND_CUTOFF_MINUTE,
       earlyReleaseMinDuration: DEFAULT_EARLY_RELEASE_MIN_DURATION,
@@ -370,7 +378,13 @@ export async function ensureDefaultTransportSetup(): Promise<FullTransportSetup>
   // 4. Default REGULAR Trips + Assignments (only seed if REGULAR trips are empty)
   let trips = await prisma.transportTrip.findMany({
     include: transportTripInclude,
-    orderBy: [{ mode: "asc" }, { direction: "asc" }, { departureMinute: "asc" }, { sortOrder: "asc" }],
+    orderBy: [
+      { mode: "asc" },
+      { direction: "asc" },
+      { dayOfWeek: "asc" },
+      { departureMinute: "asc" },
+      { sortOrder: "asc" },
+    ],
   });
 
   const hasRegularTrips = trips.some((t) => t.mode === "REGULAR");
@@ -476,7 +490,13 @@ export async function ensureDefaultTransportSetup(): Promise<FullTransportSetup>
 
     trips = await prisma.transportTrip.findMany({
       include: transportTripInclude,
-      orderBy: [{ mode: "asc" }, { direction: "asc" }, { departureMinute: "asc" }, { sortOrder: "asc" }],
+      orderBy: [
+        { mode: "asc" },
+        { direction: "asc" },
+        { dayOfWeek: "asc" },
+        { departureMinute: "asc" },
+        { sortOrder: "asc" },
+      ],
     });
   }
 

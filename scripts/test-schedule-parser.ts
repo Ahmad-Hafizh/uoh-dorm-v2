@@ -831,4 +831,215 @@ test("buildScheduleIcs supports enableAlarm=false, reminderMinutes=30, includeOn
   assert.ok(!inPersonOnly.ics.includes("UID:uoh-dorm-entry-entry-online-02@uoh-dorm.local"));
 });
 
+// 27. iOS Quartz PDFContext Arabic RTL regression (nabil.pdf: URL-less, CMap ligatures, 1.3pt gap, cross-page mid-block split)
+test("Model A iOS Quartz Arabic RTL (nabil.pdf): URL-less detection, CMap ligatures, 1.3pt gap, cross-page SHAR 106 split, and reversed Arabic names", () => {
+  // Verify CMap normalizer on both logical and visual-reversed Quartz tokens
+  assert.equal(normalizePdfText("اDسم ا5قرر ا5رجعي اDجتماع"), "الاسم المقرر المرجعي الاجتماع");
+  assert.equal(normalizePdfText("الثCثاء اPثنN ا+حد ا+ربعاء ا=سبوعي"), "الثلاثاء الاثنين الاحد الاربعاء الاسبوعي");
+  assert.equal(normalizePdfText("مسDا ررق5ا يعجر5ا عامتجDا"), "مسالا ررقملا يعجرملا عامتجالا");
+  assert.equal(normalizePdfText("دح+ا NنثPا ءاثCثلا ءاعبر+ا"), "دحالا نينثالا ءاثالثلا ءاعبرالا");
+  assert.equal(
+    normalizeArabicDisplaySegment("يواعرقلا <ادبع دمحم"),
+    "محمد عبد الله القرعاوي",
+  );
+  assert.equal(
+    normalizeArabicDisplaySegment("فيصل حمود اJخيمر الشمري"),
+    "فيصل حمود المخيمر الشمري",
+  );
+
+  const items: PdfTextItem[] = [
+    // Page 1 header (URL-less iOS Google App Quartz)
+    { page: 1, x: 511.8, y: 801.2, width: 64.7, height: 12, str: "UOH PROD" },
+    { page: 1, x: 163.5, y: 775.3, width: 143.5, height: 11, str: "First Semester 2026/2027" },
+    { page: 1, x: 549.1, y: 775.3, width: 27.4, height: 11, str: "جدول" },
+    { page: 1, x: 466.5, y: 751.9, width: 53.4, height: 9, str: "Undergraduate" },
+    // Table headers with iOS Quartz CMap ligatures
+    { page: 1, x: 559.1, y: 685.4, width: 16.9, height: 9, str: "اDسم" },
+    { page: 1, x: 406.2, y: 685.4, width: 15.9, height: 9, str: "ا5قرر" },
+    { page: 1, x: 424.4, y: 685.4, width: 24.9, height: 9, str: "تفاصيل" },
+    { page: 1, x: 376.8, y: 691.6, width: 22.2, height: 9, str: "ساعات" },
+    { page: 1, x: 375.9, y: 679.3, width: 23.2, height: 9, str: "معتمدة" },
+    { page: 1, x: 312.0, y: 691.6, width: 25.5, height: 9, str: "ا5رجعي" },
+    { page: 1, x: 339.8, y: 691.6, width: 14.5, height: 9, str: "الرقم" },
+    { page: 1, x: 335.0, y: 679.3, width: 19.3, height: 9, str: "للمقرر" },
+    { page: 1, x: 242.4, y: 685.4, width: 27.6, height: 9, str: "اDجتماع" },
+    { page: 1, x: 272.2, y: 685.4, width: 22.2, height: 9, str: "مواعيد" },
+
+    // Row 1: LAW 129 007 with 1.3pt tight gap to title & 2.0pt gap to credit "2.0"
+    { page: 1, x: 450.6, y: 579.3, width: 125.4, height: 9, str: "Introduction To Islamic Governance" },
+    { page: 1, x: 401.1, y: 579.3, width: 48.2, height: 9, str: "LAW 129 007" },
+    { page: 1, x: 388.0, y: 579.3, width: 11.1, height: 9, str: "2.0" },
+    { page: 1, x: 332.0, y: 579.3, width: 22.2, height: 9, str: "48065" },
+    { page: 1, x: 188.0, y: 579.3, width: 106.4, height: 9, str: "١٤٤٨/رجب/٢٥ - ١٤٤٨/ا+ول ربيع/٠٩" },
+    { page: 1, x: 274.0, y: 567.0, width: 20.4, height: 9, str: "ا+ربعاء" },
+    { page: 1, x: 204.1, y: 554.5, width: 90.3, height: 9, str: "صباحا 09:50 - صباحا 08:00" },
+    { page: 1, x: 173.0, y: 542.2, width: 121.4, height: 9, str: "Shariah - Male, Shariah Male, 146" },
+    { page: 1, x: 111.7, y: 531.0, width: 24.0, height: 9, str: "القرعاوي" },
+    { page: 1, x: 137.9, y: 531.0, width: 17.3, height: 9, str: "عبدا" },
+    { page: 1, x: 157.4, y: 531.0, width: 15.2, height: 9, str: "محمد" },
+    { page: 1, x: 174.8, y: 531.0, width: 119.6, height: 9, str: "/ Alqarawi, Mohammed Abdullaha" },
+
+    // Row 2: SHAR 106 (CRN 48073, 4.0 cr) split mid-block across Page 1 -> Page 2
+    { page: 1, x: 506.3, y: 140.6, width: 69.7, height: 9, str: "Fiqh Of Worship (1)" },
+    { page: 1, x: 411.5, y: 140.6, width: 37.8, height: 9, str: "SHAR 106" },
+    { page: 1, x: 435.9, y: 129.4, width: 13.3, height: 9, str: "007" },
+    { page: 1, x: 388.0, y: 140.6, width: 11.1, height: 9, str: "4.0" },
+    { page: 1, x: 332.0, y: 140.6, width: 22.2, height: 9, str: "48073" },
+    // Block 1 on Page 1: Thursday 10:00-11:50
+    { page: 1, x: 188.0, y: 140.6, width: 106.4, height: 9, str: "١٤٤٨/رجب/٢٥ - ١٤٤٨/ا+ول ربيع/٠٩" },
+    { page: 1, x: 272.2, y: 128.3, width: 22.2, height: 9, str: "الخميس" },
+    { page: 1, x: 204.7, y: 115.8, width: 89.7, height: 9, str: "صباحا 11:50 - صباحا 10:00" },
+    { page: 1, x: 173.0, y: 103.5, width: 121.4, height: 9, str: "Shariah - Male, Shariah Male, 146" },
+    { page: 1, x: 56.9, y: 92.3, width: 237.6, height: 9, str: "Alshammari, Ibraheem Holail / IBRAHEEM HOLAIL" },
+    // Block 2 starts at bottom of Page 1: Hijri date + Tuesday (الثCثاء)
+    { page: 1, x: 188.0, y: 58.7, width: 106.4, height: 9, str: "١٤٤٨/رجب/٢٥ - ١٤٤٨/ا+ول ربيع/٠٩" },
+    { page: 1, x: 276.0, y: 46.2, width: 18.5, height: 9, str: "الثCثاء" },
+
+    // Page 2 top: continuation of SHAR 106 Block 2 (time, location, instructor) BEFORE next CRN 48074
+    { page: 2, x: 210.0, y: 806.3, width: 14.3, height: 9, str: "مساءً" },
+    { page: 2, x: 226.3, y: 807.6, width: 24.9, height: 9, str: "12:50 -" },
+    { page: 2, x: 253.4, y: 807.6, width: 19.4, height: 9, str: "صباحا" },
+    { page: 2, x: 275.0, y: 807.6, width: 19.4, height: 9, str: "11:00" },
+    { page: 2, x: 173.0, y: 795.1, width: 121.4, height: 9, str: "Shariah - Male, Shariah Male, 146" },
+    { page: 2, x: 56.9, y: 783.9, width: 237.6, height: 9, str: "Alshammari, Ibraheem Holail / IBRAHEEM HOLAIL" },
+
+    // Row 3 on Page 2: SHAR 107 (CRN 48074, 2.0 cr)
+    { page: 2, x: 522.6, y: 750.0, width: 53.3, height: 9, str: "History Of Fiqh" },
+    { page: 2, x: 411.5, y: 750.0, width: 37.8, height: 9, str: "SHAR 107" },
+    { page: 2, x: 435.9, y: 738.8, width: 13.3, height: 9, str: "007" },
+    { page: 2, x: 388.0, y: 750.0, width: 11.1, height: 9, str: "2.0" },
+    { page: 2, x: 332.0, y: 750.0, width: 22.2, height: 9, str: "48074" },
+    { page: 2, x: 188.0, y: 750.0, width: 106.4, height: 9, str: "١٤٤٨/رجب/٢٥ - ١٤٤٨/ا+ول ربيع/٠٩" },
+    { page: 2, x: 277.3, y: 737.5, width: 17.1, height: 9, str: "ًاPثنN" },
+    { page: 2, x: 204.1, y: 725.2, width: 90.3, height: 9, str: "صباحا 09:50 - صباحا 08:00" },
+    { page: 2, x: 173.0, y: 712.6, width: 121.4, height: 9, str: "Shariah - Male, Shariah Male, 146" },
+
+    // Page 2 Total Hours summary + stop boundary (must extract 8, NOT 0)
+    { page: 2, x: 332.0, y: 566.0, width: 241.0, height: 9, str: "0 :رمتس%ا ميلعتلا تادحو | 8 :ةبساح%ا | 8 :لجسم | تاعاسلا يلامجإ" },
+    { page: 2, x: 322.8, y: 526.0, width: 230.0, height: 9, str: "هذا عرض عام لجدولك في الفصل الدراسي . قم بتنزيل الجدول للعرض ا=سبوعي ." },
+  ];
+
+  const result = parseUohScheduleItems(items, 2);
+  assert.equal(result.source, "PDF_SSB_DETAIL");
+  assert.equal(result.metadata.reportedTotalCredits, 8);
+  assert.equal(result.metadata.computedTotalCredits, 8);
+  assert.equal(result.warnings.length, 0);
+  assert.equal(result.entries.length, 4);
+
+  // LAW 129 007 kept separate from title despite 1.3pt gap & Arabic instructor repaired
+  const law = result.entries.find((e) => e.crn === "48065")!;
+  assert.equal(law.courseCode, "LAW 129");
+  assert.equal(law.section, "007");
+  assert.equal(law.courseName, "Introduction To Islamic Governance");
+  assert.equal(law.creditHours, 2);
+  assert.equal(law.dayOfWeek, "WEDNESDAY");
+  assert.equal(law.instructor, "Alqarawi, Mohammed Abdullaha / محمد عبد الله القرعاوي");
+
+  // SHAR 106 CRN 48073 has 2 intact sessions (Thursday 10:00-11:50 & cross-page Tuesday 11:00-12:50)
+  const shar106 = result.entries.filter((e) => e.crn === "48073");
+  assert.equal(shar106.length, 2);
+  assert.ok(shar106.some((e) => e.dayOfWeek === "THURSDAY" && e.startMinute === 600 && e.endMinute === 710));
+  assert.ok(
+    shar106.some(
+      (e) =>
+        e.dayOfWeek === "TUESDAY" &&
+        e.startMinute === 660 &&
+        e.endMinute === 770 &&
+        e.building === "Shariah Male" &&
+        e.room === "146",
+    ),
+  );
+
+  // SHAR 107 parsed MONDAY from ًاPثنN
+  const shar107 = result.entries.find((e) => e.crn === "48074")!;
+  assert.equal(shar107.dayOfWeek, "MONDAY");
+});
+
+// 28. iOS Safari English LTR regression (Banner 2.pdf: zero-space CRN+date, tight section-credit gap, 2-line headers, \u202f footer)
+test("Model A iOS Safari English LTR (Banner 2.pdf): zero-space CRN+date, embedded/tight credits, 2-line headers, and NNBSP footer strip", () => {
+  const items: PdfTextItem[] = [
+    { page: 1, x: 36.0, y: 705.1, width: 64.7, height: 12, str: "UOH PROD" },
+    { page: 1, x: 36.0, y: 680.1, width: 508.8, height: 11, str: "ARRAZI, RIDHAN First Semester 2026/2027 Schedule" },
+    // 2-line wrapped headers
+    { page: 1, x: 36.5, y: 595.8, width: 16.3, height: 9, str: "Title" },
+    { page: 1, x: 131.1, y: 601.4, width: 27.6, height: 9, str: "Course" },
+    { page: 1, x: 131.1, y: 590.2, width: 26.2, height: 9, str: "Details" },
+    { page: 1, x: 186.1, y: 601.4, width: 23.1, height: 9, str: "Credit" },
+    { page: 1, x: 186.1, y: 590.2, width: 23.1, height: 9, str: "Hours" },
+    { page: 1, x: 233.9, y: 595.8, width: 17.3, height: 9, str: "CRN" },
+    { page: 1, x: 256.6, y: 595.8, width: 55.4, height: 9, str: "Meeting Times" },
+
+    // Row 1: tight 1.87pt gap between "PSYH 114 02" and "2.0" + zero-space CRN+date
+    { page: 1, x: 36.5, y: 575.2, width: 49.4, height: 9, str: "Mental Health" },
+    { page: 1, x: 131.1, y: 575.2, width: 53.1, height: 9, str: "PSYH 114 02" },
+    { page: 1, x: 186.1, y: 575.2, width: 11.1, height: 9, str: "2.0" },
+    { page: 1, x: 233.9, y: 575.2, width: 110.0, height: 9, str: "2318908/23/2026 - 01/04/2027" },
+    { page: 1, x: 256.6, y: 564.0, width: 30.4, height: 9, str: "Tuesday" },
+    { page: 1, x: 256.6, y: 552.8, width: 75.6, height: 9, str: "08:00 AM - 09:50 AM" },
+    { page: 1, x: 256.6, y: 541.6, width: 190.8, height: 9, str: "Business Admin-Male, BA - ED College - Male, G-243" },
+    { page: 1, x: 256.6, y: 530.4, width: 180.0, height: 9, str: "Alshammari, Zahi Adhub" },
+
+    // Row 2: single raw token "PSYH 113 003 3.0" + zero-space CRN+date
+    { page: 1, x: 36.5, y: 496.3, width: 53.4, height: 9, str: "Developmental" },
+    { page: 1, x: 36.5, y: 485.1, width: 40.9, height: 9, str: "Psychology" },
+    { page: 1, x: 131.1, y: 496.3, width: 66.2, height: 9, str: "PSYH 113 003 3.0" },
+    { page: 1, x: 233.9, y: 496.3, width: 110.0, height: 9, str: "2320408/23/2026 - 01/04/2027" },
+    { page: 1, x: 256.6, y: 485.1, width: 28.5, height: 9, str: "Monday" },
+    { page: 1, x: 256.6, y: 473.9, width: 75.0, height: 9, str: "09:00 AM - 11:50 AM" },
+    { page: 1, x: 256.6, y: 462.7, width: 190.8, height: 9, str: "Business Admin-Male, BA - ED College - Male, G-277" },
+
+    // Row 3: zero-space section+credits ("EDUC 115 0522.0") + zero-space CRN+date
+    { page: 1, x: 36.5, y: 380.0, width: 84.2, height: 9, str: "Work Values and Ethics" },
+    { page: 1, x: 131.1, y: 380.0, width: 66.2, height: 9, str: "EDUC 115 0522.0" },
+    { page: 1, x: 233.9, y: 380.0, width: 110.0, height: 9, str: "4984608/23/2026 - 01/04/2027" },
+    { page: 1, x: 256.6, y: 368.8, width: 27.1, height: 9, str: "Sunday" },
+    { page: 1, x: 256.6, y: 357.6, width: 75.6, height: 9, str: "08:00 AM - 09:50 AM" },
+    { page: 1, x: 256.6, y: 346.4, width: 168.5, height: 9, str: "Science-Male, Collage Of Science - Male, F095" },
+
+    // Row 4: ARB 100 13 missing location (non-blocking ROW_MISSING_LOCATION) + zero-space CRN+date
+    { page: 1, x: 36.5, y: 259.5, width: 81.4, height: 9, str: "Arabic Language Skills" },
+    { page: 1, x: 131.1, y: 259.5, width: 43.1, height: 9, str: "ARB 100 13" },
+    { page: 1, x: 186.1, y: 259.5, width: 11.1, height: 9, str: "2.0" },
+    { page: 1, x: 233.9, y: 259.5, width: 110.0, height: 9, str: "4915508/23/2026 - 01/04/2027" },
+    { page: 1, x: 256.6, y: 248.3, width: 42.1, height: 9, str: "Wednesday" },
+    { page: 1, x: 256.6, y: 237.1, width: 75.6, height: 9, str: "12:00 PM - 01:50 PM" },
+    { page: 1, x: 256.6, y: 225.9, width: 210.0, height: 9, str: "Elmokhtar, Abdelrahman" },
+
+    // iOS Safari footer with U+202F narrow no-break space before PM
+    { page: 1, x: 36.0, y: 28.0, width: 259.1, height: 8, str: "https://reg.uoh.edu.sa/StudentRegistrationSsb/ssb/classRegistration/print" },
+    { page: 1, x: 484.3, y: 28.0, width: 74.0, height: 8, str: "07/12/2026, 12:16\u202fPM" },
+    { page: 1, x: 519.3, y: 19.7, width: 38.8, height: 8, str: "Page 1 of 2" },
+
+    // Page 2 Total Hours
+    { page: 2, x: 39.2, y: 763.3, width: 204.0, height: 9, str: "Total Hours | Registered: 9 | Billing: 9 | CEU: 0" },
+    { page: 2, x: 50.4, y: 722.5, width: 375.7, height: 9, str: "This is a general view of your term schedule." },
+  ];
+
+  const result = parseUohScheduleItems(items, 2);
+  assert.equal(result.source, "PDF_SSB_DETAIL");
+  assert.equal(result.metadata.reportedTotalCredits, 9);
+  assert.equal(result.metadata.computedTotalCredits, 9);
+  assert.deepEqual(
+    result.warnings.map((w) => w.code),
+    ["ROW_MISSING_LOCATION"],
+  );
+  assert.equal(result.entries.length, 4);
+  assert.deepEqual(
+    result.entries.map((e) => e.crn),
+    ["23189", "23204", "49846", "49155"],
+  );
+  assert.deepEqual(
+    result.entries.map((e) => e.creditHours),
+    [2, 3, 2, 2],
+  );
+  const educ = result.entries.find((e) => e.crn === "49846")!;
+  assert.equal(educ.courseCode, "EDUC 115");
+  assert.equal(educ.section, "052");
+  assert.equal(educ.creditHours, 2);
+  const arb = result.entries.find((e) => e.crn === "49155")!;
+  assert.equal(arb.needsReview, false);
+  assert.ok(arb.reviewReasons.includes("ROW_MISSING_LOCATION"));
+  assert.ok(!arb.instructor?.includes("2026"));
+});
+
 console.log(`\nAll ${passed} tests passed!`);

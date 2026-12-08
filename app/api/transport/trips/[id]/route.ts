@@ -58,6 +58,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
       data: {
         ...(input.mode !== undefined ? { mode: input.mode } : {}),
         ...(input.direction !== undefined ? { direction: input.direction } : {}),
+        ...(input.dayOfWeek !== undefined ? { dayOfWeek: input.dayOfWeek } : {}),
         ...(input.departureMinute !== undefined ? { departureMinute: input.departureMinute } : {}),
         ...(input.labelEn !== undefined ? { labelEn: input.labelEn } : {}),
         ...(input.labelAr !== undefined ? { labelAr: input.labelAr } : {}),

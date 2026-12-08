@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isOnlineScheduleEntry } from "@/lib/schedule/time";
+import { ALL_DAYS, isOnlineScheduleEntry } from "@/lib/schedule/time";
 import { isoCalendarDateSchema } from "@/lib/schedule/validation";
 
 export const TRANSPORT_SCHEDULE_MODES = ["REGULAR", "EXAM"] as const;
@@ -62,6 +62,8 @@ const buildingAliasesSchema = z
 
 export const updateTransportConfigSchema = z.object({
   showBusScheduleToStudents: z.boolean().optional(),
+  showReturnWavesOnly: z.boolean().optional(),
+  enableBusCheckin: z.boolean().optional(),
   activeMode: z.enum(TRANSPORT_SCHEDULE_MODES).optional(),
   outboundCutoffMinute: z.number().int().min(0).max(1439).optional(),
   earlyReleaseMinDuration: z.number().int().min(30).max(480).optional(),
@@ -143,6 +145,7 @@ const uniqueAssignmentsSchema = z
 export const createTransportTripSchema = z.object({
   mode: z.enum(TRANSPORT_SCHEDULE_MODES).default("REGULAR"),
   direction: z.enum(TRANSPORT_TRIP_DIRECTIONS),
+  dayOfWeek: z.enum(ALL_DAYS).nullable().optional(),
   departureMinute: z.number().int().min(0).max(1439),
   labelEn: optionalTrimmedString(120),
   labelAr: optionalTrimmedString(120),
@@ -158,6 +161,7 @@ export const createTransportTripSchema = z.object({
 export const updateTransportTripSchema = z.object({
   mode: z.enum(TRANSPORT_SCHEDULE_MODES).optional(),
   direction: z.enum(TRANSPORT_TRIP_DIRECTIONS).optional(),
+  dayOfWeek: z.enum(ALL_DAYS).nullable().optional(),
   departureMinute: z.number().int().min(0).max(1439).optional(),
   labelEn: optionalTrimmedString(120),
   labelAr: optionalTrimmedString(120),
@@ -168,6 +172,26 @@ export const updateTransportTripSchema = z.object({
   isActive: z.boolean().optional(),
   sortOrder: z.number().int().min(0).max(999).optional(),
   assignments: uniqueAssignmentsSchema.optional(),
+});
+
+export const applyDayScheduleTripSchema = z.object({
+  departureMinute: z.number().int().min(0).max(1439),
+  labelEn: optionalTrimmedString(120),
+  labelAr: optionalTrimmedString(120),
+  waitingPointEn: optionalTrimmedString(160),
+  waitingPointAr: optionalTrimmedString(160),
+  notesEn: optionalTrimmedString(300),
+  notesAr: optionalTrimmedString(300),
+  isActive: z.boolean().default(true),
+  sortOrder: z.number().int().min(0).max(999).default(0),
+  assignments: uniqueAssignmentsSchema.default([]),
+});
+
+export const applyDayScheduleSchema = z.object({
+  mode: z.enum(TRANSPORT_SCHEDULE_MODES).default("REGULAR"),
+  direction: z.enum(TRANSPORT_TRIP_DIRECTIONS),
+  dayOfWeek: z.enum(ALL_DAYS).nullable(),
+  trips: z.array(applyDayScheduleTripSchema).min(1).max(20),
 });
 
 export const upsertStudentBusCheckinSchema = z
@@ -198,6 +222,7 @@ export type UpdateTransportBusInput = z.infer<typeof updateTransportBusSchema>;
 export type TripAssignmentInput = z.infer<typeof tripAssignmentInputSchema>;
 export type CreateTransportTripInput = z.infer<typeof createTransportTripSchema>;
 export type UpdateTransportTripInput = z.infer<typeof updateTransportTripSchema>;
+export type ApplyDayScheduleInput = z.infer<typeof applyDayScheduleSchema>;
 export type UpsertStudentBusCheckinInput = z.infer<typeof upsertStudentBusCheckinSchema>;
 
 // ─── Pure Zone Resolution Helper (Client & Server Safe) ─────────────────────

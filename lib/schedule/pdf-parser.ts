@@ -108,21 +108,24 @@ const ARABIC_INDIC_MAP: Record<string, string> = {
 const BIDI_INVISIBLE_RE = /[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
 const ARABIC_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g;
 
-/** Converts Arabic-Indic / Extended Arabic-Indic digits to ASCII and strips bidi control chars. */
+/** Converts Arabic-Indic / Extended Arabic-Indic digits to ASCII, normalizes NBSP/NNBSP, and strips bidi control chars. */
 export function normalizeArabicDigits(input: string): string {
   return input
     .normalize("NFKC")
     .replace(BIDI_INVISIBLE_RE, "")
+    .replace(/[\u00A0\u202F]/g, " ")
     .replace(/[٠-٩۰-۹]/g, (ch) => ARABIC_INDIC_MAP[ch] ?? ch);
 }
 
 /**
  * Full PDF text normalizer shared across Model A & Model B:
  * - NFKC converts Arabic Presentation Forms (U+FB50–U+FEFF) to standard Arabic letters.
- * - Converts Arabic-Indic digits to ASCII 0-9.
+ * - Converts Arabic-Indic digits to ASCII 0-9 and normalizes NBSP/NNBSP (`\u00A0`, `\u202F`).
  * - Removes harakat/diacritics, tatweel, and bidi control marks.
  * - Unifies Alef (أإآٱ -> ا), Yeh (ى -> ي), Teh Marbuta (ة -> ه).
- * - Repairs Chrome Print-to-PDF broken Arabic CMap ligatures (e.g. ا+ربعاء, الث?ثاء, اLثنJ, ا:سم, ا)قرر, اHرجعي, اRستمر).
+ * - Repairs Chrome Print-to-PDF & iOS Quartz PDFContext broken Arabic CMap ligatures
+ *   in both logical order (e.g. ا+ربعاء, الثCثاء, اPثنN, اDسم, ا5قرر, ا5رجعي, ا%ستمر, ا=سبوعي)
+ *   and visual-reversed order (e.g. مسDا, ررق5ا, ءاثCثلا, NنثPا, رمتس%ا, يعوبس=ا).
  * - Collapses whitespace.
  */
 export function normalizePdfText(input: string): string {
@@ -131,15 +134,23 @@ export function normalizePdfText(input: string): string {
     .replace(/[أإآٱ]/g, "ا")
     .replace(/ى/g, "ي")
     .replace(/ة/g, "ه")
-    // Contextual Arabic weekday CMap ligature repairs (Chrome Print-to-PDF font subsets)
-    .replace(/ا[+?:,17L]ربعاء/g, "الاربعاء")
-    .replace(/الث[+?:,3P]ثاء/g, "الثلاثاء")
-    .replace(/ا[+?:,17]حد/g, "الاحد")
-    .replace(/ا[+?:,17L]ثن(?:ين|[JL5])/g, "الاثنين")
-    // General Arabic CMap ligature repairs strictly bounded by adjacent Arabic letters
-    .replace(/ا[+?:,](?=[\u0600-\u06FF])/g, "الا")
-    .replace(/ا[)HR](?=[\u0600-\u06FF])/g, "الم")
+    // Contextual Arabic weekday CMap ligature repairs — logical order (Chrome & iOS Quartz)
+    .replace(/ا[+?:,17LD=]ربعاء/g, "الاربعاء")
+    .replace(/الث[+?:,3PC]ثاء/g, "الثلاثاء")
+    .replace(/ا[+?:,17D=]حد/g, "الاحد")
+    .replace(/ا[+?:,17LP]ثن(?:ين|[JLN5])/g, "الاثنين")
+    // Contextual Arabic weekday CMap ligature repairs — visual-reversed order (iOS Quartz)
+    .replace(/ءاعبر[+?:,17LD=]ا/g, "ءاعبرالا")
+    .replace(/ءاث[+?:,3PC]ثلا/g, "ءاثالثلا")
+    .replace(/دح[+?:,17D=]ا/g, "دحالا")
+    .replace(/[JLN5]نث[+?:,17LP]ا/g, "نينثالا")
+    // General Arabic CMap ligature repairs strictly bounded by adjacent Arabic letters (logical)
+    .replace(/ا[+?:,D=](?=[\u0600-\u06FF])/g, "الا")
+    .replace(/ا[)HR5%J](?=[\u0600-\u06FF])/g, "الم")
     .replace(/ا[17](?=[\u0600-\u06FF]{2,})/g, "الا")
+    // General Arabic CMap ligature repairs strictly bounded by adjacent Arabic letters (visual-reversed)
+    .replace(/(?<=[\u0600-\u06FF])[+?:,D=17]ا(?=$|[\s\W])/g, "الا")
+    .replace(/(?<=[\u0600-\u06FF])[)HR5%J]ا(?=$|[\s\W])/g, "ملا")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -197,16 +208,23 @@ const ARABIC_PRES_INITIAL_MEDIAL_RE =
   /[\uFE8B\uFE8C\uFE91\uFE92\uFE97\uFE98\uFE9B\uFE9C\uFE9F\uFEA0\uFEA3\uFEA4\uFEA7\uFEA8\uFEB3\uFEB4\uFEB7\uFEB8\uFEBB\uFEBC\uFEBF\uFEC0\uFEC3\uFEC4\uFEC7\uFEC8\uFECB\uFECC\uFECF\uFED0\uFED3\uFED4\uFED7\uFED8\uFEDB\uFEDC\uFEDF\uFEE0\uFEE3\uFEE4\uFEE7\uFEE8\uFEEB\uFEEC\uFEF3\uFEF4]/;
 
 /**
- * Normalizes an Arabic text segment extracted from Android Skia/PDF or Chrome Print-to-PDF:
- * - If Presentation Forms appear in visual-reversed order (words ending with initial/medial forms),
- *   reverses the segment back to logical reading order before applying NFKC.
+ * Normalizes an Arabic text segment extracted from Android Skia/PDF, Chrome Print-to-PDF,
+ * or iOS Quartz PDFContext:
+ * - Detects visual-reversed Arabic (Presentation Forms ending with initial/medial glyphs,
+ *   or iOS Quartz reversed words like `يواعرقلا <ادبع دمحم`) and restores logical reading order.
+ * - Repairs iOS Quartz ligatures (`اJخيمر` -> `المخيمر`, `عبدا` / `عبدا<` -> `عبد الله`).
  * - Normalizes Skia's reversed Allah ligature (`اهلل` / `للها`) to `الله`.
  */
 export function normalizeArabicDisplaySegment(input: string): string {
-  const trimmed = input.replace(BIDI_INVISIBLE_RE, "").trim();
+  const trimmed = input
+    .replace(BIDI_INVISIBLE_RE, "")
+    .replace(/[\u00A0\u202F]/g, " ")
+    .trim();
   if (!trimmed) return "";
 
   let working = trimmed;
+  let didReverse = false;
+
   if (ARABIC_PRES_FORM_RE.test(working)) {
     const words = working.split(/\s+/).filter(Boolean);
     let reversedScore = 0;
@@ -219,17 +237,35 @@ export function normalizeArabicDisplaySegment(input: string): string {
     }
     if (reversedScore > logicalScore) {
       working = [...working].reverse().join("");
+      didReverse = true;
+    }
+  }
+
+  // Detect visual-reversed standard Arabic from iOS Quartz (e.g. "يواعرقلا <ادبع دمحم")
+  if (!didReverse) {
+    const words = working.split(/\s+/).filter(Boolean);
+    const hasReversedAllah = words.some((w) => w.includes("<ادبع"));
+    const reversedAlCount = words.filter((w) => /^[\u0600-\u06FF<]{3,}لا$/.test(w)).length;
+    const logicalAlCount = words.filter((w) => /^ال[\u0600-\u06FF]{2,}$/.test(w)).length;
+    if (hasReversedAllah || (reversedAlCount > 0 && logicalAlCount === 0)) {
+      working = [...working].reverse().join("");
     }
   }
 
   return working
     .normalize("NFKC")
+    // Repair iOS Quartz Arabic CMap ligatures while preserving display spelling
+    .replace(/ا[)HR5%J](?=[\u0600-\u06FF])/g, "الم")
+    .replace(/اD(?=[\u0600-\u06FF])/g, "الا")
+    .replace(/ا[+=](?=[\u0600-\u06FF])/g, "الأ")
+    .replace(/(^|\s)عبدا(?:<)?(?=$|\s)/g, "$1عبد الله")
     .replace(/(^|\s)(?:اهلل|للها)(?=$|\s)/g, "$1الله")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-const STANDALONE_COURSE_CODE_RE = /^[A-Z]{2,6}\s*-?\s*\d{3,4}[A-Z]?$/i;
+const STANDALONE_COURSE_CODE_RE = /^[A-Z]{2,6}\s*-?\s*\d{3,4}[A-Z]?(?:\s+\d{1,4})?$/i;
+const STANDALONE_DECIMAL_CREDIT_RE = /^\d+\.\d$/;
 const STANDALONE_CRN_RE = /^\d{4,6}$/;
 const GREGORIAN_DATE_START_RE = /^\d{2}\/\d{2}\/\d{4}/;
 
@@ -288,9 +324,13 @@ export function mergeAdjacentLineFragments(
       const nextArabic = hasArabicChars(next.str);
 
       const blockMerge =
-        // Never merge standalone course codes (e.g. "LAW 230", "HIST 180") into neighboring title cells
+        // Never merge standalone course codes / code+section (e.g. "LAW 129 007", "SHAR 101")
+        // into neighboring title or credit cells (even at 1.3pt tight spacing)
         STANDALONE_COURSE_CODE_RE.test(curTrim) ||
         STANDALONE_COURSE_CODE_RE.test(nextTrim) ||
+        // Never merge decimal credit hours (e.g. "2.0", "3.0") into neighboring Course Details or CRN cells
+        STANDALONE_DECIMAL_CREDIT_RE.test(curTrim) ||
+        STANDALONE_DECIMAL_CREDIT_RE.test(nextTrim) ||
         // Never merge a standalone 4–6 digit CRN with an adjacent Gregorian date range
         (STANDALONE_CRN_RE.test(curTrim) && GREGORIAN_DATE_START_RE.test(nextTrim)) ||
         // Never merge a multi-day Classic grid header cell with adjacent column headers
@@ -509,6 +549,9 @@ export function detectSchedulePdfFormat(items: readonly PdfTextItem[]): Schedule
     /\buoh\s+prod\b/i.test(rawJoined) &&
     (/\bschedule\b/i.test(rawJoined) ||
       /\btotal\s+hours\b/i.test(rawJoined) ||
+      /\b(?:first|second|summer)\s+semester\b/i.test(rawJoined) ||
+      /\b(?:undergraduate|graduate)\b/i.test(rawJoined) ||
+      matchesArabicKeyword(normJoined, ["جدول"]) ||
       /this\s+is\s+a\s+general\s+view\s+of\s+your\s+term\s+schedule/i.test(rawJoined));
 
   const isSsb =
@@ -529,6 +572,16 @@ export function detectSchedulePdfFormat(items: readonly PdfTextItem[]): Schedule
       matchesArabicKeyword(normJoined, ["النوع"]));
 
   if (isClassic) return "PDF_CLASSIC_GRID";
+
+  // Structural Banner 9 SSB fallback for URL-less iOS/mobile prints:
+  // course code + decimal credit hours + non-year 4-6 digit CRN + HH:MM meeting time
+  const hasBanner9RowSignature =
+    /\b[A-Z]{2,6}\s+\d{3,4}\b/.test(rawJoined) &&
+    /\b\d+\.\d\b/.test(rawJoined) &&
+    /\b\d{1,2}\s*:\s*\d{2}\b/.test(rawJoined) &&
+    [...rawJoined.matchAll(/\b(\d{4,6})\b/g)].some((m) => !isLikelyCalendarYear(m[1]));
+
+  if (hasBanner9RowSignature) return "PDF_SSB_DETAIL";
 
   return null;
 }
@@ -706,10 +759,12 @@ function extractReportedCreditsFromLine(raw: string): number | null {
     ]) || /\bregistered\s*:/i.test(norm);
   if (!hasCreditCue) return null;
 
-  // Exclude Continuing Education Units ("التعليم المستمر : 0" / "CEU: 0")
+  // Exclude Continuing Education Units ("التعليم المستمر : 0" / reversed "0 :رمتسملا ميلعتلا تادحو" / "CEU: 0")
   const withoutCeu = norm
     .replace(/(?:وحدات\s*)?التعليم\s+المستمر\s*[:|]?\s*\d+(?:\.\d+)?\s*:?/g, " ")
     .replace(/\d+(?:\.\d+)?\s*[:|]?\s*(?:وحدات\s*)?التعليم\s+المستمر/g, " ")
+    .replace(/\d+(?:\.\d+)?\s*[:|]?\s*رمتسملا\s+ميلعتلا(?:\s+تادحو)?/g, " ")
+    .replace(/(?:تادحو\s+)?ميلعتلا\s+رمتسملا\s*[:|]?\s*\d+(?:\.\d+)?\s*:?/g, " ")
     .replace(/\bceu\s*[:|]?\s*\d+(?:\.\d+)?/gi, " ");
 
   // English Banner 9 SSB summary line: "Total Hours | Registered: 18 | Billing: 18 | CEU: 0"
@@ -719,13 +774,13 @@ function extractReportedCreditsFromLine(raw: string): number | null {
     if (Number.isFinite(n) && n >= 0 && n <= 40) return n;
   }
 
-  // Arabic Banner 9 SSB summary line: "مسجل | 21 :" alongside billing ("المحاسبة | 19 :")
-  const regAfter = /(?:مسجل|مسجله)\s*[|:\s]*(\d{1,2}(?:\.\d+)?)\b/.exec(withoutCeu);
+  // Arabic Banner 9 SSB summary line (logical & visual-reversed): "مسجل | 21 :" or "21 :لجسم"
+  const regAfter = /(?:مسجل|مسجله|لجسم|هلجسم)\s*[|:\s]*(\d{1,2}(?:\.\d+)?)\b/.exec(withoutCeu);
   if (regAfter) {
     const n = Number(regAfter[1]);
     if (Number.isFinite(n) && n >= 0 && n <= 40) return n;
   }
-  const regBefore = /\b(\d{1,2}(?:\.\d+)?)\s*[|:\s]*(?:مسجل|مسجله)/.exec(withoutCeu);
+  const regBefore = /\b(\d{1,2}(?:\.\d+)?)\s*[|:\s]*(?:مسجل|مسجله|لجسم|هلجسم)/.exec(withoutCeu);
   if (regBefore) {
     const n = Number(regBefore[1]);
     if (Number.isFinite(n) && n >= 0 && n <= 40) return n;
@@ -769,7 +824,11 @@ function buildColumnRanges(anchors: Map<SsbColumnKey, number>): ColumnRange[] {
   });
 }
 
+const EXACT_EN_SSB_HEADER_TOKEN_RE = /^(?:title|course|details|credit|hours|credits|crn|meeting|times)$/i;
+
 function isSsbHeaderToken(raw: string): boolean {
+  const clean = normalizeArabicDigits(raw).trim();
+  if (EXACT_EN_SSB_HEADER_TOKEN_RE.test(clean)) return true;
   return matchesArabicKeyword(raw, [
     "الاسم",
     "العنوان",
@@ -784,28 +843,41 @@ function isSsbHeaderToken(raw: string): boolean {
     "مواعيد",
     "الاجتماع",
     "Course Details",
+    "Credit Hours",
     "Meeting Times",
-    "Title",
-    "Hours",
-    "Credits",
-    "CRN",
   ]);
 }
 
 function classifySsbHeaderItem(raw: string): SsbColumnKey | null {
-  if (!normalizePdfText(raw)) return null;
-  if (matchesArabicKeyword(raw, ["الاسم", "العنوان", "Title"])) return "name";
-  if (matchesArabicKeyword(raw, ["تفاصيل المقرر", "تفاصيل", "Course Details"])) return "details";
-  if (matchesArabicKeyword(raw, ["ساعات معتمدة", "ساعات", "معتمدة", "Hours", "Credits"]))
+  const norm = normalizePdfText(raw);
+  if (!norm) return null;
+  if (/^title$/i.test(norm) || matchesArabicKeyword(norm, ["الاسم", "العنوان"])) return "name";
+  if (
+    /^(?:course|details)$/i.test(norm) ||
+    matchesArabicKeyword(norm, ["تفاصيل المقرر", "تفاصيل", "Course Details"])
+  ) {
+    return "details";
+  }
+  if (
+    /^(?:credit|hours|credits)$/i.test(norm) ||
+    matchesArabicKeyword(norm, ["ساعات معتمدة", "ساعات", "معتمدة", "Credit Hours"])
+  ) {
     return "credits";
-  if (matchesArabicKeyword(raw, ["الرقم المرجعي", "المرجعي", "للمقرر", "CRN"])) return "crn";
-  if (matchesArabicKeyword(raw, ["مواعيد الاجتماع", "مواعيد", "الاجتماع", "Meeting Times", "Meeting"]))
+  }
+  if (/^crn$/i.test(norm) || matchesArabicKeyword(norm, ["الرقم المرجعي", "المرجعي", "للمقرر"])) {
+    return "crn";
+  }
+  if (
+    /^(?:meeting|times)$/i.test(norm) ||
+    matchesArabicKeyword(norm, ["مواعيد الاجتماع", "مواعيد", "الاجتماع", "Meeting Times"])
+  ) {
     return "meetings";
+  }
   return null;
 }
 
 const GLUED_CRN_DATE_RE =
-  /^(\d{4,6})\s+(\d{2}\/\d{2}\/\d{4}\s*[-–]\s*\d{2}\/\d{2}\/\d{4}.*)$/;
+  /^(\d{4,6})\s*(\d{2}\/\d{2}\/\d{4}\s*[-–]\s*\d{2}\/\d{2}\/\d{4}.*)$/;
 
 /**
  * Android Skia/PDF Banner 9 English mobile print emits CRN + Gregorian date range
@@ -1147,12 +1219,28 @@ interface ParsedMeetingBlock {
 
 const DATE_RANGE_RE = /\d{2,4}[/-]\d{1,2}[/-]\d{2,4}/;
 const HIJRI_DATE_RE =
-  /\b14\d{2}\b|(?:محرم|صفر|ربيع|جماد|رجب|شعبان|رمضان|شوال|ذو\s*القعد|ذو\s*الحج|القعده|الحجه)/;
+  /\b14\d{2}\b|\b\d{2}41\b|(?:محرم|صفر|ربيع|جماد|رجب|شعبان|رمضان|شوال|ذو\s*القعد|ذو\s*الحج|القعده|الحجه)/;
+const HIJRI_MONTH_KEYWORDS = [
+  "محرم",
+  "صفر",
+  "ربيع",
+  "جماد",
+  "رجب",
+  "شعبان",
+  "رمضان",
+  "شوال",
+  "القعده",
+  "الحجه",
+] as const;
 const TIME_PAIR_RE = /\d{1,2}\s*:\s*\d{2}.*\d{1,2}\s*:\s*\d{2}/;
 
 function isHijriOrDateRangeLine(line: string): boolean {
   const norm = normalizePdfText(line);
-  return DATE_RANGE_RE.test(norm) || HIJRI_DATE_RE.test(norm);
+  return (
+    DATE_RANGE_RE.test(norm) ||
+    HIJRI_DATE_RE.test(norm) ||
+    (norm.includes("/") && matchesArabicKeyword(norm, HIJRI_MONTH_KEYWORDS))
+  );
 }
 
 function cleanInstructorText(lines: readonly string[]): string | null {
@@ -1380,8 +1468,33 @@ function parseSsbMeetingBlocks(meetingItems: readonly PdfTextItem[]): ParsedMeet
 function parseSsbCourseDetails(rawDetails: string): {
   courseCode: string | null;
   section: string | null;
+  embeddedCredits: number | null;
 } {
   const clean = normalizeArabicDigits(rawDetails).replace(/\s+/g, " ").trim();
+
+  // Safety net for iOS Safari / Quartz glued credits in Course Details:
+  // e.g. "PSYH 113 003 3.0", "ENGL 100 027 2.0", "EDUC 115 052 2.0", or zero-space "PSYH 113 0033.0"
+  const oneLineWithCreditsSpace =
+    /^([A-Za-z]{2,6})\s*[-_]?\s*(\d{3,4}[A-Za-z]?)\s+(\d{1,4})\s+(\d+\.\d)$/.exec(clean);
+  if (oneLineWithCreditsSpace) {
+    const creditsNum = Number(oneLineWithCreditsSpace[4]);
+    return {
+      courseCode: normalizeCourseCode(`${oneLineWithCreditsSpace[1]} ${oneLineWithCreditsSpace[2]}`),
+      section: oneLineWithCreditsSpace[3],
+      embeddedCredits: Number.isFinite(creditsNum) ? creditsNum : null,
+    };
+  }
+
+  const oneLineWithCreditsGlued =
+    /^([A-Za-z]{2,6})\s*[-_]?\s*(\d{3,4}[A-Za-z]?)\s+(\d{1,3})(\d\.\d)$/.exec(clean);
+  if (oneLineWithCreditsGlued) {
+    const creditsNum = Number(oneLineWithCreditsGlued[4]);
+    return {
+      courseCode: normalizeCourseCode(`${oneLineWithCreditsGlued[1]} ${oneLineWithCreditsGlued[2]}`),
+      section: oneLineWithCreditsGlued[3],
+      embeddedCredits: Number.isFinite(creditsNum) ? creditsNum : null,
+    };
+  }
 
   // Explicit 1-line Banner 9 pattern: "MATH 127 010", "ENGL 1004 002", "ARB 100 13", "IC 111 017"
   const oneLine = /^([A-Za-z]{2,6})\s*[-_]?\s*(\d{3,4}[A-Za-z]?)\s+(\d{1,4})$/.exec(clean);
@@ -1389,6 +1502,7 @@ function parseSsbCourseDetails(rawDetails: string): {
     return {
       courseCode: normalizeCourseCode(`${oneLine[1]} ${oneLine[2]}`),
       section: oneLine[3],
+      embeddedCredits: null,
     };
   }
 
@@ -1399,12 +1513,23 @@ function parseSsbCourseDetails(rawDetails: string): {
     ? clean.slice(0, codeMatch.index) + " " + clean.slice(codeMatch.index + codeMatch[0].length)
     : clean;
 
+  // Check if a trailing decimal credit leaked into details
+  let embeddedCredits: number | null = null;
+  const trailingCredit = /\b(\d+\.\d)\s*$/.exec(withoutCode.trim());
+  const detailsForSec = trailingCredit
+    ? (() => {
+        const n = Number(trailingCredit[1]);
+        if (Number.isFinite(n) && n >= 0 && n <= 12) embeddedCredits = n;
+        return withoutCode.slice(0, trailingCredit.index);
+      })()
+    : withoutCode;
+
   const secMatch =
-    /(?:الشعبة|الشعبه|section|sec\.?)[:\s-]*(\d{1,4})/i.exec(withoutCode) ??
-    /\b(\d{1,4})\b/.exec(withoutCode);
+    /(?:الشعبة|الشعبه|section|sec\.?)[:\s-]*(\d{1,4})/i.exec(detailsForSec) ??
+    /\b(\d{1,4})\b/.exec(detailsForSec);
   const section = secMatch ? secMatch[1] : null;
 
-  return { courseCode, section };
+  return { courseCode, section, embeddedCredits };
 }
 
 function parseSsbDetailPdf(
@@ -1444,6 +1569,7 @@ function parseSsbDetailPdf(
     const isStopLine =
       matchesArabicKeyword(line.text, [
         "هذا عرض عام لجدولك",
+        "للعرض الاسبوعي",
         "اجمالي الساعات",
         "مجموع الساعات",
         "Total Hours",
@@ -1584,8 +1710,8 @@ function parseSsbDetailPdf(
 
       if (pageBucketIndices.length > 0) {
         const firstAnchor = buckets[pageBucketIndices[0]].anchor;
-        if (item.y > firstAnchor.y + 18) {
-          // Continuation of the last course from the previous page
+        if (item.y > firstAnchor.y + 12) {
+          // Continuation of the last course from the previous page (including mid-block page splits)
           const prevIdx = pageBucketIndices[0] - 1;
           chosenIdx = prevIdx >= 0 ? prevIdx : pageBucketIndices[0];
         } else {
@@ -1593,7 +1719,7 @@ function parseSsbDetailPdf(
           for (let k = 0; k < pageBucketIndices.length; k++) {
             const idx = pageBucketIndices[k];
             const anchorY = buckets[idx].anchor.y;
-            if (item.y <= anchorY + 18) {
+            if (item.y <= anchorY + 12) {
               chosenIdx = idx;
             }
           }
@@ -1623,7 +1749,8 @@ function parseSsbDetailPdf(
       .join(" ");
     const parsedDetails = parseSsbCourseDetails(detailsText);
     let courseCode = parsedDetails.courseCode;
-    const section = parsedDetails.section;
+    let section = parsedDetails.section;
+    let embeddedCredits = parsedDetails.embeddedCredits;
 
     const nameLines = groupIntoVisualLines(bucket.byCol.name, 3.5);
     let courseName = nameLines
@@ -1632,12 +1759,27 @@ function parseSsbDetailPdf(
       .replace(/\s+/g, " ")
       .trim();
 
-    // Defensive safety net: if courseCode leaked into the front of courseName, split it cleanly
+    // Defensive safety net: if courseCode (+ section + credits) leaked into courseName
+    // (e.g. "Work Values and Ethics EDUC 115 052 2.0" or "LAW 129 007 Introduction To Islamic Governance"), split cleanly
     if (!courseCode && courseName) {
-      const prefixCodeMatch = /^([A-Z]{2,6}\s*-?\s*\d{3,4}[A-Z]?)\s+(.+)$/.exec(courseName);
-      if (prefixCodeMatch) {
-        courseCode = normalizeCourseCode(prefixCodeMatch[1]);
-        courseName = prefixCodeMatch[2].trim();
+      const trailingDetailsMatch =
+        /^(.+?)\s+([A-Z]{2,6}\s*-?\s*\d{3,4}[A-Z]?)\s+(\d{1,4})(?:\s*(\d\.\d))?$/.exec(courseName);
+      if (trailingDetailsMatch) {
+        courseName = trailingDetailsMatch[1].trim();
+        courseCode = normalizeCourseCode(trailingDetailsMatch[2]);
+        section = section ?? trailingDetailsMatch[3];
+        if (embeddedCredits === null && trailingDetailsMatch[4]) {
+          const n = Number(trailingDetailsMatch[4]);
+          if (Number.isFinite(n)) embeddedCredits = n;
+        }
+      } else {
+        const prefixDetailsMatch =
+          /^([A-Z]{2,6}\s*-?\s*\d{3,4}[A-Z]?)(?:\s+(\d{1,4}))?\s+(.+)$/.exec(courseName);
+        if (prefixDetailsMatch) {
+          courseCode = normalizeCourseCode(prefixDetailsMatch[1]);
+          if (prefixDetailsMatch[2]) section = section ?? prefixDetailsMatch[2];
+          courseName = prefixDetailsMatch[3].trim();
+        }
       }
     }
 
@@ -1649,7 +1791,7 @@ function parseSsbDetailPdf(
     const creditsText = groupIntoVisualLines(bucket.byCol.credits, 3.5)
       .map((l) => l.text)
       .join(" ");
-    const creditHours = extractNumber(creditsText);
+    const creditHours = extractNumber(creditsText) ?? embeddedCredits;
 
     const crnText = groupIntoVisualLines(bucket.byCol.crn, 3.5)
       .map((l) => l.text)

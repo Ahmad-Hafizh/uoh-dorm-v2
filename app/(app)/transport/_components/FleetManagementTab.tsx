@@ -6,6 +6,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import {
   Bus,
+  CheckCircle2,
   Clock,
   Eye,
   EyeOff,
@@ -14,8 +15,10 @@ import {
   Pencil,
   Phone,
   Plus,
+  RotateCcw,
   Route,
   Save,
+  Sparkles,
   Trash2,
   User,
   X,
@@ -23,8 +26,14 @@ import {
 import { toast } from "sonner";
 import { api, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
-import { parseTime24hToMinute } from "@/lib/schedule/time";
+import {
+  ALL_DAYS,
+  parseTime24hToMinute,
+  SAUDI_ACADEMIC_DAYS,
+  type ScheduleDayOfWeek,
+} from "@/lib/schedule/time";
 import type { TransportTripDirectionValue } from "@/lib/schedule/transport-config-validation";
+import { getDaysWithCustomTrips } from "@/lib/schedule/transport-auto-suggest";
 import type {
   TransportBusDto,
   TransportTripDto,
@@ -51,14 +60,39 @@ import {
 } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { cn } from "@/lib/utils";
 import { customZodResolver } from "../../schedule/_lib/utils";
 import type { TransportMasterConfigResponse } from "../_lib/useTransportPage";
+import { AutoSuggestDialog } from "./AutoSuggestDialog";
 
 interface FleetManagementTabProps {
   masterConfig: TransportMasterConfigResponse;
+  termId?: string | null;
   isAdmin: boolean;
   onRefresh: () => Promise<void>;
 }
+
+type DayScopeKey = "DEFAULT" | ScheduleDayOfWeek;
+
+const DAY_SHORT_KEY: Record<ScheduleDayOfWeek, string> = {
+  SUNDAY: "sched_day_sun",
+  MONDAY: "sched_day_mon",
+  TUESDAY: "sched_day_tue",
+  WEDNESDAY: "sched_day_wed",
+  THURSDAY: "sched_day_thu",
+  FRIDAY: "sched_day_fri",
+  SATURDAY: "sched_day_sat",
+};
+
+const DAY_FULL_KEY: Record<ScheduleDayOfWeek, string> = {
+  SUNDAY: "sched_day_sunday",
+  MONDAY: "sched_day_monday",
+  TUESDAY: "sched_day_tuesday",
+  WEDNESDAY: "sched_day_wednesday",
+  THURSDAY: "sched_day_thursday",
+  FRIDAY: "sched_day_friday",
+  SATURDAY: "sched_day_saturday",
+};
 
 // ─── Bus Form Schema (react-hook-form + customZodResolver) ──────────────────
 
@@ -124,6 +158,7 @@ interface TripAssignmentDraft {
 
 interface TripFormState {
   direction: TransportTripDirectionValue;
+  dayOfWeek: ScheduleDayOfWeek | null;
   departureTime: string;
   labelEn: string;
   labelAr: string;
@@ -137,6 +172,7 @@ interface TripFormState {
 
 const EMPTY_TRIP_FORM: TripFormState = {
   direction: "OUTBOUND",
+  dayOfWeek: null,
   departureTime: "07:20",
   labelEn: "",
   labelAr: "",
@@ -150,6 +186,7 @@ const EMPTY_TRIP_FORM: TripFormState = {
 
 export function FleetManagementTab({
   masterConfig,
+  termId = null,
   isAdmin,
   onRefresh,
 }: FleetManagementTabProps) {
@@ -157,7 +194,9 @@ export function FleetManagementTab({
   const { config, zones, buses, trips } = masterConfig;
 
   // ── 1. Operational Config State ───────────────────────────────────────────
-  const [togglingBoard, setTogglingBoard] = useState(false);
+  const [togglingField, setTogglingField] = useState<
+    "board" | "returnOnly" | "checkin" | null
+  >(null);
   const [savingConfig, setSavingConfig] = useState(false);
   const [configDraft, setConfigDraft] = useState<{
     sourceUpdatedAt: string;
@@ -198,11 +237,18 @@ export function FleetManagementTab({
     });
   };
 
-  const handleToggleStudentBoard = async (nextVisible: boolean) => {
+  const handleToggleConfigFlag = async (
+    field: "board" | "returnOnly" | "checkin",
+    payload: Partial<{
+      showBusScheduleToStudents: boolean;
+      showReturnWavesOnly: boolean;
+      enableBusCheckin: boolean;
+    }>,
+  ) => {
     if (!isAdmin) return;
-    setTogglingBoard(true);
+    setTogglingField(field);
     try {
-      await api.patch("/transport/config", { showBusScheduleToStudents: nextVisible });
+      await api.patch("/transport/config", payload);
       toast.success(t("trans_cfg_saved_toast"));
       await onRefresh();
     } catch (e) {
@@ -214,7 +260,7 @@ export function FleetManagementTab({
         ),
       );
     } finally {
-      setTogglingBoard(false);
+      setTogglingField(null);
     }
   };
 
@@ -451,7 +497,15 @@ export function FleetManagementTab({
     }
   };
 
-  // ── 4. Trips & Assignments CRUD State ─────────────────────────────────────
+  // ── 4. Trips & Assignments CRUD State + Day Scope + Auto-Suggest ──────────
+  const [selectedDayScope, setSelectedDayScope] = useState<DayScopeKey>("DEFAULT");
+  const [autoSuggestOpen, setAutoSuggestOpen] = useState(false);
+  const [resetTarget, setResetTarget] = useState<{
+    direction: TransportTripDirectionValue;
+    dayOfWeek: ScheduleDayOfWeek;
+  } | null>(null);
+  const [resettingDay, setResettingDay] = useState(false);
+
   const [tripDialogOpen, setTripDialogOpen] = useState(false);
   const [editingTrip, setEditingTrip] = useState<TransportTripDto | null>(null);
   const [tripForm, setTripForm] = useState<TripFormState>(EMPTY_TRIP_FORM);
@@ -463,6 +517,7 @@ export function FleetManagementTab({
     setTripForm({
       ...EMPTY_TRIP_FORM,
       direction,
+      dayOfWeek: selectedDayScope === "DEFAULT" ? null : selectedDayScope,
       departureTime: direction === "OUTBOUND" ? "07:20" : "12:00",
     });
     setTripDialogOpen(true);
@@ -472,6 +527,7 @@ export function FleetManagementTab({
     setEditingTrip(trip);
     setTripForm({
       direction: trip.direction,
+      dayOfWeek: trip.dayOfWeek ?? null,
       departureTime: trip.departureTime,
       labelEn: trip.labelEn ?? "",
       labelAr: trip.labelAr ?? "",
@@ -519,6 +575,7 @@ export function FleetManagementTab({
       const payload = {
         mode: config.activeMode,
         direction: tripForm.direction,
+        dayOfWeek: tripForm.dayOfWeek,
         departureMinute,
         labelEn: tripForm.labelEn.trim() || null,
         labelAr: tripForm.labelAr.trim() || null,
@@ -578,13 +635,70 @@ export function FleetManagementTab({
     }
   };
 
+  const handleResetDayOverride = async () => {
+    if (!resetTarget) return;
+    setResettingDay(true);
+    try {
+      const params = new URLSearchParams({
+        mode: config.activeMode,
+        direction: resetTarget.direction,
+        dayOfWeek: resetTarget.dayOfWeek,
+      });
+      await api.delete(`/transport/trips/apply-day-schedule?${params.toString()}`);
+      toast.success(t("trans_day_override_reset_toast"));
+      setResetTarget(null);
+      await onRefresh();
+    } catch (err) {
+      toast.error(
+        formatApiError(
+          axios.isAxiosError(err)
+            ? (err.response?.data as { detail?: string } | undefined)?.detail
+            : undefined,
+        ),
+      );
+    } finally {
+      setResettingDay(false);
+    }
+  };
+
   const activeModeTrips = trips.filter((tr) => tr.mode === config.activeMode);
-  const outboundTrips = activeModeTrips
-    .filter((tr) => tr.direction === "OUTBOUND")
-    .sort((a, b) => a.departureMinute - b.departureMinute);
-  const returnTrips = activeModeTrips
-    .filter((tr) => tr.direction === "RETURN")
-    .sort((a, b) => a.departureMinute - b.departureMinute);
+  const customDaysSet = new Set(getDaysWithCustomTrips(activeModeTrips));
+
+  const getScopedGroup = (direction: TransportTripDirectionValue) => {
+    const dirTrips = activeModeTrips.filter((tr) => tr.direction === direction);
+    const defaultTrips = dirTrips
+      .filter((tr) => !tr.dayOfWeek)
+      .sort((a, b) => a.departureMinute - b.departureMinute);
+
+    if (selectedDayScope === "DEFAULT") {
+      return {
+        list: defaultTrips,
+        isCustomOverride: false,
+        isInheritedDefault: false,
+      };
+    }
+
+    const daySpecific = dirTrips
+      .filter((tr) => tr.dayOfWeek === selectedDayScope)
+      .sort((a, b) => a.departureMinute - b.departureMinute);
+
+    if (daySpecific.length > 0) {
+      return {
+        list: daySpecific,
+        isCustomOverride: true,
+        isInheritedDefault: false,
+      };
+    }
+
+    return {
+      list: defaultTrips,
+      isCustomOverride: false,
+      isInheritedDefault: true,
+    };
+  };
+
+  const outboundGroup = getScopedGroup("OUTBOUND");
+  const returnGroup = getScopedGroup("RETURN");
 
   return (
     <div className="space-y-5" data-testid="fleet-management-tab">
@@ -616,34 +730,103 @@ export function FleetManagementTab({
           />
         </div>
 
-        {/* Prominent Main Toggle */}
-        <div className="flex flex-col gap-3 rounded-2xl border border-blue-200/80 bg-blue-50/40 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-primary shadow-control">
-              {config.showBusScheduleToStudents ? (
-                <Eye className="h-5 w-5" />
-              ) : (
-                <EyeOff className="h-5 w-5 text-slate-500" />
-              )}
+        {/* 3 Clean Student Board & Check-in Toggles */}
+        <div className="space-y-2.5">
+          {/* Toggle 1: Show Bus Schedule on Student Dashboard */}
+          <div className="rounded-2xl border border-blue-200/80 bg-blue-50/40 p-4 space-y-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-primary shadow-control">
+                  {config.showBusScheduleToStudents ? (
+                    <Eye className="h-5 w-5" />
+                  ) : (
+                    <EyeOff className="h-5 w-5 text-slate-500" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <Label
+                    htmlFor="cfg-show-student-board"
+                    className="text-sm font-bold text-slate-900 cursor-pointer"
+                  >
+                    {t("trans_cfg_show_board_label")}
+                  </Label>
+                  <p className="mt-0.5 text-xs text-slate-600">{t("trans_cfg_show_board_desc")}</p>
+                </div>
+              </div>
+
+              <Switch
+                id="cfg-show-student-board"
+                checked={config.showBusScheduleToStudents}
+                disabled={!isAdmin || togglingField !== null}
+                onCheckedChange={(checked) =>
+                  void handleToggleConfigFlag("board", { showBusScheduleToStudents: checked })
+                }
+                data-testid="toggle-student-bus-board-switch"
+              />
             </div>
-            <div className="min-w-0">
-              <Label
-                htmlFor="cfg-show-student-board"
-                className="text-sm font-bold text-slate-900 cursor-pointer"
-              >
-                {t("trans_cfg_show_board_label")}
-              </Label>
-              <p className="mt-0.5 text-xs text-slate-600">{t("trans_cfg_show_board_desc")}</p>
+
+            {/* Toggle 2: Show Return Waves Only (sub-option when Schedule is visible) */}
+            <div
+              className={cn(
+                "flex flex-col gap-2.5 border-t border-blue-200/60 pt-3 sm:flex-row sm:items-center sm:justify-between sm:ps-[52px]",
+                !config.showBusScheduleToStudents && "opacity-55",
+              )}
+            >
+              <div className="min-w-0">
+                <Label
+                  htmlFor="cfg-return-waves-only"
+                  className="text-xs font-semibold text-slate-900 cursor-pointer"
+                >
+                  {t("trans_cfg_return_only_label")}
+                </Label>
+                <p className="mt-0.5 text-[11px] text-slate-600">
+                  {t("trans_cfg_return_only_desc")}
+                </p>
+              </div>
+
+              <Switch
+                id="cfg-return-waves-only"
+                checked={config.showReturnWavesOnly}
+                disabled={
+                  !isAdmin || !config.showBusScheduleToStudents || togglingField !== null
+                }
+                onCheckedChange={(checked) =>
+                  void handleToggleConfigFlag("returnOnly", { showReturnWavesOnly: checked })
+                }
+                data-testid="toggle-return-waves-only-switch"
+              />
             </div>
           </div>
 
-          <Switch
-            id="cfg-show-student-board"
-            checked={config.showBusScheduleToStudents}
-            disabled={!isAdmin || togglingBoard}
-            onCheckedChange={(checked) => void handleToggleStudentBoard(checked)}
-            data-testid="toggle-student-bus-board-switch"
-          />
+          {/* Toggle 3: Enable 1-Tap Bus Check-in (Independent of Bus Schedule visibility) */}
+          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-emerald-600 shadow-control">
+                <CheckCircle2 className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <Label
+                  htmlFor="cfg-enable-checkin"
+                  className="text-sm font-bold text-slate-900 cursor-pointer"
+                >
+                  {t("trans_cfg_enable_checkin_label")}
+                </Label>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {t("trans_cfg_enable_checkin_desc")}
+                </p>
+              </div>
+            </div>
+
+            <Switch
+              id="cfg-enable-checkin"
+              checked={config.enableBusCheckin}
+              disabled={!isAdmin || togglingField !== null}
+              onCheckedChange={(checked) =>
+                void handleToggleConfigFlag("checkin", { enableBusCheckin: checked })
+              }
+              data-testid="toggle-bus-checkin-switch"
+            />
+          </div>
         </div>
 
         <form onSubmit={handleSaveOperationalConfig} className="space-y-3.5 pt-1">
@@ -951,7 +1134,7 @@ export function FleetManagementTab({
 
       {/* 4. Bus Trips & Route Assignments */}
       <section className="rounded-[20px] border border-border bg-white p-4 sm:p-6 shadow-card space-y-4 text-start">
-        <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-2.5">
           <div>
             <h2 className="text-base font-bold tracking-tight text-slate-900">
               {t("trans_trips_section_title")} ({activeModeTrips.length})
@@ -959,29 +1142,137 @@ export function FleetManagementTab({
             <p className="mt-0.5 text-xs text-slate-500">{t("trans_trips_section_desc")}</p>
           </div>
           {isAdmin && (
-            <Button
-              type="button"
-              size="sm"
-              variant="pillSecondary"
-              onClick={() => openCreateTrip("OUTBOUND")}
-              className="gap-1.5"
-              data-testid="add-trip-btn"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>{t("trans_trip_add_btn")}</span>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="pillPrimary"
+                onClick={() => setAutoSuggestOpen(true)}
+                className="gap-1.5"
+                data-testid="open-auto-suggest-btn"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>{t("trans_as_open_btn")}</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="pillSecondary"
+                onClick={() => openCreateTrip("RETURN")}
+                className="gap-1.5"
+                data-testid="add-trip-btn"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{t("trans_trip_add_btn")}</span>
+              </Button>
+            </div>
           )}
+        </div>
+
+        {/* Day Scope Selector */}
+        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-slate-100/90 p-1.5">
+          <button
+            type="button"
+            onClick={() => setSelectedDayScope("DEFAULT")}
+            className={cn(
+              "h-8 rounded-full px-3 text-xs transition-all whitespace-nowrap",
+              selectedDayScope === "DEFAULT"
+                ? "bg-white font-semibold text-slate-900 shadow-xs"
+                : "font-medium text-slate-600 hover:text-slate-900",
+            )}
+            data-testid="trip-scope-default"
+          >
+            {t("trans_day_scope_default")}
+          </button>
+          {SAUDI_ACADEMIC_DAYS.map((day) => {
+            const active = selectedDayScope === day;
+            const hasCustom = customDaysSet.has(day);
+            return (
+              <button
+                key={day}
+                type="button"
+                onClick={() => setSelectedDayScope(day)}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs transition-all whitespace-nowrap",
+                  active
+                    ? "bg-white font-semibold text-slate-900 shadow-xs"
+                    : "font-medium text-slate-600 hover:text-slate-900",
+                )}
+                data-testid={`trip-scope-${day.toLowerCase()}`}
+              >
+                <span>{t(DAY_SHORT_KEY[day])}</span>
+                {hasCustom && (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-primary"
+                    title={t("trans_day_scope_has_custom_hint")}
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {[
-            { title: t("trans_trips_outbound_group"), list: outboundTrips },
-            { title: t("trans_trips_return_group"), list: returnTrips },
-          ].map((group) => (
-            <div key={group.title} className="space-y-2.5">
-              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                {group.title}
-              </h3>
+            {
+              direction: "OUTBOUND" as const,
+              title: t("trans_trips_outbound_group"),
+              group: outboundGroup,
+            },
+            {
+              direction: "RETURN" as const,
+              title: t("trans_trips_return_group"),
+              group: returnGroup,
+            },
+          ].map(({ direction, title, group }) => (
+            <div key={direction} className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                    {title}
+                  </h3>
+                  {selectedDayScope !== "DEFAULT" && (
+                    <StatusBadge
+                      tone={group.isCustomOverride ? "info" : "neutral"}
+                      label={
+                        group.isCustomOverride
+                          ? t("trans_day_scope_custom_badge").replace(
+                              "{day}",
+                              t(DAY_SHORT_KEY[selectedDayScope]),
+                            )
+                          : t("trans_day_scope_using_default_badge")
+                      }
+                      className="text-[10px] py-0 px-1.5"
+                    />
+                  )}
+                </div>
+
+                {isAdmin && selectedDayScope !== "DEFAULT" && group.isCustomOverride && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      setResetTarget({ direction, dayOfWeek: selectedDayScope })
+                    }
+                    className="h-7 gap-1 px-2 text-[11px] text-slate-600 hover:text-rose-600"
+                    data-testid={`reset-day-override-${direction.toLowerCase()}`}
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>{t("trans_day_scope_reset_btn")}</span>
+                  </Button>
+                )}
+              </div>
+
+              {group.isInheritedDefault && selectedDayScope !== "DEFAULT" && (
+                <p className="text-[11px] text-slate-500">
+                  {t("trans_day_scope_inherited_hint").replace(
+                    "{day}",
+                    t(DAY_FULL_KEY[selectedDayScope]),
+                  )}
+                </p>
+              )}
+
               {group.list.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-200 p-5 text-center text-xs text-slate-400">
                   {t("trans_trips_empty")}
@@ -996,7 +1287,12 @@ export function FleetManagementTab({
                   return (
                     <div
                       key={trip.id}
-                      className="rounded-2xl border border-border-subtle bg-slate-50/50 p-3.5 space-y-2"
+                      className={cn(
+                        "rounded-2xl border p-3.5 space-y-2",
+                        group.isInheritedDefault
+                          ? "border-dashed border-slate-200 bg-slate-50/35"
+                          : "border-border-subtle bg-slate-50/50",
+                      )}
                       data-testid={`trip-card-${trip.id}`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -1354,7 +1650,7 @@ export function FleetManagementTab({
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSaveTrip} className="space-y-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="space-y-1.5 text-start">
                 <Label className="text-xs">{t("trans_trip_direction_label")}</Label>
                 <Select
@@ -1370,6 +1666,31 @@ export function FleetManagementTab({
                   <SelectContent>
                     <SelectItem value="OUTBOUND">{t("trans_trip_dir_outbound")}</SelectItem>
                     <SelectItem value="RETURN">{t("trans_trip_dir_return")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5 text-start">
+                <Label className="text-xs">{t("trans_trip_day_scope_label")}</Label>
+                <Select
+                  dir={dir}
+                  value={tripForm.dayOfWeek ?? "__DEFAULT__"}
+                  onValueChange={(v) =>
+                    setTripForm((p) => ({
+                      ...p,
+                      dayOfWeek: v === "__DEFAULT__" ? null : (v as ScheduleDayOfWeek),
+                    }))
+                  }
+                >
+                  <SelectTrigger className="rounded-lg text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__DEFAULT__">{t("trans_day_scope_default")}</SelectItem>
+                    {ALL_DAYS.map((d) => (
+                      <SelectItem key={d} value={d}>
+                        {t(DAY_FULL_KEY[d])}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -1634,6 +1955,36 @@ export function FleetManagementTab({
         loading={savingTrip}
         onConfirm={() => void handleDeleteTrip()}
       />
+
+      <ConfirmDialog
+        open={Boolean(resetTarget)}
+        onOpenChange={(next) => !next && !resettingDay && setResetTarget(null)}
+        title={t("trans_day_scope_reset_confirm_title")}
+        description={
+          resetTarget
+            ? t("trans_day_scope_reset_confirm_desc").replace(
+                "{day}",
+                t(DAY_FULL_KEY[resetTarget.dayOfWeek]),
+              )
+            : ""
+        }
+        confirmLabel={t("trans_day_scope_reset_btn")}
+        cancelLabel={t("cancel")}
+        variant="destructive"
+        loading={resettingDay}
+        onConfirm={() => void handleResetDayOverride()}
+      />
+
+      {isAdmin && (
+        <AutoSuggestDialog
+          open={autoSuggestOpen}
+          onOpenChange={setAutoSuggestOpen}
+          termId={termId}
+          activeMode={config.activeMode}
+          initialDay={selectedDayScope === "DEFAULT" ? "SUNDAY" : selectedDayScope}
+          onApplied={onRefresh}
+        />
+      )}
     </div>
   );
 }

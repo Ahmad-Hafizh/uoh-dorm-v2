@@ -43,6 +43,12 @@ export const PATCH = handle(async (req: Request) => {
       ...(input.showBusScheduleToStudents !== undefined
         ? { showBusScheduleToStudents: input.showBusScheduleToStudents }
         : {}),
+      ...(input.showReturnWavesOnly !== undefined
+        ? { showReturnWavesOnly: input.showReturnWavesOnly }
+        : {}),
+      ...(input.enableBusCheckin !== undefined
+        ? { enableBusCheckin: input.enableBusCheckin }
+        : {}),
       ...(input.activeMode !== undefined ? { activeMode: input.activeMode } : {}),
       ...(input.outboundCutoffMinute !== undefined
         ? { outboundCutoffMinute: input.outboundCutoffMinute }

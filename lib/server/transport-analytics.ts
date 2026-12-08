@@ -28,6 +28,7 @@ import {
   type ParsedTransportAnalyticsQuery,
 } from "@/lib/schedule/analytics-validation";
 import { DEFAULT_DB_RETURN_WAVES } from "@/lib/schedule/transport-config-validation";
+import { resolveTripsForDay } from "@/lib/schedule/transport-auto-suggest";
 import { formatIsoDateOnly, todayInRiyadhIso } from "@/lib/server/permissions";
 import { formatDateOnlyUtc, toAcademicTermDto } from "@/lib/server/schedules";
 import {
@@ -405,22 +406,25 @@ export async function getTransportAnalytics(
   const activeTrips = setup.trips.filter(
     (t) => t.isActive && t.mode === setup.config.activeMode,
   );
+  const resolvedSelectedOutbound = resolveTripsForDay(
+    activeTrips,
+    query.selectedDay,
+    "OUTBOUND",
+  ).trips;
+  const resolvedSelectedReturn = resolveTripsForDay(
+    activeTrips,
+    query.selectedDay,
+    "RETURN",
+  ).trips;
+
   const dbOutboundTrips = [
-    ...new Set(
-      activeTrips
-        .filter((t) => t.direction === "OUTBOUND")
-        .map((t) => t.departureMinute),
-    ),
+    ...new Set(resolvedSelectedOutbound.map((t) => t.departureMinute)),
   ].sort((a, b) => a - b);
   const effectiveOutboundTrips =
     dbOutboundTrips.length > 0 ? dbOutboundTrips : [...DEFAULT_OUTBOUND_TRIPS];
 
   const dbReturnWaves = [
-    ...new Set(
-      activeTrips
-        .filter((t) => t.direction === "RETURN")
-        .map((t) => t.departureMinute),
-    ),
+    ...new Set(resolvedSelectedReturn.map((t) => t.departureMinute)),
   ].sort((a, b) => a - b);
   const defaultReturnWaves =
     dbReturnWaves.length > 0 ? dbReturnWaves : [...DEFAULT_DB_RETURN_WAVES];
@@ -759,9 +763,19 @@ export async function getTransportAnalytics(
       bucket.totalRiders++;
       if (agg.hasLongGap) bucket.longGapCount++;
 
+      const dayOutboundMinutes = [
+        ...new Set(
+          resolveTripsForDay(activeTrips, day, "OUTBOUND").trips.map(
+            (t) => t.departureMinute,
+          ),
+        ),
+      ].sort((a, b) => a - b);
+      const dayEffectiveOutboundTrips =
+        dayOutboundMinutes.length > 0 ? dayOutboundMinutes : effectiveOutboundTrips;
+
       const outKey = resolveOutboundTrip(
         agg.earliestStartMinute,
-        effectiveOutboundTrips,
+        dayEffectiveOutboundTrips,
         outboundCutoffMinute,
         query.bucketMode,
       ).label;
@@ -1174,7 +1188,7 @@ export async function getTransportAnalytics(
       potentialEarlyReleaseCount: 0,
       allocation: estimateBusAllocation(b.students.length, effectiveBusCapacities),
       zoneBreakdown: buildZoneBreakdown(b.students, [], "OUTBOUND", availableZones),
-      assignedBuses: findAssignedBusesForBucket("OUTBOUND", b.minute, activeTrips),
+      assignedBuses: findAssignedBusesForBucket("OUTBOUND", b.minute, resolvedSelectedOutbound),
       students: b.students,
       potentialEarlyReleaseStudents: [],
     }));
@@ -1259,7 +1273,7 @@ export async function getTransportAnalytics(
         "RETURN",
         availableZones,
       ),
-      assignedBuses: findAssignedBusesForBucket("RETURN", b.minute, activeTrips),
+      assignedBuses: findAssignedBusesForBucket("RETURN", b.minute, resolvedSelectedReturn),
       students: b.students,
       potentialEarlyReleaseStudents: b.potentialEarlyReleaseStudents,
     }));

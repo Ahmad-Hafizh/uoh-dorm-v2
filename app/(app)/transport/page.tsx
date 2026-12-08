@@ -238,6 +238,7 @@ function TransportPageInner() {
           {state.masterConfig && (
             <FleetManagementTab
               masterConfig={state.masterConfig}
+              termId={analytics?.term?.id ?? null}
               isAdmin={state.isAdmin}
               onRefresh={async () => {
                 await state.reload();

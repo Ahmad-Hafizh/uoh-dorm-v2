@@ -50,6 +50,7 @@ export const POST = handle(async (req: Request) => {
       data: {
         mode: input.mode,
         direction: input.direction,
+        dayOfWeek: input.dayOfWeek ?? null,
         departureMinute: input.departureMinute,
         labelEn: input.labelEn ?? null,
         labelAr: input.labelAr ?? null,

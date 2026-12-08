@@ -25,6 +25,11 @@ import {
 } from "../lib/schedule/analytics-validation";
 import { parseTime24hToMinute } from "../lib/schedule/time";
 import {
+  buildAutoSuggestedTrips,
+  getDaysWithCustomTrips,
+  resolveTripsForDay,
+} from "../lib/schedule/transport-auto-suggest";
+import {
   buildMultiSheetExcelBuffer,
   sanitizeExcelCell,
   sanitizeExcelValue,
@@ -636,6 +641,142 @@ await test("applyStudentBusCheckin applies NOT_RIDING and EARLY_RETURN in DATE m
   });
   assert.equal(weeklyEarlyReturn.isEarlyReturnCheckin, false);
   assert.equal(weeklyEarlyReturn.effectiveReturnBucket.label, "13:00");
+});
+
+// 14. Day-scoped route resolver: fallback to Default vs per-direction override
+await test("resolveTripsForDay falls back to Default and overrides only the targeted day & direction", () => {
+  const trips = [
+    { id: "def-out-1", direction: "OUTBOUND" as const, dayOfWeek: null, departureMinute: 440, isActive: true },
+    { id: "def-out-2", direction: "OUTBOUND" as const, dayOfWeek: null, departureMinute: 560, isActive: true },
+    { id: "def-ret-1", direction: "RETURN" as const, dayOfWeek: null, departureMinute: 720, isActive: true },
+    { id: "def-ret-2", direction: "RETURN" as const, dayOfWeek: null, departureMinute: 780, isActive: true },
+    { id: "def-ret-3", direction: "RETURN" as const, dayOfWeek: null, departureMinute: 900, isActive: true },
+    // Custom override ONLY for TUESDAY RETURN (2 waves: 12:00 & 15:00)
+    { id: "tue-ret-1", direction: "RETURN" as const, dayOfWeek: "TUESDAY" as const, departureMinute: 720, isActive: true },
+    { id: "tue-ret-2", direction: "RETURN" as const, dayOfWeek: "TUESDAY" as const, departureMinute: 900, isActive: true },
+  ];
+
+  // Sunday Return -> inherits Default (3 trips)
+  const sunRet = resolveTripsForDay(trips, "SUNDAY", "RETURN");
+  assert.equal(sunRet.isDayOverride, false);
+  assert.deepEqual(
+    sunRet.trips.map((t) => t.id),
+    ["def-ret-1", "def-ret-2", "def-ret-3"],
+  );
+
+  // Tuesday Return -> uses custom Tuesday override (2 trips)
+  const tueRet = resolveTripsForDay(trips, "TUESDAY", "RETURN");
+  assert.equal(tueRet.isDayOverride, true);
+  assert.deepEqual(
+    tueRet.trips.map((t) => t.id),
+    ["tue-ret-1", "tue-ret-2"],
+  );
+
+  // Tuesday Outbound -> unaffected, stays on Default
+  const tueOut = resolveTripsForDay(trips, "TUESDAY", "OUTBOUND");
+  assert.equal(tueOut.isDayOverride, false);
+  assert.deepEqual(
+    tueOut.trips.map((t) => t.id),
+    ["def-out-1", "def-out-2"],
+  );
+
+  // Custom days indicator reports only TUESDAY
+  assert.deepEqual(getDaysWithCustomTrips(trips), ["TUESDAY"]);
+  assert.deepEqual(getDaysWithCustomTrips(trips, "OUTBOUND"), []);
+  assert.deepEqual(getDaysWithCustomTrips(trips, "RETURN"), ["TUESDAY"]);
+});
+
+// 15. Deterministic Auto-Suggest Engine: busy 2-zone dedicated, quiet 2-zone combined, over-capacity, & zero-demand
+await test("buildAutoSuggestedTrips allocates dedicated per-zone, combines quiet multi-zone, and flags over-capacity with unique busIds", () => {
+  const buses = [
+    { id: "bus-1", name: "Bus 1", capacity: 55, isActive: true, sortOrder: 1 },
+    { id: "bus-2", name: "Bus 2", capacity: 45, isActive: true, sortOrder: 2 },
+    { id: "bus-3", name: "Bus 3", capacity: 30, isActive: true, sortOrder: 3 },
+  ];
+  const zones = [
+    { id: "zone-shariah", code: "SHARIAH_ADAB", nameEn: "Shariah", nameAr: "الشريعة", isDefaultFallback: false, sortOrder: 1 },
+    { id: "zone-madinah", code: "MADINAH_JAMIYYAH", nameEn: "Madinah", nameAr: "المدينة الجامعية", isDefaultFallback: true, sortOrder: 2 },
+  ];
+
+  const suggestions = buildAutoSuggestedTrips({
+    direction: "RETURN",
+    buses,
+    zones,
+    buckets: [
+      // Busy 2-zone: 44 Madinah + 22 Shariah at 12:00 -> Bus 1 (55) Madinah + Bus 3 (30) Shariah
+      {
+        minute: 720,
+        riderCount: 66,
+        potentialEarlyReleaseCount: 4,
+        zoneBreakdown: [
+          { zoneId: "zone-madinah", zoneCode: "MADINAH_JAMIYYAH", nameEn: "Madinah", nameAr: "المدينة الجامعية", riderCount: 44 },
+          { zoneId: "zone-shariah", zoneCode: "SHARIAH_ADAB", nameEn: "Shariah", nameAr: "الشريعة", riderCount: 22 },
+        ],
+      },
+      // Over capacity: 150 riders at 13:00 (fleet max = 130)
+      {
+        minute: 780,
+        riderCount: 150,
+        zoneBreakdown: [
+          { zoneId: "zone-madinah", zoneCode: "MADINAH_JAMIYYAH", nameEn: "Madinah", nameAr: "المدينة الجامعية", riderCount: 100 },
+          { zoneId: "zone-shariah", zoneCode: "SHARIAH_ADAB", nameEn: "Shariah", nameAr: "الشريعة", riderCount: 50 },
+        ],
+      },
+      // Zero demand at 14:00
+      {
+        minute: 840,
+        riderCount: 0,
+        zoneBreakdown: [],
+      },
+      // Quiet 2-zone: 12 Madinah + 10 Shariah = 22 at 15:00 -> Bus 3 (30) All Zones (zoneId: null)
+      {
+        minute: 900,
+        riderCount: 22,
+        zoneBreakdown: [
+          { zoneId: "zone-madinah", zoneCode: "MADINAH_JAMIYYAH", nameEn: "Madinah", nameAr: "المدينة الجامعية", riderCount: 12 },
+          { zoneId: "zone-shariah", zoneCode: "SHARIAH_ADAB", nameEn: "Shariah", nameAr: "الشريعة", riderCount: 10 },
+        ],
+      },
+    ],
+  });
+
+  assert.equal(suggestions.length, 4);
+
+  // 12:00 Busy 2-zone -> dedicated per zone
+  const w1200 = suggestions[0];
+  assert.equal(w1200.departureTime, "12:00");
+  assert.equal(w1200.rationaleCode, "DEDICATED_BY_ZONE");
+  assert.equal(w1200.overCapacity, false);
+  assert.equal(w1200.unassignedRiders, 0);
+  assert.equal(w1200.assignments.length, 2);
+  assert.equal(new Set(w1200.assignments.map((a) => a.busId)).size, 2);
+  const madinahAssign = w1200.assignments.find((a) => a.zoneId === "zone-madinah");
+  const shariahAssign = w1200.assignments.find((a) => a.zoneId === "zone-shariah");
+  assert.equal(madinahAssign?.busId, "bus-1");
+  assert.equal(shariahAssign?.busId, "bus-3");
+
+  // 13:00 Over capacity -> all 3 unique buses used, unassignedRiders = 20
+  const w1300 = suggestions[1];
+  assert.equal(w1300.departureTime, "13:00");
+  assert.equal(w1300.rationaleCode, "OVER_CAPACITY");
+  assert.equal(w1300.overCapacity, true);
+  assert.equal(w1300.unassignedRiders, 20);
+  assert.equal(w1300.assignments.length, 3);
+  assert.equal(new Set(w1300.assignments.map((a) => a.busId)).size, 3);
+
+  // 14:00 Zero demand
+  const w1400 = suggestions[2];
+  assert.equal(w1400.rationaleCode, "NO_DEMAND");
+  assert.equal(w1400.assignments.length, 0);
+
+  // 15:00 Quiet 2-zone -> single Bus 3 (30) serving All Zones Combined (zoneId: null)
+  const w1500 = suggestions[3];
+  assert.equal(w1500.departureTime, "15:00");
+  assert.equal(w1500.rationaleCode, "COMBINED_EFFICIENT");
+  assert.equal(w1500.overCapacity, false);
+  assert.equal(w1500.assignments.length, 1);
+  assert.equal(w1500.assignments[0].busId, "bus-3");
+  assert.equal(w1500.assignments[0].zoneId, null);
 });
 
 console.log(`\nAll ${passed} tests passed!`);
