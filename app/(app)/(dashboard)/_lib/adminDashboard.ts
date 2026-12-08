@@ -118,6 +118,37 @@ export interface TaskProgress {
   solved_pct: number;
 }
 
+export interface AdminScheduleSummary {
+  activeTerm: {
+    id: string;
+    code: string;
+    nameEn: string;
+    nameAr: string;
+  } | null;
+  totalStudents: number;
+  submittedCount: number;
+  missingCount: number;
+  compliancePercent: number;
+  todayDayOfWeek: string;
+  todayActiveBusRiders: number;
+  todayPeakReturnWave: {
+    label: string;
+    riderCount: number;
+    busesNeeded: number;
+    status: "OK" | "NEAR_FULL" | "OVER_CAPACITY";
+  } | null;
+  todayCampusOverrides?: Array<{
+    id: string;
+    termId: string;
+    date: string;
+    type: "SUSPENDED" | "ONLINE_ONLY";
+    building: string | null;
+    titleEn: string;
+    titleAr: string;
+    notes: string | null;
+  }>;
+}
+
 export interface DashboardData {
   total_students: number;
   student_stats: StudentStats;
@@ -131,4 +162,5 @@ export interface DashboardData {
   recent_permissions_pending: PendingPermissionItem[];
   pending_document_requests: PendingDocumentRequestItem[];
   open_complaints: OpenComplaintItem[];
+  schedule_summary?: AdminScheduleSummary | null;
 }

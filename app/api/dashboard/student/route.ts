@@ -8,6 +8,7 @@ import {
   parseIsoDateOnly,
   todayInRiyadhIso,
 } from "@/lib/server/permissions";
+import { formatMinuteTo24h, sortScheduleEntries } from "@/lib/schedule/time";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -37,6 +38,8 @@ export const GET = handle(async () => {
     recentAnnouncements,
     recentDocRequests,
     openForms,
+    activeTermWithSchedule,
+    transportConfig,
   ] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
@@ -137,6 +140,37 @@ export const GET = handle(async () => {
         maxResponses: true,
         _count: { select: { submissions: true } },
       },
+    }),
+    prisma.academicTerm.findFirst({
+      where: { isActive: true },
+      include: {
+        campusOverrides: todayUtc
+          ? {
+              where: { date: todayUtc },
+              orderBy: [{ building: "asc" }, { createdAt: "asc" }],
+            }
+          : false,
+        schedules: {
+          where: { studentId: userId },
+          include: {
+            entries: {
+              include: {
+                exceptions: todayUtc
+                  ? {
+                      where: { date: todayUtc },
+                      take: 1,
+                    }
+                  : false,
+              },
+            },
+          },
+          take: 1,
+        },
+      },
+    }),
+    prisma.transportConfig.findUnique({
+      where: { id: "default" },
+      select: { activeMode: true },
     }),
   ]);
 
@@ -256,6 +290,66 @@ export const GET = handle(async () => {
 
   const documents_unread_count = document_updates.filter((d) => d.is_unread).length;
 
+  const activeSchedule = activeTermWithSchedule?.schedules[0] ?? null;
+  const sortedScheduleEntries = sortScheduleEntries(activeSchedule?.entries ?? []);
+  const todayOverrides = activeTermWithSchedule?.campusOverrides ?? [];
+  const schedule_summary = activeTermWithSchedule
+    ? {
+        active_term: {
+          id: activeTermWithSchedule.id,
+          code: activeTermWithSchedule.code,
+          name_en: activeTermWithSchedule.nameEn,
+          name_ar: activeTermWithSchedule.nameAr,
+          start_date: activeTermWithSchedule.startDate
+            ? activeTermWithSchedule.startDate.toISOString()
+            : null,
+          end_date: activeTermWithSchedule.endDate
+            ? activeTermWithSchedule.endDate.toISOString()
+            : null,
+        },
+        has_schedule: sortedScheduleEntries.length > 0,
+        needs_transport: activeSchedule?.needsTransport ?? true,
+        today_campus_overrides: todayOverrides.map((ov) => ({
+          id: ov.id,
+          date: formatIsoDateOnly(ov.date),
+          type: ov.type,
+          building: ov.building,
+          title_en: ov.titleEn,
+          title_ar: ov.titleAr,
+          notes: ov.notes,
+        })),
+        entries: sortedScheduleEntries.map((e) => {
+          const todayEx = e.exceptions?.[0] ?? null;
+          return {
+            id: e.id,
+            crn: e.crn,
+            courseCode: e.courseCode,
+            section: e.section,
+            courseName: e.courseName,
+            sessionType: e.sessionType,
+            dayOfWeek: e.dayOfWeek,
+            startMinute: e.startMinute,
+            endMinute: e.endMinute,
+            startTime: formatMinuteTo24h(e.startMinute),
+            endTime: formatMinuteTo24h(e.endMinute),
+            campus: e.campus,
+            building: e.building,
+            room: e.room,
+            isOnline: e.isOnline,
+            instructor: e.instructor,
+            todayException: todayEx
+              ? {
+                  id: todayEx.id,
+                  date: formatIsoDateOnly(todayEx.date),
+                  type: todayEx.type,
+                  reason: todayEx.reason,
+                }
+              : null,
+          };
+        }),
+      }
+    : null;
+
   return NextResponse.json(
     {
       profile,
@@ -272,6 +366,8 @@ export const GET = handle(async () => {
       document_updates,
       documents_unread_count,
       pending_forms,
+      schedule_summary,
+      transport_mode: transportConfig?.activeMode ?? "REGULAR",
     },
     { headers: { "Cache-Control": "no-store" } },
   );

@@ -5,12 +5,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   type LucideIcon,
+  Bus,
   Home,
   Users,
   MessageSquareWarning,
   FileText,
   Megaphone,
   CalendarCheck,
+  CalendarDays,
   UserCircle2,
   LogOut,
   Menu,
@@ -178,6 +180,22 @@ function SidebarContent({
       {/* Navigation Links (FigCraft menu structure) */}
       <nav className="flex-1 space-y-1.5 px-4 py-1 overflow-y-auto min-h-0" onClick={onNav}>
         <NavItem to="/" icon={Home} label={t("dashboard")} testid="nav-dashboard" />
+        {role === "STUDENT" && (
+          <NavItem
+            to="/schedule"
+            icon={CalendarDays}
+            label={t("class_schedule")}
+            testid="nav-schedule"
+          />
+        )}
+        {isStaff && (
+          <NavItem
+            to="/transport"
+            icon={Bus}
+            label={t("transport_and_schedules")}
+            testid="nav-transport"
+          />
+        )}
         <NavItem
           to="/permissions"
           icon={CalendarCheck}
