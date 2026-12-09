@@ -101,8 +101,10 @@
   --shadow-shell: 0 4px 24px rgba(15, 23, 42, 0.05);
   --shadow-primary-cta: 0 2px 8px rgba(37, 99, 235, 0.22);
 
-  --font-sans: var(--font-ibm-plex), var(--font-ibm-plex-arabic), system-ui, sans-serif;
-  --font-arabic: var(--font-ibm-plex), var(--font-ibm-plex-arabic), system-ui, sans-serif;
+  /* Place "IBM Plex Sans" before var(--font-ibm-plex-sans-arabic) so Turbopack's
+     "IBM Plex Sans Fallback" (local(Arial)) cannot intercept Arabic glyphs in EN mode. */
+  --font-sans: "IBM Plex Sans", var(--font-ibm-plex-sans-arabic), var(--font-ibm-plex-sans), sans-serif;
+  --font-arabic: var(--font-ibm-plex-sans-arabic), var(--font-ibm-plex-sans), sans-serif;
 }
 
 /* Tailwind 3 → 4 compatibility: keep v1's unprefixed scale names looking the same */
@@ -181,31 +183,56 @@
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    font-family: var(--font-sans);
+  }
+  html[lang="ar"],
+  html[dir="rtl"] {
+    font-family: var(--font-arabic);
+  }
+  html[lang="en"],
+  html[dir="ltr"] {
+    font-family: var(--font-sans);
   }
   body {
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
-    font-family: var(--font-sans);
+    font-family: inherit;
   }
   body.font-english {
     font-family: var(--font-sans);
   }
+  html[lang="ar"] body,
+  html[dir="rtl"] body,
   body.font-arabic {
     font-family: var(--font-arabic);
   }
+  input,
+  textarea,
+  select,
+  button {
+    font-family: inherit;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: inherit;
+    letter-spacing: -0.015em;
+  }
+  html[lang="ar"] h1,
+  html[lang="ar"] h2,
+  html[lang="ar"] h3,
+  html[lang="ar"] h4,
+  html[dir="rtl"] h1,
+  html[dir="rtl"] h2,
+  html[dir="rtl"] h3,
+  html[dir="rtl"] h4,
   body.font-arabic h1,
   body.font-arabic h2,
   body.font-arabic h3,
   body.font-arabic h4 {
     font-family: var(--font-arabic);
     font-weight: 700;
-  }
-  h1,
-  h2,
-  h3,
-  h4 {
-    font-family: var(--font-sans);
-    letter-spacing: -0.015em;
   }
 }
 

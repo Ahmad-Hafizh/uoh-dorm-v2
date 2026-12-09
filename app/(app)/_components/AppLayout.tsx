@@ -13,6 +13,7 @@ import {
   Megaphone,
   CalendarCheck,
   CalendarDays,
+  CalendarRange,
   UserCircle2,
   LogOut,
   Menu,
@@ -196,6 +197,12 @@ function SidebarContent({
             testid="nav-transport"
           />
         )}
+        <NavItem
+          to="/calendar"
+          icon={CalendarRange}
+          label={t("nav_calendar")}
+          testid="nav-calendar"
+        />
         <NavItem
           to="/permissions"
           icon={CalendarCheck}
