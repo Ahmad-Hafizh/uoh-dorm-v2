@@ -521,3 +521,159 @@ export function downloadExamsIcs(
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   return { exportedCount, excludedOnlineCount };
 }
+
+// ─── Academic Calendar (Kaldik) All-Day iCalendar (`.ics`) Export ───────────
+
+export interface IcsAcademicCalendarEvent {
+  id: string;
+  academicYear?: string | null;
+  category?: string | null;
+  titleEn: string;
+  titleAr: string;
+  descriptionEn?: string | null;
+  descriptionAr?: string | null;
+  location?: string | null;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD (inclusive)
+  resumeDate?: string | null;
+  hijriLabel?: string | null;
+  updatedAt?: string | Date | null;
+}
+
+export interface BuildAcademicCalendarIcsOptions {
+  calendarName?: string | null;
+  academicYear?: string | null;
+  lang?: "en" | "ar";
+  enableAlarm?: boolean;
+  /** Days before event start to trigger VALARM (e.g. `[1]`, `[3]`, `[1, 3]`). Defaults to `[1]`. */
+  reminderDays?: readonly number[];
+}
+
+function formatIcsDateOnly(parts: CalendarDateParts): string {
+  return `${parts.year}${pad2(parts.month)}${pad2(parts.day)}`;
+}
+
+/**
+ * Generates an RFC 5545 iCalendar (`.ics`) document for Academic Calendar (`Kaldik`) events:
+ * - All-day `VALUE=DATE` events (`DTSTART;VALUE=DATE` & exclusive `DTEND;VALUE=DATE` = `endDate + 1 day`)
+ * - Deterministic UID `uoh-dorm-kaldik-${event.id}@uoh-dorm.local`
+ * - Optional `VALARM` triggers (e.g. H-1 `-P1D` and/or H-3 `-P3D`)
+ */
+export function buildAcademicCalendarIcs(
+  events: readonly IcsAcademicCalendarEvent[],
+  options: BuildAcademicCalendarIcsOptions = {},
+): string {
+  const lang = options.lang === "ar" ? "ar" : "en";
+  const enableAlarm = options.enableAlarm ?? true;
+  const reminderDays = (options.reminderDays ?? [1])
+    .filter((d) => Number.isInteger(d) && d >= 1 && d <= 30)
+    .filter((d, idx, arr) => arr.indexOf(d) === idx)
+    .sort((a, b) => a - b);
+
+  const dtstamp = formatUtcStamp(new Date());
+  const defaultName =
+    lang === "ar"
+      ? options.academicYear
+        ? `التقويم الأكاديمي لجامعة حائل — ${options.academicYear} هـ`
+        : "التقويم الأكاديمي لجامعة حائل"
+      : options.academicYear
+        ? `UoH Academic Calendar — ${options.academicYear}`
+        : "UoH Academic Calendar";
+  const calName = options.calendarName?.trim() || defaultName;
+
+  const lines: string[] = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//UoH Dormitory//Academic Calendar v2//EN",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    `X-WR-CALNAME:${escapeIcsText(calName)}`,
+    "X-WR-TIMEZONE:Asia/Riyadh",
+  ];
+
+  events.forEach((ev, idx) => {
+    const startParts = parseDateParts(ev.startDate);
+    const endParts = parseDateParts(ev.endDate) ?? startParts;
+    if (!startParts || !endParts) return;
+
+    const effectiveEnd = compareDateParts(endParts, startParts) >= 0 ? endParts : startParts;
+    // RFC 5545 Section 3.6.1: DTEND for VALUE=DATE is non-inclusive, so add +1 day
+    const exclusiveEnd = addDays(effectiveEnd, 1);
+
+    const summary = lang === "ar" ? ev.titleAr || ev.titleEn : ev.titleEn || ev.titleAr;
+    const altTitle = lang === "ar" ? ev.titleEn : ev.titleAr;
+    const descParts: string[] = [];
+    if (altTitle && altTitle !== summary) {
+      descParts.push(altTitle);
+    }
+    const primaryDesc = lang === "ar" ? ev.descriptionAr || ev.descriptionEn : ev.descriptionEn || ev.descriptionAr;
+    if (primaryDesc) descParts.push(primaryDesc);
+    if (ev.hijriLabel) {
+      descParts.push(lang === "ar" ? `التاريخ الهجري: ${ev.hijriLabel}` : `Hijri: ${ev.hijriLabel}`);
+    }
+    if (ev.resumeDate) {
+      descParts.push(
+        lang === "ar" ? `استئناف الدراسة: ${ev.resumeDate}` : `Classes resume: ${ev.resumeDate}`,
+      );
+    }
+
+    const cleanId = ev.id ? ev.id.replace(/[^A-Za-z0-9_-]+/g, "") : "";
+    const uid = cleanId
+      ? `uoh-dorm-kaldik-${cleanId}@uoh-dorm.local`
+      : `uoh-dorm-kaldik-${ev.startDate}-${idx + 1}@uoh-dorm.local`;
+    const sequence = resolveSequence(ev.updatedAt);
+
+    lines.push("BEGIN:VEVENT");
+    lines.push(`UID:${uid}`);
+    lines.push(`SEQUENCE:${sequence}`);
+    lines.push(`DTSTAMP:${dtstamp}`);
+    lines.push(`DTSTART;VALUE=DATE:${formatIcsDateOnly(startParts)}`);
+    lines.push(`DTEND;VALUE=DATE:${formatIcsDateOnly(exclusiveEnd)}`);
+    lines.push(`SUMMARY:${escapeIcsText(summary)}`);
+    if (ev.category) {
+      lines.push(`CATEGORIES:${escapeIcsText(ev.category)}`);
+    }
+    if (ev.location && ev.location.trim()) {
+      lines.push(`LOCATION:${escapeIcsText(ev.location.trim())}`);
+    }
+    if (descParts.length > 0) {
+      lines.push(`DESCRIPTION:${escapeIcsText(descParts.join("\n"))}`);
+    }
+    if (enableAlarm) {
+      for (const days of reminderDays) {
+        lines.push("BEGIN:VALARM");
+        lines.push("ACTION:DISPLAY");
+        lines.push(`TRIGGER:-P${days}D`);
+        lines.push(`DESCRIPTION:${escapeIcsText(summary)}`);
+        lines.push("END:VALARM");
+      }
+    }
+    lines.push("END:VEVENT");
+  });
+
+  lines.push("END:VCALENDAR");
+
+  return lines.map(foldIcsLine).join(CRLF) + CRLF;
+}
+
+export function downloadAcademicCalendarIcs(
+  events: readonly IcsAcademicCalendarEvent[],
+  options: BuildAcademicCalendarIcsOptions = {},
+  filename?: string,
+): number {
+  if (events.length === 0) return 0;
+  const ics = buildAcademicCalendarIcs(events, options);
+  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const safeYear = (options.academicYear ?? "calendar").replace(/[^A-Za-z0-9_-]+/g, "-");
+  const outName = filename ?? `uoh-academic-calendar-${safeYear}.ics`;
+
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = outName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return events.length;
+}
