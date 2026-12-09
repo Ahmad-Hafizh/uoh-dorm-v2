@@ -3,7 +3,9 @@ import { formatDateOnlyUtc } from "@/lib/server/schedules";
 import { getRiyadhTodayIsoDate } from "@/lib/schedule/time";
 import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import {
+  diffIsoDays,
   formatHijriRange,
+  getEffectiveResumeDate,
   getEventStatus,
   type AcademicCalendarCategoryValue,
   type CalendarEventStatusValue,
@@ -70,6 +72,7 @@ export interface AcademicCalendarEventDto {
   startDate: string;
   endDate: string;
   resumeDate: string | null;
+  effectiveResumeDate: string | null;
   hijriLabel: string | null;
   hijriRangeEn: string;
   hijriRangeAr: string;
@@ -135,7 +138,16 @@ export function toAcademicCalendarEventDto(
   const startDate = formatDateOnlyUtc(event.startDate);
   const endDate = formatDateOnlyUtc(event.endDate);
   const resumeDate = event.resumeDate ? formatDateOnlyUtc(event.resumeDate) : null;
-  const timing = getEventStatus({ startDate, endDate, resumeDate }, todayIso);
+  const effectiveResumeDate = getEffectiveResumeDate({
+    category: event.category,
+    endDate,
+    resumeDate,
+    suggestedTransportAction: event.suggestedTransportAction,
+  });
+  const timing = getEventStatus(
+    { startDate, endDate, resumeDate: effectiveResumeDate },
+    todayIso,
+  );
 
   return {
     id: event.id,
@@ -159,6 +171,7 @@ export function toAcademicCalendarEventDto(
     startDate,
     endDate,
     resumeDate,
+    effectiveResumeDate,
     hijriLabel: event.hijriLabel,
     hijriRangeEn: event.hijriLabel || formatHijriRange(startDate, endDate, "en"),
     hijriRangeAr: event.hijriLabel || formatHijriRange(startDate, endDate, "ar"),
@@ -197,10 +210,66 @@ export interface TransportBoardCalendarHighlights {
   upcomingCalendarEvents: AcademicCalendarEventDto[];
 }
 
+export interface BreakEventCandidate {
+  isPublished: boolean;
+  category: string;
+  suggestedTransportAction: string;
+  startDate: string;
+  endDate: string;
+  resumeDate?: string | null;
+}
+
+/**
+ * Pure selector for `activeBreakEvent` during BREAK mode:
+ * - Only considers published events with `category === "HOLIDAY"` or
+ *   `suggestedTransportAction === "ENABLE_BREAK_MODE"`.
+ * - Matches only if currently active (`startDate <= todayRiyadh <= endDate`) OR starting within
+ *   `0..2` days (`daysUntilStart >= 0 && daysUntilStart <= 2`).
+ * - Prefers an active-today event over an upcoming H-0..H-2 event, and returns `null` when no
+ *   event falls inside that window.
+ */
+export function resolveActiveBreakEvent<T extends BreakEventCandidate>(
+  events: readonly T[],
+  todayRiyadhIso: string,
+): (T & { effectiveResumeDate: string | null }) | null {
+  const eligible = events.filter(
+    (ev) =>
+      ev.isPublished &&
+      (ev.category === "HOLIDAY" || ev.suggestedTransportAction === "ENABLE_BREAK_MODE"),
+  );
+
+  const activeToday = eligible.find(
+    (ev) => todayRiyadhIso >= ev.startDate && todayRiyadhIso <= ev.endDate,
+  );
+  if (activeToday) {
+    return {
+      ...activeToday,
+      effectiveResumeDate: getEffectiveResumeDate(activeToday),
+    };
+  }
+
+  let nearestUpcoming: T | null = null;
+  let nearestDays = Number.POSITIVE_INFINITY;
+  for (const ev of eligible) {
+    const daysUntilStart = diffIsoDays(todayRiyadhIso, ev.startDate);
+    if (daysUntilStart >= 0 && daysUntilStart <= 2 && daysUntilStart < nearestDays) {
+      nearestDays = daysUntilStart;
+      nearestUpcoming = ev;
+    }
+  }
+
+  if (!nearestUpcoming) return null;
+  return {
+    ...nearestUpcoming,
+    effectiveResumeDate: getEffectiveResumeDate(nearestUpcoming),
+  };
+}
+
 /**
  * Loads lightweight calendar highlights for `GET /api/transport/board`:
- * - `activeBreakEvent`: when `isBreakMode`, finds the current (or nearest upcoming) published
- *   `HOLIDAY` event so the student dashboard can render "Classes resume in X days".
+ * - `activeBreakEvent`: when `isBreakMode`, finds an active-today or H-0..H-2 published
+ *   `HOLIDAY` / `ENABLE_BREAK_MODE` event with its effective `resumeDate` so the student
+ *   dashboard can render "Classes resume in X days".
  * - `upcomingCalendarEvents`: up to 3 published `ACTIVE` or `UPCOMING` events (with batch
  *   `hasSubmittedLinkedForm` for students).
  */
@@ -230,30 +299,35 @@ export async function loadCalendarHighlightsForBoard(params: {
       ? prisma.academicCalendarEvent.findMany({
           where: {
             isPublished: true,
-            category: "HOLIDAY",
             OR: [
-              { endDate: { gte: todayRange.dateOnlyUtc } },
-              { resumeDate: { gte: todayRange.dateOnlyUtc } },
+              { category: "HOLIDAY" },
+              { suggestedTransportAction: "ENABLE_BREAK_MODE" },
             ],
+            endDate: { gte: todayRange.dateOnlyUtc },
           },
           include: calendarEventInclude,
           orderBy: [{ startDate: "asc" }],
-          take: 5,
+          take: 10,
         })
       : Promise.resolve([]),
   ]);
 
-  // Prefer a HOLIDAY that covers today (or whose resumeDate is in the future), else nearest upcoming
-  let activeBreakRow: AcademicCalendarEventWithRelations | null = null;
-  if (isBreakMode && breakHolidayRows.length > 0) {
-    activeBreakRow =
-      breakHolidayRows.find((ev) => {
-        const s = formatDateOnlyUtc(ev.startDate);
-        const e = formatDateOnlyUtc(ev.endDate);
-        const r = ev.resumeDate ? formatDateOnlyUtc(ev.resumeDate) : null;
-        return (todayDate >= s && todayDate <= e) || (r !== null && todayDate >= s && todayDate <= r);
-      }) ?? breakHolidayRows[0];
-  }
+  const resolvedBreak =
+    isBreakMode && breakHolidayRows.length > 0
+      ? resolveActiveBreakEvent(
+          breakHolidayRows.map((row) => ({
+            row,
+            isPublished: row.isPublished,
+            category: row.category,
+            suggestedTransportAction: row.suggestedTransportAction,
+            startDate: formatDateOnlyUtc(row.startDate),
+            endDate: formatDateOnlyUtc(row.endDate),
+            resumeDate: row.resumeDate ? formatDateOnlyUtc(row.resumeDate) : null,
+          })),
+          todayDate,
+        )
+      : null;
+  const activeBreakRow = resolvedBreak?.row ?? null;
 
   const allLinkedFormIds = [
     ...upcomingRows.map((e) => e.linkedFormId),
@@ -265,14 +339,22 @@ export async function loadCalendarHighlightsForBoard(params: {
     : new Set<string>();
 
   const now = new Date();
-  return {
-    activeBreakEvent: activeBreakRow
-      ? toAcademicCalendarEventDto(activeBreakRow, {
+  const activeBreakDto = activeBreakRow
+    ? (() => {
+        const dto = toAcademicCalendarEventDto(activeBreakRow, {
           todayRiyadhIso: todayDate,
           submittedFormIds,
           now,
-        })
-      : null,
+        });
+        return {
+          ...dto,
+          resumeDate: dto.effectiveResumeDate,
+        };
+      })()
+    : null;
+
+  return {
+    activeBreakEvent: activeBreakDto,
     upcomingCalendarEvents: upcomingRows.map((ev) =>
       toAcademicCalendarEventDto(ev, {
         todayRiyadhIso: todayDate,

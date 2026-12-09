@@ -41,8 +41,10 @@ import type {
 import {
   CATEGORY_LABEL_KEY,
   CATEGORY_STYLE,
+  formatActiveClosesIn,
+  formatEventCountdown,
   formatGregorianShortRange,
-  formatResumeDayShort,
+  formatResumeCountdown,
 } from "../../calendar/_lib/calendar-ui";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -235,12 +237,8 @@ export function StudentBusBoardCard() {
             const hijriText = lang === "ar" ? ev.hijriRangeAr : ev.hijriRangeEn;
             const countdownLabel =
               ev.status === "ACTIVE"
-                ? ev.daysUntilEnd > 0
-                  ? t("cal_status_closes_in").replace("{days}", String(ev.daysUntilEnd))
-                  : t("cal_status_today")
-                : ev.daysUntilStart === 0
-                  ? t("cal_status_today")
-                  : t("cal_status_in_days").replace("{days}", String(Math.max(0, ev.daysUntilStart)));
+                ? formatActiveClosesIn(ev.daysUntilEnd, lang, t)
+                : formatEventCountdown(ev.daysUntilStart, lang, t);
 
             return (
               <div
@@ -305,18 +303,12 @@ export function StudentBusBoardCard() {
           board.config.breakNoticeEn ||
           board.config.breakNoticeAr;
 
-    const resumeDate = activeBreakEvent?.resumeDate ?? null;
+    const resumeDate = activeBreakEvent?.effectiveResumeDate ?? activeBreakEvent?.resumeDate ?? null;
     const daysUntilResume =
       resumeDate ? diffIsoDays(board.todayDate, resumeDate) : null;
     const resumeCountdownText =
       resumeDate && daysUntilResume !== null && daysUntilResume >= 0
-        ? daysUntilResume === 0
-          ? t("cal_resume_countdown_today")
-          : daysUntilResume === 1
-            ? t("cal_resume_countdown_tomorrow")
-            : t("cal_resume_countdown_days")
-                .replace("{date}", formatResumeDayShort(resumeDate, lang))
-                .replace("{days}", String(daysUntilResume))
+        ? formatResumeCountdown(resumeDate, daysUntilResume, lang, t)
         : null;
 
     const hasBreakBanner = Boolean((breakNoticeText && breakNoticeText.trim()) || resumeCountdownText);

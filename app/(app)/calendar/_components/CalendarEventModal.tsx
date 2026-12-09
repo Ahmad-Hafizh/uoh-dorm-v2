@@ -9,6 +9,7 @@ import { useI18n } from "@/context/I18nContext";
 import {
   ACADEMIC_CALENDAR_CATEGORIES,
   CALENDAR_TRANSPORT_ACTIONS,
+  computeNextSaudiAcademicDay,
   isSafeActionUrl,
   type AcademicCalendarCategoryValue,
   type CalendarTransportActionValue,
@@ -33,7 +34,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { CATEGORY_LABEL_KEY, TRANSPORT_ACTION_LABEL_KEY } from "../_lib/calendar-ui";
+import {
+  CATEGORY_LABEL_KEY,
+  formatResumeDayShort,
+  TRANSPORT_ACTION_LABEL_KEY,
+} from "../_lib/calendar-ui";
 
 interface TermOption {
   id: string;
@@ -310,24 +315,38 @@ export function CalendarEventModal({
             </div>
           </div>
 
-          {/* Highlighted Resume Date for HOLIDAY */}
-          {category === "HOLIDAY" && (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5 space-y-1.5">
-              <label className="type-label font-semibold text-emerald-900 flex items-center gap-1.5">
-                <Palmtree className="h-3.5 w-3.5 text-emerald-600" />
-                <span>{t("cal_field_resume_date")}</span>
-              </label>
-              <Input
-                type="date"
-                dir="ltr"
-                value={resumeDate}
-                min={endDate || startDate || undefined}
-                onChange={(e) => setResumeDate(e.target.value)}
-                className="rounded-lg bg-white text-base sm:text-sm min-h-10 sm:h-9"
-              />
-              <p className="type-meta text-emerald-800/80">{t("cal_field_resume_hint")}</p>
-            </div>
-          )}
+          {/* Highlighted Resume Date for HOLIDAY / ENABLE_BREAK_MODE */}
+          {(category === "HOLIDAY" || suggestedTransportAction === "ENABLE_BREAK_MODE") && (() => {
+            const effectiveEndForPreview = endDate || startDate;
+            const autoResumeIso =
+              effectiveEndForPreview && /^\d{4}-\d{2}-\d{2}$/.test(effectiveEndForPreview)
+                ? computeNextSaudiAcademicDay(effectiveEndForPreview)
+                : null;
+            const helperText = autoResumeIso
+              ? t("cal_field_resume_hint_auto").replace(
+                  "{date}",
+                  formatResumeDayShort(autoResumeIso, lang),
+                )
+              : t("cal_field_resume_hint");
+
+            return (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5 space-y-1.5">
+                <label className="type-label font-semibold text-emerald-900 flex items-center gap-1.5">
+                  <Palmtree className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>{t("cal_field_resume_date")}</span>
+                </label>
+                <Input
+                  type="date"
+                  dir="ltr"
+                  value={resumeDate}
+                  min={endDate || startDate || undefined}
+                  onChange={(e) => setResumeDate(e.target.value)}
+                  className="rounded-lg bg-white text-base sm:text-sm min-h-10 sm:h-9"
+                />
+                <p className="type-meta text-emerald-800/80">{helperText}</p>
+              </div>
+            );
+          })()}
 
           {/* Row 4: Descriptions */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

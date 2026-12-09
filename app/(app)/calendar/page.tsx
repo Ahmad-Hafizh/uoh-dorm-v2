@@ -52,6 +52,8 @@ import { cn } from "@/lib/utils";
 import {
   CATEGORY_LABEL_KEY,
   CATEGORY_STYLE,
+  formatActiveClosesIn,
+  formatEventCountdown,
   formatGregorianShortRange,
   formatMonthGroupLabel,
   formatResumeDayShort,
@@ -318,10 +320,7 @@ export default function AcademicCalendarPage() {
   const nextHolidayValue = summaryStats.nextHoliday
     ? summaryStats.nextHoliday.status === "ACTIVE"
       ? t("cal_status_today")
-      : t("cal_status_in_days").replace(
-          "{days}",
-          String(Math.max(0, summaryStats.nextHoliday.daysUntilStart)),
-        )
+      : formatEventCountdown(summaryStats.nextHoliday.daysUntilStart, lang, t)
     : "—";
 
   return (
@@ -601,18 +600,13 @@ export default function AcademicCalendarPage() {
                   let statusLabel = t("cal_status_ended");
                   let statusClass = "border-slate-200 bg-slate-100 text-slate-600";
                   if (ev.status === "ACTIVE") {
-                    statusLabel =
-                      ev.daysUntilEnd > 0
-                        ? t("cal_status_closes_in").replace("{days}", String(ev.daysUntilEnd))
-                        : t("cal_status_today");
+                    statusLabel = formatActiveClosesIn(ev.daysUntilEnd, lang, t);
                     statusClass = "border-emerald-200 bg-emerald-50 text-emerald-700";
                   } else if (ev.status === "UPCOMING") {
-                    statusLabel =
-                      ev.daysUntilStart === 0
-                        ? t("cal_status_today")
-                        : t("cal_status_in_days").replace("{days}", String(ev.daysUntilStart));
+                    statusLabel = formatEventCountdown(ev.daysUntilStart, lang, t);
                     statusClass = "border-blue-200 bg-blue-50 text-primary";
                   }
+                  const displayResumeDate = ev.effectiveResumeDate ?? ev.resumeDate;
 
                   return (
                     <Card
@@ -695,13 +689,13 @@ export default function AcademicCalendarPage() {
                           </div>
 
                           {/* Classes Resume Date Pill */}
-                          {ev.resumeDate && (
+                          {displayResumeDate && (
                             <div className="pt-0.5">
                               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1 text-xs font-semibold text-emerald-800">
                                 <Palmtree className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                                 <span>
                                   {t("cal_classes_resume_prefix")}{" "}
-                                  {formatResumeDayShort(ev.resumeDate, lang)}
+                                  {formatResumeDayShort(displayResumeDate, lang)}
                                 </span>
                               </span>
                             </div>

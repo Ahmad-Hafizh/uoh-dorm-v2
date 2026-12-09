@@ -336,6 +336,49 @@ export function diffIsoDays(fromIso: string, toIso: string): number {
   return Math.round((toUtc - fromUtc) / 86_400_000);
 }
 
+/**
+ * Returns the next Saudi academic day (Sunday=0 .. Thursday=4) strictly after `isoDate`,
+ * skipping the Saudi weekend (Friday=5 and Saturday=6):
+ * - Thu -> Sun (+3 days)
+ * - Fri -> Sun (+2 days)
+ * - Sat -> Sun (+1 day)
+ * - Sun..Wed -> next day (+1 day)
+ */
+export function computeNextSaudiAcademicDay(isoDate: string): string {
+  const trimmed = isoDate.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const [y, m, d] = trimmed.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + 1));
+  while (dt.getUTCDay() === 5 || dt.getUTCDay() === 6) {
+    dt.setUTCDate(dt.getUTCDate() + 1);
+  }
+  const yr = dt.getUTCFullYear();
+  const mo = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const da = String(dt.getUTCDate()).padStart(2, "0");
+  return `${yr}-${mo}-${da}`;
+}
+
+/**
+ * Returns the effective classes-resume date for a calendar event:
+ * - Manual `resumeDate` override wins when set.
+ * - Otherwise, for `HOLIDAY` or `ENABLE_BREAK_MODE` events, auto-calculates the next Saudi
+ *   academic day after `endDate`.
+ * - For all other events with no manual `resumeDate`, returns `null`.
+ */
+export function getEffectiveResumeDate(event: {
+  category: string;
+  endDate: string;
+  resumeDate?: string | null;
+  suggestedTransportAction?: string;
+}): string | null {
+  const manual = event.resumeDate?.trim();
+  if (manual) return manual;
+  if (event.category === "HOLIDAY" || event.suggestedTransportAction === "ENABLE_BREAK_MODE") {
+    return computeNextSaudiAcademicDay(event.endDate);
+  }
+  return null;
+}
+
 export interface CalendarEventStatusResult {
   status: CalendarEventStatusValue;
   daysUntilStart: number;

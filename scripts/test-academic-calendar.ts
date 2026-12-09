@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import {
   buildCalendarDedupKey,
   calendarEventInputSchema,
+  computeNextSaudiAcademicDay,
   formatHijriRange,
   formatHijriUmmAlQura,
+  getEffectiveResumeDate,
   getEventStatus,
   isSafeActionUrl,
 } from "../lib/calendar/calendar-validation";
@@ -11,6 +13,7 @@ import {
   computeCalendarTransportSuggestions,
   expandAcademicDaysInRange,
 } from "../lib/calendar/transport-suggestions";
+import { resolveActiveBreakEvent } from "../lib/server/calendar";
 import {
   buildCalendarTemplateWorkbook,
   classifyCalendarImportPreview,
@@ -337,6 +340,152 @@ async function main() {
     assert.ok(ics.includes("TRIGGER:-P1D\r\n"));
     assert.ok(ics.includes("TRIGGER:-P3D\r\n"));
     assert.ok(ics.includes("END:VCALENDAR\r\n"));
+  });
+
+  // 7. computeNextSaudiAcademicDay
+  await test("computeNextSaudiAcademicDay skips Saudi weekend (Fri/Sat) to return next Sun..Thu", () => {
+    // 2026-12-10 is Thursday -> Sunday 2026-12-13 (+3 days)
+    assert.equal(computeNextSaudiAcademicDay("2026-12-10"), "2026-12-13");
+    // 2026-12-11 is Friday -> Sunday 2026-12-13 (+2 days)
+    assert.equal(computeNextSaudiAcademicDay("2026-12-11"), "2026-12-13");
+    // 2026-12-12 is Saturday -> Sunday 2026-12-13 (+1 day)
+    assert.equal(computeNextSaudiAcademicDay("2026-12-12"), "2026-12-13");
+    // 2026-12-14 is Monday -> Tuesday 2026-12-15 (+1 day)
+    assert.equal(computeNextSaudiAcademicDay("2026-12-14"), "2026-12-15");
+  });
+
+  // 8. getEffectiveResumeDate
+  await test("getEffectiveResumeDate prioritizes manual override, auto-calculates HOLIDAY/BREAK, returns null for MILESTONE", () => {
+    // Manual override wins over auto-calc
+    assert.equal(
+      getEffectiveResumeDate({
+        category: "HOLIDAY",
+        endDate: "2026-12-12",
+        resumeDate: "2026-12-15",
+      }),
+      "2026-12-15",
+    );
+
+    // Blank resumeDate on HOLIDAY auto-calculates next Saudi academic day
+    assert.equal(
+      getEffectiveResumeDate({
+        category: "HOLIDAY",
+        endDate: "2026-12-12",
+        resumeDate: null,
+      }),
+      "2026-12-13",
+    );
+
+    // Blank resumeDate on ENABLE_BREAK_MODE auto-calculates even if non-HOLIDAY
+    assert.equal(
+      getEffectiveResumeDate({
+        category: "DORM_EVENT",
+        endDate: "2026-12-10",
+        resumeDate: "",
+        suggestedTransportAction: "ENABLE_BREAK_MODE",
+      }),
+      "2026-12-13",
+    );
+
+    // Blank resumeDate on MILESTONE returns null
+    assert.equal(
+      getEffectiveResumeDate({
+        category: "MILESTONE",
+        endDate: "2026-12-10",
+        resumeDate: null,
+      }),
+      null,
+    );
+  });
+
+  // 9. resolveActiveBreakEvent window + auto-calculated effectiveResumeDate
+  await test("resolveActiveBreakEvent enforces active-today or H-0..H-2 window and populates effectiveResumeDate", () => {
+    const farHoliday = {
+      id: "ev-far",
+      isPublished: true,
+      category: "HOLIDAY",
+      suggestedTransportAction: "ENABLE_BREAK_MODE",
+      startDate: "2027-01-07",
+      endDate: "2027-01-14",
+      resumeDate: null,
+    };
+
+    // Holiday 29 days away -> must NOT be selected
+    assert.equal(resolveActiveBreakEvent([farHoliday], "2026-12-09"), null);
+
+    // Holiday starting tomorrow (H-1) with blank resumeDate -> selected with auto-calculated resumeDate
+    const h1Holiday = {
+      id: "ev-h1",
+      isPublished: true,
+      category: "HOLIDAY",
+      suggestedTransportAction: "ENABLE_BREAK_MODE",
+      startDate: "2026-12-10",
+      endDate: "2026-12-12",
+      resumeDate: null,
+    };
+    const resolvedH1 = resolveActiveBreakEvent([farHoliday, h1Holiday], "2026-12-09");
+    assert.ok(resolvedH1);
+    assert.equal(resolvedH1.id, "ev-h1");
+    assert.equal(resolvedH1.effectiveResumeDate, "2026-12-13");
+
+    // Active holiday today -> selected with effectiveResumeDate (preferred over H-1)
+    const activeHoliday = {
+      id: "ev-active",
+      isPublished: true,
+      category: "HOLIDAY",
+      suggestedTransportAction: "NONE",
+      startDate: "2026-12-08",
+      endDate: "2026-12-10",
+      resumeDate: null,
+    };
+    const resolvedActive = resolveActiveBreakEvent([h1Holiday, activeHoliday], "2026-12-09");
+    assert.ok(resolvedActive);
+    assert.equal(resolvedActive.id, "ev-active");
+    assert.equal(resolvedActive.effectiveResumeDate, "2026-12-13");
+
+    // Draft/unpublished holiday is never selected
+    const draftHoliday = { ...activeHoliday, id: "ev-draft", isPublished: false };
+    assert.equal(resolveActiveBreakEvent([draftHoliday], "2026-12-09"), null);
+  });
+
+  // 10. transport-suggestions uses auto-calculated effectiveResumeDate when resumeDate is blank
+  await test("computeCalendarTransportSuggestions uses auto-calculated resumeDate when blank", () => {
+    const holidayWithoutManualResume = {
+      id: "ev-auto-resume",
+      academicYear: "1448",
+      category: "HOLIDAY" as const,
+      titleEn: "Mid-Term Break",
+      titleAr: "إجازة منتصف الفصل",
+      startDate: "2026-12-10",
+      endDate: "2026-12-12",
+      resumeDate: null,
+      suggestedTransportAction: "ENABLE_BREAK_MODE" as const,
+      isPublished: true,
+    };
+
+    // H-1 in REGULAR -> ENABLE_BREAK_MODE draft notice includes auto-calculated 2026-12-13
+    const breakSuggestion = computeCalendarTransportSuggestions({
+      events: [holidayWithoutManualResume],
+      todayRiyadhIso: "2026-12-09",
+      activeMode: "REGULAR",
+      existingOverrideDates: new Set(),
+    });
+    assert.equal(breakSuggestion.length, 1);
+    assert.equal(breakSuggestion[0].action, "ENABLE_BREAK_MODE");
+    assert.equal(breakSuggestion[0].resumeDate, "2026-12-13");
+    assert.ok(breakSuggestion[0].suggestedBreakNoticeEn?.includes("2026-12-13"));
+    assert.ok(breakSuggestion[0].suggestedBreakNoticeAr?.includes("2026-12-13"));
+
+    // H-1 before auto-calculated resumeDate (2026-12-12) while in BREAK -> suggests RESUME_REGULAR
+    const resumeSuggestion = computeCalendarTransportSuggestions({
+      events: [holidayWithoutManualResume],
+      todayRiyadhIso: "2026-12-12",
+      activeMode: "BREAK",
+      existingOverrideDates: new Set(),
+    });
+    assert.equal(resumeSuggestion.length, 1);
+    assert.equal(resumeSuggestion[0].action, "RESUME_REGULAR");
+    assert.equal(resumeSuggestion[0].resumeDate, "2026-12-13");
   });
 
   console.log(`\nAll ${passed} Academic Calendar unit tests PASSED!`);

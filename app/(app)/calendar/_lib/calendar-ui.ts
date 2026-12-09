@@ -137,6 +137,80 @@ export function formatResumeDayShort(isoDate: string, lang: "en" | "ar"): string
   }).format(dt);
 }
 
+/**
+ * Natural pluralized countdown label for upcoming events (EN & AR):
+ * - 0 -> Today / اليوم
+ * - 1 -> Tomorrow / غداً
+ * - 2 -> In 2 days / خلال يومين
+ * - 3..10 -> In N days / خلال N أيام
+ * - 11+ -> In N days / خلال N يوماً
+ */
+export function formatEventCountdown(
+  days: number,
+  lang: "en" | "ar",
+  t: (key: string) => string,
+): string {
+  const safeDays = Math.max(0, Math.round(days));
+  if (safeDays === 0) return t("cal_status_today");
+  if (safeDays === 1) return t("cal_status_tomorrow");
+  if (lang === "ar") {
+    if (safeDays === 2) return t("cal_status_in_two_days");
+    if (safeDays <= 10) return t("cal_status_in_days_few").replace("{days}", String(safeDays));
+    return t("cal_status_in_days_many").replace("{days}", String(safeDays));
+  }
+  return t("cal_status_in_days").replace("{days}", String(safeDays));
+}
+
+/**
+ * Natural pluralized label for active events showing remaining days until end.
+ */
+export function formatActiveClosesIn(
+  daysUntilEnd: number,
+  lang: "en" | "ar",
+  t: (key: string) => string,
+): string {
+  const safeDays = Math.max(0, Math.round(daysUntilEnd));
+  if (safeDays === 0) return t("cal_status_today");
+  if (safeDays === 1) return t("cal_status_closes_tomorrow");
+  if (lang === "ar") {
+    if (safeDays === 2) return t("cal_status_closes_in_two_days");
+    if (safeDays <= 10) return t("cal_status_closes_in_few").replace("{days}", String(safeDays));
+    return t("cal_status_closes_in_many").replace("{days}", String(safeDays));
+  }
+  return t("cal_status_closes_in").replace("{days}", String(safeDays));
+}
+
+/**
+ * Natural pluralized "Classes resume ..." countdown label for the BREAK mode banner.
+ */
+export function formatResumeCountdown(
+  resumeDate: string,
+  daysUntilResume: number,
+  lang: "en" | "ar",
+  t: (key: string) => string,
+): string {
+  const safeDays = Math.max(0, Math.round(daysUntilResume));
+  if (safeDays === 0) return t("cal_resume_countdown_today");
+  if (safeDays === 1) return t("cal_resume_countdown_tomorrow");
+  const dateLabel = formatResumeDayShort(resumeDate, lang);
+  if (lang === "ar") {
+    if (safeDays === 2) {
+      return t("cal_resume_countdown_two_days").replace("{date}", dateLabel);
+    }
+    if (safeDays <= 10) {
+      return t("cal_resume_countdown_days_few")
+        .replace("{date}", dateLabel)
+        .replace("{days}", String(safeDays));
+    }
+    return t("cal_resume_countdown_days_many")
+      .replace("{date}", dateLabel)
+      .replace("{days}", String(safeDays));
+  }
+  return t("cal_resume_countdown_days")
+    .replace("{date}", dateLabel)
+    .replace("{days}", String(safeDays));
+}
+
 export function isExternalHttpsUrl(url: string | null | undefined): boolean {
   return Boolean(url && /^https:\/\//i.test(url.trim()));
 }

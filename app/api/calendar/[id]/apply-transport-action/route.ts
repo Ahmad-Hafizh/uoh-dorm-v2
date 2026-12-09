@@ -8,7 +8,10 @@ import {
   ensureDefaultTransportSetup,
   toTransportConfigDto,
 } from "@/lib/server/transport-config";
-import { CALENDAR_TRANSPORT_ACTIONS } from "@/lib/calendar/calendar-validation";
+import {
+  CALENDAR_TRANSPORT_ACTIONS,
+  getEffectiveResumeDate,
+} from "@/lib/calendar/calendar-validation";
 import {
   buildSuggestedBreakNotice,
   expandAcademicDaysInRange,
@@ -54,6 +57,12 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
   const startDateIso = formatDateOnlyUtc(event.startDate);
   const endDateIso = formatDateOnlyUtc(event.endDate);
   const resumeDateIso = event.resumeDate ? formatDateOnlyUtc(event.resumeDate) : null;
+  const effectiveResumeDateIso = getEffectiveResumeDate({
+    category: event.category,
+    endDate: endDateIso,
+    resumeDate: resumeDateIso,
+    suggestedTransportAction: event.suggestedTransportAction,
+  });
 
   if (action === "SUSPEND_DAY") {
     const activeTerm = await prisma.academicTerm.findFirst({
@@ -129,7 +138,10 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
         const notice = buildSuggestedBreakNotice({
           titleEn: event.titleEn,
           titleAr: event.titleAr,
-          resumeDate: resumeDateIso,
+          resumeDate: effectiveResumeDateIso,
+          category: event.category,
+          endDate: endDateIso,
+          suggestedTransportAction: event.suggestedTransportAction,
         });
         return tx.transportConfig.update({
           where: { id: "default" },

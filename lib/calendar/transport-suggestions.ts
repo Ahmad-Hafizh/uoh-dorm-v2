@@ -2,6 +2,7 @@ import { addDaysToIsoDate } from "@/lib/schedule/time";
 import type { TransportScheduleModeValue } from "@/lib/schedule/transport-config-validation";
 import {
   formatHijriUmmAlQura,
+  getEffectiveResumeDate,
   getEventStatus,
   type AcademicCalendarCategoryValue,
   type CalendarTransportActionValue,
@@ -69,11 +70,25 @@ export function buildSuggestedBreakNotice(event: {
   titleEn: string;
   titleAr: string;
   resumeDate?: string | null;
+  category?: string;
+  endDate?: string;
+  suggestedTransportAction?: string;
 }): { en: string; ar: string } {
-  if (event.resumeDate) {
-    const resumeHijriAr = formatHijriUmmAlQura(event.resumeDate, "ar");
-    const en = `Campus bus service is paused for ${event.titleEn}. Regular classes and bus routes resume on ${event.resumeDate}.`;
-    const ar = `تتوقف خدمة الحافلات بمناسبة ${event.titleAr}. تُستأنف الدراسة والحافلات بتاريخ ${event.resumeDate} (${resumeHijriAr}).`;
+  const effectiveResume =
+    event.resumeDate?.trim() ||
+    (event.endDate
+      ? getEffectiveResumeDate({
+          category: event.category ?? "HOLIDAY",
+          endDate: event.endDate,
+          resumeDate: event.resumeDate,
+          suggestedTransportAction: event.suggestedTransportAction ?? "ENABLE_BREAK_MODE",
+        })
+      : null);
+
+  if (effectiveResume) {
+    const resumeHijriAr = formatHijriUmmAlQura(effectiveResume, "ar");
+    const en = `Campus bus service is paused for ${event.titleEn}. Regular classes and bus routes resume on ${effectiveResume}.`;
+    const ar = `تتوقف خدمة الحافلات بمناسبة ${event.titleAr}. تُستأنف الدراسة والحافلات بتاريخ ${effectiveResume} (${resumeHijriAr}).`;
     return { en, ar };
   }
   return {
@@ -104,7 +119,15 @@ export function computeCalendarTransportSuggestions(params: {
   for (const event of events) {
     if (!event.isPublished) continue;
 
-    const timing = getEventStatus(event, todayRiyadhIso);
+    const effectiveResumeDate = getEffectiveResumeDate(event);
+    const timing = getEventStatus(
+      {
+        startDate: event.startDate,
+        endDate: event.endDate,
+        resumeDate: effectiveResumeDate,
+      },
+      todayRiyadhIso,
+    );
     const inStartWindow =
       (timing.daysUntilStart >= 0 && timing.daysUntilStart <= 2) || timing.status === "ACTIVE";
 
@@ -124,7 +147,7 @@ export function computeCalendarTransportSuggestions(params: {
             category: event.category,
             startDate: event.startDate,
             endDate: event.endDate,
-            resumeDate: event.resumeDate ?? null,
+            resumeDate: effectiveResumeDate,
             status: timing.status,
             daysUntilTrigger: Math.max(0, timing.daysUntilStart),
             targetDates: missingDates,
@@ -143,7 +166,7 @@ export function computeCalendarTransportSuggestions(params: {
           category: event.category,
           startDate: event.startDate,
           endDate: event.endDate,
-          resumeDate: event.resumeDate ?? null,
+          resumeDate: effectiveResumeDate,
           status: timing.status,
           daysUntilTrigger: Math.max(0, timing.daysUntilStart),
           targetDates: [],
@@ -153,7 +176,10 @@ export function computeCalendarTransportSuggestions(params: {
       }
     } else if (action === "ENABLE_BREAK_MODE") {
       if (activeMode !== "BREAK" && inStartWindow) {
-        const draftNotice = buildSuggestedBreakNotice(event);
+        const draftNotice = buildSuggestedBreakNotice({
+          ...event,
+          resumeDate: effectiveResumeDate,
+        });
         suggestions.push({
           eventId: event.id,
           action: "ENABLE_BREAK_MODE",
@@ -162,7 +188,7 @@ export function computeCalendarTransportSuggestions(params: {
           category: event.category,
           startDate: event.startDate,
           endDate: event.endDate,
-          resumeDate: event.resumeDate ?? null,
+          resumeDate: effectiveResumeDate,
           status: timing.status,
           daysUntilTrigger: Math.max(0, timing.daysUntilStart),
           targetDates: [],
@@ -181,7 +207,7 @@ export function computeCalendarTransportSuggestions(params: {
           category: event.category,
           startDate: event.startDate,
           endDate: event.endDate,
-          resumeDate: event.resumeDate ?? null,
+          resumeDate: effectiveResumeDate,
           status: timing.status,
           daysUntilTrigger: Math.max(0, timing.daysUntilStart),
           targetDates: [],
@@ -192,12 +218,12 @@ export function computeCalendarTransportSuggestions(params: {
     }
 
     // Secondary RESUME_REGULAR trigger: when currently in BREAK/EXAM and an active/recent HOLIDAY
-    // event has a resumeDate within 0..2 days from today.
+    // (or ENABLE_BREAK_MODE) event has an effective resumeDate within 0..2 days from today.
     if (
       !emittedResumeForEvent &&
       activeMode !== "REGULAR" &&
-      event.category === "HOLIDAY" &&
-      event.resumeDate &&
+      (event.category === "HOLIDAY" || event.suggestedTransportAction === "ENABLE_BREAK_MODE") &&
+      effectiveResumeDate &&
       timing.daysUntilResume !== null &&
       timing.daysUntilResume >= 0 &&
       timing.daysUntilResume <= 2
@@ -210,7 +236,7 @@ export function computeCalendarTransportSuggestions(params: {
         category: event.category,
         startDate: event.startDate,
         endDate: event.endDate,
-        resumeDate: event.resumeDate,
+        resumeDate: effectiveResumeDate,
         status: timing.status,
         daysUntilTrigger: timing.daysUntilResume,
         targetDates: [],
