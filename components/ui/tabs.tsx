@@ -28,8 +28,8 @@ const TabsList = React.forwardRef<
       ref={ref}
       className={cn(
         variant === "pill"
-          ? "inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-slate-100 p-[3px] text-slate-500"
-          : "inline-flex min-h-10 sm:h-9 max-w-full items-center justify-center overflow-x-auto rounded-lg bg-muted p-1 text-muted-foreground",
+          ? "inline-flex max-w-full items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-full bg-slate-100 p-[3px] text-slate-500"
+          : "inline-flex min-h-10 sm:h-9 max-w-full items-center justify-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-lg bg-muted p-1 text-muted-foreground",
         className,
       )}
       {...props}

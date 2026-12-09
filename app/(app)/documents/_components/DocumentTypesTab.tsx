@@ -1,21 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   Dialog,
   DialogContent,
@@ -24,11 +14,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, Plus, Trash2, Lock, Unlock, Pencil } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { FilterPopover } from "@/components/shared/FilterPopover";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Layers, Loader2, Lock, Pencil, Plus, Search, Trash2, Unlock } from "lucide-react";
 import { DocumentsPageState } from "../_lib/useDocumentsPage";
 import { DocumentTypeItem } from "../_lib/types";
 
-/** Fallback built-in catalog preview shown before /api/document-types is connected. */
 const BUILTIN_PREVIEW: DocumentTypeItem[] = [
   {
     id: "sys-passport",
@@ -158,59 +157,77 @@ const BUILTIN_PREVIEW: DocumentTypeItem[] = [
   },
 ];
 
-function CapabilityBadges({
-  dt,
-  t,
-}: {
-  dt: DocumentTypeItem;
-  t: (key: string) => string;
-}) {
+interface TypeFormState {
+  id?: string;
+  nameEn: string;
+  nameAr: string;
+  canSelfUpload: boolean;
+  canRequest: boolean;
+  allowMultiple: boolean;
+  savesToVault: boolean;
+  hideWhenExpired: boolean;
+  iqomahOnly: boolean;
+  requiresAttachment: boolean;
+  requiresResultFile: boolean;
+  hasNumber: boolean;
+  hasIssueDate: boolean;
+  hasExpiryDate: boolean;
+  hasIssuedBy: boolean;
+}
+
+const EMPTY_FORM: TypeFormState = {
+  nameEn: "",
+  nameAr: "",
+  canSelfUpload: true,
+  canRequest: true,
+  allowMultiple: true,
+  savesToVault: true,
+  hideWhenExpired: false,
+  iqomahOnly: false,
+  requiresAttachment: false,
+  requiresResultFile: false,
+  hasNumber: false,
+  hasIssueDate: false,
+  hasExpiryDate: true,
+  hasIssuedBy: false,
+};
+
+function CapabilityBadges({ dt, t }: { dt: DocumentTypeItem; t: (key: string) => string }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {dt.canSelfUpload && (
-        <Badge
-          variant="outline"
-          className="rounded-full text-[10px] border-blue-200 bg-blue-50/70 text-blue-700"
-        >
+        <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50/80 px-2.5 py-0.5 type-badge font-medium text-blue-700">
           {t("doc_types_badge_self_upload")}
-        </Badge>
+        </span>
       )}
       {dt.canRequest && (
-        <Badge
-          variant="outline"
-          className="rounded-full text-[10px] border-emerald-200 bg-emerald-50/70 text-emerald-700"
-        >
+        <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50/80 px-2.5 py-0.5 type-badge font-medium text-emerald-700">
           {t("doc_types_badge_requestable")}
-        </Badge>
+        </span>
       )}
       {dt.canRequest && dt.savesToVault && (
-        <Badge variant="secondary" className="rounded-full text-[10px]">
+        <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 type-badge font-medium text-slate-600">
           {t("doc_types_badge_auto_vault")}
-        </Badge>
+        </span>
       )}
       {dt.hideWhenExpired && (
-        <Badge
-          variant="outline"
-          className="rounded-full text-[10px] border-purple-200 bg-purple-50/70 text-purple-700"
-        >
+        <span className="inline-flex items-center rounded-full border border-purple-200 bg-purple-50/80 px-2.5 py-0.5 type-badge font-medium text-purple-700">
           {t("doc_types_badge_auto_hide")}
-        </Badge>
+        </span>
       )}
       {dt.iqomahOnly && (
-        <Badge
-          variant="outline"
-          className="rounded-full text-[10px] border-amber-200 bg-amber-50 text-amber-800"
-        >
+        <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 type-badge font-medium text-amber-800">
           {t("doc_types_badge_iqomah_only")}
-        </Badge>
+        </span>
       )}
     </div>
   );
 }
 
 /**
- * Admin / Staff Tab 3: Unified Document & Request Types Catalog.
- * Manages all catalog items in one place (upload-only, request-only, or both).
+ * Admin / Staff Tab 3: Document Types Catalog (v2.1).
+ * Unified workspace card with Search + FilterPopover + '+ Add Document Type' modal CTA,
+ * putting the catalog table (including Return Ticket's Request Window toggle) cleanly above the fold.
  */
 export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
   const { lang, t, documentTypes, createDocumentType, updateDocumentType, deleteDocumentType } =
@@ -219,322 +236,218 @@ export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
   const list = documentTypes.length > 0 ? documentTypes : BUILTIN_PREVIEW;
   const isPreview = documentTypes.length === 0;
 
-  const [nameEn, setNameEn] = useState("");
-  const [nameAr, setNameAr] = useState("");
-  const [canSelfUpload, setCanSelfUpload] = useState(true);
-  const [canRequest, setCanRequest] = useState(true);
-  const [allowMultiple, setAllowMultiple] = useState(true);
-  const [savesToVault, setSavesToVault] = useState(true);
-  const [hideWhenExpired, setHideWhenExpired] = useState(false);
-  const [iqomahOnly, setIqomahOnly] = useState(false);
-  const [requiresAttachment, setRequiresAttachment] = useState(false);
-  const [requiresResultFile, setRequiresResultFile] = useState(false);
-  const [hasNumber, setHasNumber] = useState(false);
-  const [hasExpiryDate, setHasExpiryDate] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [search, setSearch] = useState("");
+  const [capFilter, setCapFilter] = useState<"all" | "self_upload" | "requestable" | "open">("all");
+  const [formModal, setFormModal] = useState<TypeFormState | null>(null);
+  const [savingForm, setSavingForm] = useState(false);
+  const [typeToDelete, setTypeToDelete] = useState<DocumentTypeItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  // Edit existing type modal state (works for both System and custom types)
-  const [editing, setEditing] = useState<DocumentTypeItem | null>(null);
-  const [savingEdit, setSavingEdit] = useState(false);
+  const filteredList = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return list.filter((dt) => {
+      if (capFilter === "self_upload" && !dt.canSelfUpload) return false;
+      if (capFilter === "requestable" && !dt.canRequest) return false;
+      if (capFilter === "open" && !(dt.canRequest && dt.isOpen)) return false;
+      if (!q) return true;
+      return [dt.nameEn, dt.nameAr, dt.code].filter(Boolean).join(" ").toLowerCase().includes(q);
+    });
+  }, [list, search, capFilter]);
 
-  const handleSaveEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editing) return;
-    if (!editing.nameEn.trim()) {
-      toast.error(t("doc_types_enter_en_name"));
-      return;
-    }
-    setSavingEdit(true);
-    try {
-      const ok = await updateDocumentType(editing.id, {
-        nameEn: editing.nameEn.trim(),
-        nameAr: editing.nameAr?.trim() || null,
-        canSelfUpload: editing.canSelfUpload,
-        canRequest: editing.canRequest,
-        allowMultiple: editing.allowMultiple,
-        savesToVault: editing.savesToVault,
-        hideWhenExpired: editing.hideWhenExpired,
-        iqomahOnly: editing.iqomahOnly,
-        requiresAttachment: editing.requiresAttachment,
-        requiresResultFile: editing.requiresResultFile,
-        hasNumber: editing.hasNumber,
-        hasIssueDate: editing.hasIssueDate,
-        hasExpiryDate: editing.hasExpiryDate,
-        hasIssuedBy: editing.hasIssuedBy,
-      });
-      if (ok) setEditing(null);
-    } finally {
-      setSavingEdit(false);
-    }
+  const systemCount = list.filter((d) => d.isSystem).length;
+  const customCount = list.length - systemCount;
+
+  const openEditModal = (dt: DocumentTypeItem) => {
+    setFormModal({
+      id: dt.id,
+      nameEn: dt.nameEn,
+      nameAr: dt.nameAr ?? "",
+      canSelfUpload: dt.canSelfUpload,
+      canRequest: dt.canRequest,
+      allowMultiple: dt.allowMultiple,
+      savesToVault: dt.savesToVault,
+      hideWhenExpired: dt.hideWhenExpired,
+      iqomahOnly: dt.iqomahOnly,
+      requiresAttachment: dt.requiresAttachment,
+      requiresResultFile: dt.requiresResultFile,
+      hasNumber: dt.hasNumber,
+      hasIssueDate: dt.hasIssueDate,
+      hasExpiryDate: dt.hasExpiryDate,
+      hasIssuedBy: dt.hasIssuedBy,
+    });
   };
 
-  const handleAdd = async (e: React.FormEvent) => {
+  const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nameEn.trim()) {
+    if (!formModal) return;
+    if (!formModal.nameEn.trim()) {
       toast.error(t("doc_types_enter_en_name"));
       return;
     }
-    if (!canSelfUpload && !canRequest) {
+    if (!formModal.canSelfUpload && !formModal.canRequest) {
       toast.error(t("doc_types_enable_one"));
       return;
     }
-    setSaving(true);
+    setSavingForm(true);
     try {
-      const ok = await createDocumentType({
-        nameEn: nameEn.trim(),
-        nameAr: nameAr.trim() || null,
-        canSelfUpload,
-        canRequest,
-        allowMultiple,
-        savesToVault,
-        hideWhenExpired,
-        iqomahOnly,
-        requiresAttachment,
-        requiresResultFile,
-        hasNumber,
-        hasIssueDate: false,
-        hasExpiryDate,
-        hasIssuedBy: false,
-      });
-      if (ok) {
-        setNameEn("");
-        setNameAr("");
-      }
+      const payload = {
+        nameEn: formModal.nameEn.trim(),
+        nameAr: formModal.nameAr.trim() || null,
+        canSelfUpload: formModal.canSelfUpload,
+        canRequest: formModal.canRequest,
+        allowMultiple: formModal.allowMultiple,
+        savesToVault: formModal.savesToVault,
+        hideWhenExpired: formModal.hideWhenExpired,
+        iqomahOnly: formModal.iqomahOnly,
+        requiresAttachment: formModal.requiresAttachment,
+        requiresResultFile: formModal.requiresResultFile,
+        hasNumber: formModal.hasNumber,
+        hasIssueDate: formModal.hasIssueDate,
+        hasExpiryDate: formModal.hasExpiryDate,
+        hasIssuedBy: formModal.hasIssuedBy,
+      };
+      const ok = formModal.id
+        ? await updateDocumentType(formModal.id, payload)
+        : await createDocumentType(payload);
+      if (ok) setFormModal(null);
     } finally {
-      setSaving(false);
+      setSavingForm(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!typeToDelete) return;
+    setDeleting(true);
+    try {
+      await deleteDocumentType(typeToDelete.id);
+      setTypeToDelete(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
   return (
-    <div className="space-y-5 print:hidden" data-testid="document-types-tab">
-      {/* Add New Unified Type Form */}
-      <Card className="p-4 sm:p-6">
-        <form onSubmit={handleAdd} className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold tracking-tight text-slate-900">
-                {t("doc_types_add_heading")}
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">{t("doc_types_add_desc")}</p>
-            </div>
+    <div
+      className="overflow-hidden rounded-card border border-border bg-white shadow-card print:hidden"
+      data-testid="document-types-tab"
+    >
+      {/* Unified Toolbar: Search + FilterPopover + '+ Add Document Type' CTA */}
+      <div className="flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
+        <div className="flex items-center gap-2 flex-1">
+          <div className="relative flex-1 sm:max-w-xs">
+            <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t("doc_types_search_placeholder")}
+              data-testid="doc-types-search"
+              className="h-10 sm:h-9 w-full rounded-full border border-transparent bg-slate-100/80 ps-9 pe-4 type-control text-slate-900 placeholder:text-slate-500 transition-colors focus:border-slate-200 focus:bg-white focus:outline-none"
+            />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <FilterPopover
+            activeCount={capFilter !== "all" ? 1 : 0}
+            onReset={() => setCapFilter("all")}
+            testId="doc-types-filter-popover"
+          >
             <div className="space-y-1.5">
-              <Label className="text-xs">
-                {t("doc_types_en_name")} <span className="text-rose-500">*</span>
-              </Label>
-              <Input
-                dir="ltr"
-                required
-                value={nameEn}
-                onChange={(e) => setNameEn(e.target.value)}
-                placeholder={t("doc_types_en_placeholder")}
-                className="text-start"
-              />
+              <label className="type-label font-medium text-slate-600">
+                {t("doc_types_col_capabilities")}
+              </label>
+              <Select
+                value={capFilter}
+                onValueChange={(v) =>
+                  setCapFilter(v as "all" | "self_upload" | "requestable" | "open")
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("doc_types_filter_all")}</SelectItem>
+                  <SelectItem value="self_upload">{t("doc_types_filter_self_upload")}</SelectItem>
+                  <SelectItem value="requestable">{t("doc_types_filter_requestable")}</SelectItem>
+                  <SelectItem value="open">{t("doc_types_filter_window_open")}</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs">{t("doc_types_ar_name")}</Label>
-              <Input
-                dir="rtl"
-                value={nameAr}
-                onChange={(e) => setNameAr(e.target.value)}
-                placeholder={t("doc_types_ar_placeholder")}
-              />
-            </div>
-          </div>
+          </FilterPopover>
+        </div>
 
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 pt-1">
-            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{t("doc_types_self_upload")}</span>
-              <Switch checked={canSelfUpload} onCheckedChange={setCanSelfUpload} />
-            </label>
-            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{t("doc_types_requestable")}</span>
-              <Switch checked={canRequest} onCheckedChange={setCanRequest} />
-            </label>
-            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{t("doc_types_saves_to_vault")}</span>
-              <Switch checked={savesToVault} onCheckedChange={setSavesToVault} />
-            </label>
-            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{t("doc_types_hide_expired")}</span>
-              <Switch checked={hideWhenExpired} onCheckedChange={setHideWhenExpired} />
-            </label>
-            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{t("doc_types_allow_multiple")}</span>
-              <Switch checked={allowMultiple} onCheckedChange={setAllowMultiple} />
-            </label>
-            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{t("doc_types_iqomah_only")}</span>
-              <Switch checked={iqomahOnly} onCheckedChange={setIqomahOnly} />
-            </label>
-            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{t("doc_types_has_expiry")}</span>
-              <Switch checked={hasExpiryDate} onCheckedChange={setHasExpiryDate} />
-            </label>
-            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{t("doc_types_has_number")}</span>
-              <Switch checked={hasNumber} onCheckedChange={setHasNumber} />
-            </label>
-            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{t("doc_types_requires_attachment")}</span>
-              <Switch checked={requiresAttachment} onCheckedChange={setRequiresAttachment} />
-            </label>
-            <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-              <span>{t("doc_types_requires_result")}</span>
-              <Switch checked={requiresResultFile} onCheckedChange={setRequiresResultFile} />
-            </label>
-          </div>
-
-          <div className="flex justify-end">
-            <Button
-              type="submit"
-              variant="pillPrimary"
-              disabled={saving || !nameEn.trim() || (!canSelfUpload && !canRequest)}
-              className="w-full sm:w-auto gap-1.5"
-            >
-              {saving ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Plus className="h-3.5 w-3.5" />
-              )}
-              <span>{t("doc_types_add_to_catalog")}</span>
-            </Button>
-          </div>
-        </form>
-      </Card>
-
-      {/* Mobile Stacked Cards (< md) */}
-      <div className="space-y-3 md:hidden">
-        {list.map((dt) => (
-          <Card key={dt.id} className="p-4 space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-semibold text-slate-900 text-sm">
-                    {ar ? dt.nameAr || dt.nameEn : dt.nameEn}
-                  </span>
-                  {dt.isSystem && (
-                    <Badge variant="secondary" className="rounded-full text-[10px] px-2 py-0">
-                      {t("doc_types_system_badge")}
-                    </Badge>
-                  )}
-                </div>
-                <div className="text-xs text-muted-foreground mt-0.5">
-                  {ar ? dt.nameEn : dt.nameAr || dt.code}
-                </div>
-              </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  disabled={isPreview}
-                  className="text-slate-600 hover:text-slate-900"
-                  onClick={() => setEditing({ ...dt })}
-                  title={t("edit")}
-                  aria-label={t("edit")}
-                >
-                  <Pencil className="h-4 w-4" />
-                </Button>
-                {!dt.isSystem && (
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    disabled={isPreview}
-                    className="text-rose-500 hover:text-rose-600 hover:bg-rose-50"
-                    onClick={() => deleteDocumentType(dt.id)}
-                    title={t("delete")}
-                    aria-label={t("delete")}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            <CapabilityBadges dt={dt} t={t} />
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-2.5 text-xs">
-              <div className="flex items-center gap-2">
-                <Switch
-                  checked={dt.canRequest && dt.isOpen}
-                  disabled={isPreview}
-                  onCheckedChange={(checked) =>
-                    updateDocumentType(dt.id, {
-                      isOpen: checked,
-                      ...(checked && !dt.canRequest ? { canRequest: true } : {}),
-                    })
-                  }
-                  aria-label={t("doc_types_col_window")}
-                />
-                <span className="inline-flex items-center gap-1 text-slate-600">
-                  {dt.canRequest && dt.isOpen ? (
-                    <>
-                      <Unlock className="h-3 w-3 text-emerald-600" />
-                      {t("doc_types_open")}
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="h-3 w-3 text-amber-600" />
-                      {t("doc_types_closed")}
-                    </>
-                  )}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="text-slate-500">{t("doc_types_col_active")}</span>
-                <Switch
-                  checked={dt.active}
-                  disabled={isPreview}
-                  onCheckedChange={(active) => updateDocumentType(dt.id, { active })}
-                  aria-label={t("doc_types_col_active")}
-                />
-              </div>
-            </div>
-          </Card>
-        ))}
+        <Button
+          type="button"
+          variant="pillPrimary"
+          disabled={isPreview}
+          onClick={() => setFormModal({ ...EMPTY_FORM })}
+          className="w-full sm:w-auto gap-1.5 shrink-0"
+          data-testid="add-document-type-btn"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>{t("doc_types_add_btn")}</span>
+        </Button>
       </div>
 
-      {/* Desktop Catalog Table (>= md) */}
-      <Card className="hidden md:block overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("doc_types_col_type")}</TableHead>
-              <TableHead>{t("doc_types_col_capabilities")}</TableHead>
-              <TableHead>{t("doc_types_col_window")}</TableHead>
-              <TableHead>{t("doc_types_col_active")}</TableHead>
-              <TableHead className="text-end">{t("actions")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {list.map((dt) => (
-              <TableRow key={dt.id}>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium text-slate-900 text-[13px]">
-                      {ar ? dt.nameAr || dt.nameEn : dt.nameEn}
-                    </span>
-                    {dt.isSystem && (
-                      <Badge variant="secondary" className="rounded-full text-[10px] px-2 py-0">
-                        {t("doc_types_system_badge")}
-                      </Badge>
+      {filteredList.length === 0 ? (
+        <div className="px-4 pb-6 pt-2 sm:px-6">
+          <EmptyState
+            icon={Layers}
+            title={t("no_data")}
+            description={t("doc_types_add_desc")}
+          />
+        </div>
+      ) : (
+        <>
+          {/* Mobile Stacked Catalog List (< md) */}
+          <div className="divide-y divide-slate-100 md:hidden">
+            {filteredList.map((dt) => (
+              <div key={dt.id} className="space-y-3 px-4 py-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="type-body font-semibold text-slate-900">
+                        {ar ? dt.nameAr || dt.nameEn : dt.nameEn}
+                      </span>
+                      {dt.isSystem && (
+                        <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 type-badge font-medium text-slate-600">
+                          {t("doc_types_system_badge")}
+                        </span>
+                      )}
+                    </div>
+                    <div className="type-meta text-slate-500 mt-0.5">
+                      {ar ? dt.nameEn : dt.nameAr || dt.code}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={isPreview}
+                      onClick={() => openEditModal(dt)}
+                      title={t("edit")}
+                      aria-label={t("edit")}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    {!dt.isSystem && (
+                      <button
+                        type="button"
+                        disabled={isPreview}
+                        onClick={() => setTypeToDelete(dt)}
+                        title={t("delete")}
+                        aria-label={t("delete")}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     )}
                   </div>
-                  <div className="text-[11px] text-muted-foreground mt-0.5">
-                    {ar ? dt.nameEn : dt.nameAr || dt.code}
-                  </div>
-                </TableCell>
+                </div>
 
-                <TableCell>
-                  <CapabilityBadges dt={dt} t={t} />
-                </TableCell>
+                <CapabilityBadges dt={dt} t={t} />
 
-                <TableCell className="whitespace-nowrap">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                   <div className="flex items-center gap-2">
                     <Switch
                       checked={dt.canRequest && dt.isOpen}
@@ -546,196 +459,359 @@ export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
                         })
                       }
                       aria-label={t("doc_types_col_window")}
+                      data-testid={`window-switch-mobile-${dt.code.toLowerCase()}`}
                     />
-                    <span className="inline-flex items-center gap-1 text-xs text-slate-600">
+                    <span
+                      className={`inline-flex items-center gap-1 type-meta font-medium ${
+                        dt.canRequest && dt.isOpen ? "text-emerald-700" : "text-amber-700"
+                      }`}
+                    >
                       {dt.canRequest && dt.isOpen ? (
                         <>
-                          <Unlock className="h-3 w-3 text-emerald-600" />
+                          <Unlock className="h-3.5 w-3.5 text-emerald-600" />
                           {t("doc_types_open")}
                         </>
                       ) : (
                         <>
-                          <Lock className="h-3 w-3 text-amber-600" />
+                          <Lock className="h-3.5 w-3.5 text-amber-600" />
                           {t("doc_types_closed")}
                         </>
                       )}
                     </span>
                   </div>
-                </TableCell>
 
-                <TableCell>
-                  <Switch
-                    checked={dt.active}
-                    disabled={isPreview}
-                    onCheckedChange={(active) => updateDocumentType(dt.id, { active })}
-                    aria-label={t("doc_types_col_active")}
-                  />
-                </TableCell>
-
-                <TableCell className="text-end">
-                  <div className="flex items-center justify-end gap-1">
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
+                  <div className="flex items-center gap-2">
+                    <span className="type-meta text-slate-500">{t("doc_types_col_active")}</span>
+                    <Switch
+                      checked={dt.active}
                       disabled={isPreview}
-                      className="text-slate-600 hover:text-slate-900"
-                      onClick={() => setEditing({ ...dt })}
-                      title={t("edit")}
-                      aria-label={t("edit")}
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                    {!dt.isSystem && (
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        disabled={isPreview}
-                        className="text-rose-500 hover:text-rose-600 hover:bg-rose-50"
-                        onClick={() => deleteDocumentType(dt.id)}
-                        title={t("delete")}
-                        aria-label={t("delete")}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    )}
+                      onCheckedChange={(active) => updateDocumentType(dt.id, { active })}
+                      aria-label={t("doc_types_col_active")}
+                    />
                   </div>
-                </TableCell>
-              </TableRow>
+                </div>
+              </div>
             ))}
-          </TableBody>
-        </Table>
-      </Card>
+          </div>
 
-      {/* Edit Document Type Dialog */}
-      <Dialog open={!!editing} onOpenChange={(open) => !savingEdit && !open && setEditing(null)}>
-        <DialogContent className="max-w-xl">
+          {/* Desktop 5-Column Catalog Table (>= md) */}
+          <div className="hidden md:block px-6">
+            <table className="w-full border-collapse text-start">
+              <thead>
+                <tr className="bg-slate-50/90 text-slate-500">
+                  <th className="py-2.5 ps-4 pe-3 rounded-s-xl font-semibold type-label whitespace-nowrap">
+                    {t("doc_types_col_type")}
+                  </th>
+                  <th className="px-3 py-2.5 font-semibold type-label whitespace-nowrap">
+                    {t("doc_types_col_capabilities")}
+                  </th>
+                  <th className="px-3 py-2.5 font-semibold type-label whitespace-nowrap">
+                    {t("doc_types_col_window")}
+                  </th>
+                  <th className="px-3 py-2.5 font-semibold type-label whitespace-nowrap">
+                    {t("doc_types_col_active")}
+                  </th>
+                  <th className="py-2.5 ps-3 pe-4 rounded-e-xl text-end font-semibold type-label whitespace-nowrap">
+                    {t("actions")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredList.map((dt) => (
+                  <tr key={dt.id} className="transition-colors hover:bg-slate-50/70">
+                    <td className="py-3.5 ps-4 pe-3 align-middle">
+                      <div className="flex items-center gap-2">
+                        <span className="type-body font-semibold text-slate-900">
+                          {ar ? dt.nameAr || dt.nameEn : dt.nameEn}
+                        </span>
+                        {dt.isSystem && (
+                          <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 type-badge font-medium text-slate-600">
+                            {t("doc_types_system_badge")}
+                          </span>
+                        )}
+                      </div>
+                      <div className="type-meta text-slate-500 mt-0.5">
+                        {ar ? dt.nameEn : dt.nameAr || dt.code}
+                      </div>
+                    </td>
+
+                    <td className="px-3 py-3.5 align-middle">
+                      <CapabilityBadges dt={dt} t={t} />
+                    </td>
+
+                    <td className="px-3 py-3.5 align-middle whitespace-nowrap">
+                      <div className="flex items-center gap-2.5">
+                        <Switch
+                          checked={dt.canRequest && dt.isOpen}
+                          disabled={isPreview}
+                          onCheckedChange={(checked) =>
+                            updateDocumentType(dt.id, {
+                              isOpen: checked,
+                              ...(checked && !dt.canRequest ? { canRequest: true } : {}),
+                            })
+                          }
+                          aria-label={t("doc_types_col_window")}
+                          data-testid={`window-switch-${dt.code.toLowerCase()}`}
+                        />
+                        <span
+                          className={`inline-flex items-center gap-1 type-meta font-medium ${
+                            dt.canRequest && dt.isOpen ? "text-emerald-700" : "text-amber-700"
+                          }`}
+                        >
+                          {dt.canRequest && dt.isOpen ? (
+                            <>
+                              <Unlock className="h-3.5 w-3.5 text-emerald-600" />
+                              {t("doc_types_open")}
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="h-3.5 w-3.5 text-amber-600" />
+                              {t("doc_types_closed")}
+                            </>
+                          )}
+                        </span>
+                      </div>
+                    </td>
+
+                    <td className="px-3 py-3.5 align-middle">
+                      <Switch
+                        checked={dt.active}
+                        disabled={isPreview}
+                        onCheckedChange={(active) => updateDocumentType(dt.id, { active })}
+                        aria-label={t("doc_types_col_active")}
+                      />
+                    </td>
+
+                    <td className="py-3.5 ps-3 pe-4 align-middle text-end whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isPreview}
+                          onClick={() => openEditModal(dt)}
+                          title={t("edit")}
+                          aria-label={t("edit")}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        {!dt.isSystem && (
+                          <button
+                            type="button"
+                            disabled={isPreview}
+                            onClick={() => setTypeToDelete(dt)}
+                            title={t("delete")}
+                            aria-label={t("delete")}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600 transition-colors hover:bg-rose-100 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="border-t border-slate-100 px-4 py-3.5 sm:px-6">
+            <span className="type-meta text-slate-500 tabular-nums">
+              {t("doc_types_summary")
+                .replace("{total}", String(list.length))
+                .replace("{system}", String(systemCount))
+                .replace("{custom}", String(customCount))}
+            </span>
+          </div>
+        </>
+      )}
+
+      {/* Shared Add / Edit Document Type Modal (size="lg") */}
+      <Dialog
+        open={!!formModal}
+        onOpenChange={(open) => !savingForm && !open && setFormModal(null)}
+      >
+        <DialogContent size="lg" data-testid="document-type-form-dialog">
           <DialogHeader>
-            <DialogTitle className="text-base">{t("doc_types_edit_title")}</DialogTitle>
-            <DialogDescription className="sr-only">{t("doc_types_edit_desc")}</DialogDescription>
+            <DialogTitle className="type-section-title font-bold text-slate-900">
+              {formModal?.id ? t("doc_types_edit_title") : t("doc_types_add_btn")}
+            </DialogTitle>
+            <DialogDescription className="type-meta text-slate-500">
+              {formModal?.id ? t("doc_types_edit_desc") : t("doc_types_add_desc")}
+            </DialogDescription>
           </DialogHeader>
-          {editing && (
-            <form onSubmit={handleSaveEdit} className="space-y-4 pt-1">
+
+          {formModal && (
+            <form onSubmit={handleSubmitForm} className="space-y-5 pt-1">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label className="text-xs">
+                  <Label className="type-label text-slate-700">
                     {t("doc_types_en_name")} <span className="text-rose-500">*</span>
                   </Label>
                   <Input
                     dir="ltr"
                     required
-                    value={editing.nameEn}
-                    onChange={(e) => setEditing({ ...editing, nameEn: e.target.value })}
+                    value={formModal.nameEn}
+                    onChange={(e) => setFormModal({ ...formModal, nameEn: e.target.value })}
+                    placeholder={t("doc_types_en_placeholder")}
                     className="text-start"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs">{t("doc_types_ar_name")}</Label>
+                  <Label className="type-label text-slate-700">{t("doc_types_ar_name")}</Label>
                   <Input
                     dir="rtl"
-                    value={editing.nameAr ?? ""}
-                    onChange={(e) => setEditing({ ...editing, nameAr: e.target.value })}
+                    value={formModal.nameAr}
+                    onChange={(e) => setFormModal({ ...formModal, nameAr: e.target.value })}
+                    placeholder={t("doc_types_ar_placeholder")}
                   />
                 </div>
               </div>
 
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{t("doc_types_self_upload")}</span>
-                  <Switch
-                    checked={editing.canSelfUpload}
-                    onCheckedChange={(v) => setEditing({ ...editing, canSelfUpload: v })}
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{t("doc_types_requestable")}</span>
-                  <Switch
-                    checked={editing.canRequest}
-                    onCheckedChange={(v) => setEditing({ ...editing, canRequest: v })}
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{t("doc_types_saves_to_vault")}</span>
-                  <Switch
-                    checked={editing.savesToVault}
-                    onCheckedChange={(v) => setEditing({ ...editing, savesToVault: v })}
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{t("doc_types_hide_expired")}</span>
-                  <Switch
-                    checked={editing.hideWhenExpired}
-                    onCheckedChange={(v) => setEditing({ ...editing, hideWhenExpired: v })}
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{t("doc_types_allow_multiple")}</span>
-                  <Switch
-                    checked={editing.allowMultiple}
-                    onCheckedChange={(v) => setEditing({ ...editing, allowMultiple: v })}
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{t("doc_types_iqomah_only")}</span>
-                  <Switch
-                    checked={editing.iqomahOnly}
-                    onCheckedChange={(v) => setEditing({ ...editing, iqomahOnly: v })}
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{t("doc_types_has_number")}</span>
-                  <Switch
-                    checked={editing.hasNumber}
-                    onCheckedChange={(v) => setEditing({ ...editing, hasNumber: v })}
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{t("doc_types_has_expiry")}</span>
-                  <Switch
-                    checked={editing.hasExpiryDate}
-                    onCheckedChange={(v) => setEditing({ ...editing, hasExpiryDate: v })}
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{t("doc_types_requires_attachment")}</span>
-                  <Switch
-                    checked={editing.requiresAttachment}
-                    onCheckedChange={(v) => setEditing({ ...editing, requiresAttachment: v })}
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-xs cursor-pointer">
-                  <span>{t("doc_types_requires_result")}</span>
-                  <Switch
-                    checked={editing.requiresResultFile}
-                    onCheckedChange={(v) => setEditing({ ...editing, requiresResultFile: v })}
-                  />
-                </label>
+              {/* Group 1: Permissions & Access */}
+              <div className="space-y-2">
+                <div className="type-meta font-semibold uppercase tracking-wide text-slate-400">
+                  {t("doc_types_group_access")}
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 type-label cursor-pointer">
+                    <span>{t("doc_types_self_upload")}</span>
+                    <Switch
+                      checked={formModal.canSelfUpload}
+                      onCheckedChange={(v) => setFormModal({ ...formModal, canSelfUpload: v })}
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 type-label cursor-pointer">
+                    <span>{t("doc_types_requestable")}</span>
+                    <Switch
+                      checked={formModal.canRequest}
+                      onCheckedChange={(v) => setFormModal({ ...formModal, canRequest: v })}
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 type-label cursor-pointer">
+                    <span>{t("doc_types_iqomah_only")}</span>
+                    <Switch
+                      checked={formModal.iqomahOnly}
+                      onCheckedChange={(v) => setFormModal({ ...formModal, iqomahOnly: v })}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Group 2: Vault Behavior */}
+              <div className="space-y-2">
+                <div className="type-meta font-semibold uppercase tracking-wide text-slate-400">
+                  {t("doc_types_group_vault")}
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 type-label cursor-pointer">
+                    <span>{t("doc_types_saves_to_vault")}</span>
+                    <Switch
+                      checked={formModal.savesToVault}
+                      onCheckedChange={(v) => setFormModal({ ...formModal, savesToVault: v })}
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 type-label cursor-pointer">
+                    <span>{t("doc_types_hide_expired")}</span>
+                    <Switch
+                      checked={formModal.hideWhenExpired}
+                      onCheckedChange={(v) => setFormModal({ ...formModal, hideWhenExpired: v })}
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 type-label cursor-pointer">
+                    <span>{t("doc_types_allow_multiple")}</span>
+                    <Switch
+                      checked={formModal.allowMultiple}
+                      onCheckedChange={(v) => setFormModal({ ...formModal, allowMultiple: v })}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Group 3: Metadata & Attachments */}
+              <div className="space-y-2">
+                <div className="type-meta font-semibold uppercase tracking-wide text-slate-400">
+                  {t("doc_types_group_fields")}
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 type-label cursor-pointer">
+                    <span>{t("doc_types_has_number")}</span>
+                    <Switch
+                      checked={formModal.hasNumber}
+                      onCheckedChange={(v) => setFormModal({ ...formModal, hasNumber: v })}
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 type-label cursor-pointer">
+                    <span>{t("doc_types_has_expiry")}</span>
+                    <Switch
+                      checked={formModal.hasExpiryDate}
+                      onCheckedChange={(v) => setFormModal({ ...formModal, hasExpiryDate: v })}
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 type-label cursor-pointer">
+                    <span>{t("doc_types_requires_attachment")}</span>
+                    <Switch
+                      checked={formModal.requiresAttachment}
+                      onCheckedChange={(v) =>
+                        setFormModal({ ...formModal, requiresAttachment: v })
+                      }
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 type-label cursor-pointer">
+                    <span>{t("doc_types_requires_result")}</span>
+                    <Switch
+                      checked={formModal.requiresResultFile}
+                      onCheckedChange={(v) =>
+                        setFormModal({ ...formModal, requiresResultFile: v })
+                      }
+                    />
+                  </label>
+                </div>
               </div>
 
               <DialogFooter className="pt-2">
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setEditing(null)}
-                  disabled={savingEdit}
+                  onClick={() => setFormModal(null)}
+                  disabled={savingForm}
                   className="w-full sm:w-auto"
                 >
                   {t("cancel")}
                 </Button>
                 <Button
                   type="submit"
-                  className="w-full sm:w-auto"
-                  disabled={savingEdit || !editing.nameEn.trim()}
+                  className="w-full sm:w-auto gap-1.5"
+                  disabled={
+                    savingForm ||
+                    !formModal.nameEn.trim() ||
+                    (!formModal.canSelfUpload && !formModal.canRequest)
+                  }
                 >
-                  {savingEdit && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  <span>{t("save")}</span>
+                  {savingForm && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>{formModal.id ? t("save") : t("doc_types_add_to_catalog")}</span>
                 </Button>
               </DialogFooter>
             </form>
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Delete Custom Type Confirmation */}
+      <ConfirmDialog
+        open={!!typeToDelete}
+        onOpenChange={(open) => !open && setTypeToDelete(null)}
+        title={t("delete")}
+        description={
+          typeToDelete
+            ? `${ar ? typeToDelete.nameAr || typeToDelete.nameEn : typeToDelete.nameEn}`
+            : ""
+        }
+        confirmLabel={t("delete")}
+        cancelLabel={t("cancel")}
+        variant="destructive"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

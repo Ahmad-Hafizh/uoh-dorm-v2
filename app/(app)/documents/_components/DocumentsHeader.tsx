@@ -1,9 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
-import { PageHeader } from "@/components/shared/PageHeader";
-import { Plus, Lock, Unlock, Sliders } from "lucide-react";
+import { Download, Plus, SlidersHorizontal } from "lucide-react";
 import { DocumentsPageState } from "../_lib/useDocumentsPage";
 import { NewDocumentRequest } from "./NewDocumentRequest";
 
@@ -12,70 +10,61 @@ export function DocumentsHeader({ state }: { state: DocumentsPageState }) {
     t,
     isStaff,
     handleOpenPrintSettings,
-    systemSettings,
-    togglingWindow,
-    toggleTicketWindow,
+    handleHeaderExportCsv,
     setOpenNew,
     openNew,
+    setAddStudentDocOpen,
     rows,
     studentProfile,
+    systemSettings,
     load,
   } = state;
 
   return (
-    <PageHeader
-      className="print:hidden"
-      title={t("documents")}
-      subtitle={isStaff ? t("doc_subtitle_admin") : t("doc_subtitle_student")}
-      actions={
-        isStaff ? (
+    <div
+      className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 print:hidden"
+      data-testid="documents-header"
+    >
+      <h1 className="type-page-title font-bold tracking-tight text-slate-900">{t("documents")}</h1>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {isStaff ? (
           <>
-            {/* Print Settings Button */}
+            <button
+              type="button"
+              onClick={handleHeaderExportCsv}
+              title={t("doc_export_requests_csv")}
+              aria-label={t("doc_export_requests_csv")}
+              data-testid="export-documents-csv-btn"
+              className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-control transition-colors hover:bg-slate-50 hover:text-slate-900"
+            >
+              <Download className="h-4 w-4" />
+            </button>
+
             <Button
               variant="pillSecondary"
               onClick={handleOpenPrintSettings}
               className="gap-1.5"
               data-testid="print-settings-btn"
             >
-              <Sliders className="h-3.5 w-3.5 text-primary" />
+              <SlidersHorizontal className="h-3.5 w-3.5 text-slate-600" />
               <span>{t("print_settings")}</span>
             </Button>
-
-            {/* Ticket Window Toggle Switch */}
-            <div
-              className="flex min-h-10 sm:h-9 items-center gap-2.5 rounded-full border border-slate-200 bg-white px-3.5 text-xs shadow-control"
-              data-testid="ticket-window-toggle"
-            >
-              <div className="flex items-center gap-1.5 font-medium text-slate-700">
-                {systemSettings.is_ticket_window_open ? (
-                  <Unlock className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                ) : (
-                  <Lock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                )}
-                <span>{t("ticket_window_status")}:</span>
-              </div>
-              <span
-                className={`font-semibold ${
-                  systemSettings.is_ticket_window_open ? "text-emerald-700" : "text-amber-700"
-                }`}
-              >
-                {systemSettings.is_ticket_window_open
-                  ? t("ticket_window_open")
-                  : t("ticket_window_closed")}
-              </span>
-              <Switch
-                checked={systemSettings.is_ticket_window_open}
-                disabled={togglingWindow}
-                onCheckedChange={toggleTicketWindow}
-                aria-label={t("toggle_ticket_window")}
-              />
-            </div>
           </>
         ) : (
           <>
             <Button
+              variant="pillSecondary"
+              onClick={() => setAddStudentDocOpen(true)}
+              className="gap-1.5"
+              data-testid="add-student-doc-btn"
+            >
+              <Plus className="h-3.5 w-3.5 text-slate-600" />
+              <span>{t("doc_add_document")}</span>
+            </Button>
+            <Button
               variant="pillPrimary"
-              className="w-full sm:w-auto gap-1.5"
+              className="gap-1.5"
               data-testid="new-document-btn"
               onClick={() => setOpenNew(true)}
             >
@@ -91,8 +80,8 @@ export function DocumentsHeader({ state }: { state: DocumentsPageState }) {
               onSuccess={() => void load()}
             />
           </>
-        )
-      }
-    />
+        )}
+      </div>
+    </div>
   );
 }

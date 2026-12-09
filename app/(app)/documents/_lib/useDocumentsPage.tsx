@@ -1,5 +1,5 @@
 import axios from "axios";
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { api, formatApiError } from "@/lib/api";
 import { DEFAULT_SYSTEM_SETTINGS } from "@/lib/print-settings";
 import { useI18n } from "@/context/I18nContext";
@@ -14,54 +14,92 @@ import {
   SystemSettingData,
 } from "./types";
 
+export type DocumentsKpiFilter = "NONE" | "OPEN" | "EXPIRING" | "MISSING" | "COMPLETED";
+export type VaultStatusFilter = "all" | "uploaded" | "missing" | "expiring";
+export type RequestScope = "active" | "all";
+
+const RESOLVED_STATUSES = new Set(["completed", "rejected", "cancelled"]);
+
+const REQUEST_TYPE_TO_CODE: Record<string, string> = {
+  return_ticket: "RETURN_TICKET",
+  letter_of_enrollment: "LETTER_OF_ENROLLMENT",
+  exit_reentry_visa: "EXIT_REENTRY_VISA",
+  update_passport: "PASSPORT",
+  iqomah_renewal: "RESIDENCY",
+};
+
+function daysUntilDate(dateStr?: string | null): number | null {
+  if (!dateStr) return null;
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return null;
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  return Math.ceil((d.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+function sanitizeCsvCell(raw: string | null | undefined): string {
+  const str = String(raw ?? "");
+  const safe = /^(?:[\s\x00-\x1f]*[=+\-@]|[\t\r\n])/.test(str) ? `'${str}` : str;
+  return /[",;\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
 export function useDocumentsPage() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
   const { markRead, refresh: refreshNotifications } = useNotifications();
   const isStaff = !!user && (user.role === "admin" || user.role === "staff");
+
   const [rows, setRows] = useState<DocumentRequest[]>([]);
-  // true once the first load attempt finishes; until then pages show skeletons
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
+
+  // Dialogs & modals
   const [openNew, setOpenNew] = useState(false);
+  const [addStudentDocOpen, setAddStudentDocOpen] = useState(false);
   const [edit, setEdit] = useState<DocumentRequest | null>(null);
   const [saving, setSaving] = useState(false);
-  // Search & Filter state
+  const [updatingDocId, setUpdatingDocId] = useState<string | null>(null);
+
+  // Search & Filters
   const [searchQuery, setSearchQuery] = useState("");
   const [filterStatus, setFilterStatus] = useState("ALL");
   const [filterType, setFilterType] = useState("ALL");
-  // Student profile (for student user)
+  const [requestScope, setRequestScope] = useState<RequestScope>("active");
+  const [kpiFilter, setKpiFilter] = useState<DocumentsKpiFilter>("NONE");
+  const [vaultStatusFilter, setVaultStatusFilter] = useState<VaultStatusFilter>("all");
+
+  // Profiles & Catalog
   const [studentProfile, setStudentProfile] = useState<StudentProfile | null>(null);
-  // Staff: list of students (for both dossier lookup & Student Documents tab)
   const [studentsList, setStudentsList] = useState<StudentProfile[]>([]);
   const [studentsMap, setStudentsMap] = useState<Map<string, StudentProfile>>(new Map());
-  // System settings state (ticket window + print customization)
   const [systemSettings, setSystemSettings] = useState<SystemSettingData>({
     ...DEFAULT_SYSTEM_SETTINGS,
     is_ticket_window_open: false,
   });
-  const [togglingWindow, setTogglingWindow] = useState(false);
-  // Print settings modal state (Admin)
+
+  // Print & Student Edit/Cancel
   const [openPrintSettings, setOpenPrintSettings] = useState(false);
-  // Dossier expansion & printing
-  const [expandedDocId, setExpandedDocId] = useState<string | null>(null);
   const [printableDoc, setPrintableDoc] = useState<{
     doc: DocumentRequest;
     student: StudentProfile | null;
   } | null>(null);
-  // Student Edit & Cancel modal state
   const [docToEdit, setDocToEdit] = useState<DocumentRequest | null>(null);
   const [docToCancel, setDocToCancel] = useState<DocumentRequest | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
-  // Student & Admin Tabs + Unified Catalog state
+  // Tabs & Catalog state
   const [studentTab, setStudentTab] = useState<"vault" | "requests">("vault");
   const [staffTab, setStaffTab] = useState<"requests" | "students" | "types">("requests");
   const [documentTypes, setDocumentTypes] = useState<DocumentTypeItem[]>([]);
   const [customDocuments, setCustomDocuments] = useState<StudentVaultDoc[]>([]);
 
-  // Check if current student has a completed Iqomah renewal to show notification
+  // Optional contextual CSV exporter registered by StudentDocumentsDirectory when on Vault tab
+  const vaultExporterRef = useRef<(() => void) | null>(null);
+  const registerVaultExporter = useCallback((fn: (() => void) | null) => {
+    vaultExporterRef.current = fn;
+  }, []);
+
   const hasCompletedIqomahRenewal = useMemo(() => {
     return (
       !isStaff &&
@@ -71,7 +109,6 @@ export function useDocumentsPage() {
     );
   }, [isStaff, rows]);
 
-  // Load document requests
   const load = useCallback(
     async (isRetry = false) => {
       if (isRetry) setRetrying(true);
@@ -102,13 +139,11 @@ export function useDocumentsPage() {
         setSystemSettings((prev) => ({ ...prev, ...res.data }));
       }
     } catch {
-      // Fallback: remains default
+      // Fallback remains default
     }
   }, []);
 
-  const handleOpenPrintSettings = () => {
-    setOpenPrintSettings(true);
-  };
+  const handleOpenPrintSettings = () => setOpenPrintSettings(true);
 
   const loadStudentProfile = useCallback(async () => {
     try {
@@ -320,7 +355,7 @@ export function useDocumentsPage() {
       await api.patch(`/documents/${docToCancel.id}`, { status: "cancelled" });
       toast.success(t("request_cancelled_success"));
       setDocToCancel(null);
-      load();
+      void load();
     } catch (e) {
       const errMsg = axios.isAxiosError(e)
         ? e.response?.data?.message || e.response?.data?.detail
@@ -359,34 +394,65 @@ export function useDocumentsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run initial data fetch when auth/role changes
   }, [isStaff, user, markRead]);
 
-  // Toggle ticket window (Staff/Admin)
-  const toggleTicketWindow = async (newVal: boolean) => {
-    setTogglingWindow(true);
+  // Check whether completing this request requires uploading a result PDF (mirrors backend rule)
+  const requiresResultFileForDoc = useCallback(
+    (doc: DocumentRequest): boolean => {
+      const isSoftcopyLetter =
+        doc.request_type === "letter_of_enrollment" &&
+        String(doc.dynamic_data?.delivery_method ?? "").toLowerCase() === "softcopy";
+      if (isSoftcopyLetter) return true;
+      const mappedCode =
+        REQUEST_TYPE_TO_CODE[doc.request_type] || doc.request_type.toUpperCase();
+      const dt = documentTypes.find((d) => d.code.toUpperCase() === mappedCode);
+      return Boolean(dt?.requiresResultFile);
+    },
+    [documentTypes],
+  );
+
+  // Quick status update (used by Split Next-Step Action Button & Dropdown)
+  const quickUpdateStatus = async (doc: DocumentRequest, nextStatus: string) => {
+    const normalized = nextStatus.toLowerCase();
+
+    // Requests requiring a finalized PDF open the Review Modal pre-set to Completed so admin can attach it
+    if (normalized === "completed" && requiresResultFileForDoc(doc) && !doc.result_file_id) {
+      setEdit({ ...doc, status: "completed" });
+      toast.info(t("doc_result_file_required"));
+      return;
+    }
+
+    setUpdatingDocId(doc.id);
     try {
-      await api.patch("/settings/system", { is_ticket_window_open: newVal });
-      setSystemSettings((prev) => ({ ...prev, is_ticket_window_open: newVal }));
-      setDocumentTypes((prev) =>
-        prev.map((dt) => (dt.code === "RETURN_TICKET" ? { ...dt, isOpen: newVal } : dt)),
+      await api.patch(`/documents/${doc.id}`, {
+        status: normalized,
+        admin_note: doc.admin_note || "",
+        result_file_id: doc.result_file_id || null,
+      });
+      setRows((prev) =>
+        prev.map((r) => (r.id === doc.id ? { ...r, status: normalized } : r)),
       );
-      toast.success(newVal ? t("ticket_window_opened_toast") : t("ticket_window_closed_toast"));
+      toast.success(t("doc_request_updated_toast"));
+      void refreshNotifications();
+      if (isStaff && normalized === "completed") {
+        void loadAllStudentsForStaff();
+      }
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {
-      setTogglingWindow(false);
+      setUpdatingDocId(null);
     }
   };
 
-  // Submit edit (status & admin_note)
+  // Submit full edit from Review & Dossier modal
   const submitEdit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!edit) return;
 
-    // Check softcopy letter of enrollment requirement
-    const isSoftcopy =
-      edit.request_type === "letter_of_enrollment" &&
-      edit.dynamic_data?.delivery_method === "softcopy";
-    if (isSoftcopy && (edit.status || "").toLowerCase() === "completed" && !edit.result_file_id) {
-      toast.error(t("upload_result_file"));
+    if (
+      (edit.status || "").toLowerCase() === "completed" &&
+      requiresResultFileForDoc(edit) &&
+      !edit.result_file_id
+    ) {
+      toast.error(t("doc_result_file_required"));
       return;
     }
 
@@ -408,7 +474,6 @@ export function useDocumentsPage() {
     }
   };
 
-  // Helper to resolve student profile for a document
   const getStudentForDoc = useCallback(
     (doc: DocumentRequest): StudentProfile | null => {
       if (!isStaff) return studentProfile;
@@ -417,7 +482,6 @@ export function useDocumentsPage() {
     [isStaff, studentProfile, studentsMap],
   );
 
-  // Print trigger
   const handlePrintDossier = (doc: DocumentRequest) => {
     if (!isStaff) return;
     const student = getStudentForDoc(doc);
@@ -428,25 +492,149 @@ export function useDocumentsPage() {
     }, 150);
   };
 
-  // Filtered rows for Admin & Student
+  // Staff KPI metrics (Requests + Vault compliance)
+  const staffStats = useMemo(() => {
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+
+    let pending = 0;
+    let inProgress = 0;
+    let completedMonth = 0;
+
+    for (const r of rows) {
+      const st = r.status.toLowerCase();
+      if (st === "pending") pending += 1;
+      else if (st === "in_progress") inProgress += 1;
+      else if (st === "completed") {
+        const created = new Date(r.created_at).getTime();
+        if (!Number.isNaN(created) && created >= monthStart) completedMonth += 1;
+      }
+    }
+
+    let expired = 0;
+    let within30d = 0;
+    let missingVault = 0;
+
+    for (const s of studentsList) {
+      const pDays = daysUntilDate(s.passportExpiry ?? s.passport_expiry);
+      const rDays = daysUntilDate(s.residencyExpiry ?? s.residency_expiry);
+      const minDays =
+        pDays !== null && rDays !== null
+          ? Math.min(pDays, rDays)
+          : pDays !== null
+            ? pDays
+            : rDays;
+      if (minDays !== null) {
+        if (minDays < 0) expired += 1;
+        else if (minDays <= 30) within30d += 1;
+      }
+      const hasPassport = Boolean(s.passport_file_id);
+      const hasResidency = Boolean(s.residency_file_id || s.iqomah_file_id);
+      if (!hasPassport || !hasResidency) missingVault += 1;
+    }
+
+    return {
+      openRequests: pending + inProgress,
+      pending,
+      inProgress,
+      expiringTotal: expired + within30d,
+      expired,
+      within30d,
+      missingVault,
+      completedMonth,
+    };
+  }, [rows, studentsList]);
+
+  // Student KPI metrics
+  const studentStats = useMemo(() => {
+    const coreFiles = [
+      Boolean(studentProfile?.passport_file_id),
+      Boolean(studentProfile?.residency_file_id || studentProfile?.iqomah_file_id),
+      Boolean(studentProfile?.universityCardUrl || studentProfile?.university_card_url),
+    ];
+    const uploadedCore = coreFiles.filter(Boolean).length;
+    const totalCore = coreFiles.length;
+    const iqomahDays = daysUntilDate(
+      studentProfile?.residencyExpiry ?? studentProfile?.residency_expiry,
+    );
+    const activeRequests = rows.filter((r) => {
+      const st = r.status.toLowerCase();
+      return st === "pending" || st === "in_progress" || st === "approved";
+    }).length;
+    return {
+      uploadedCore,
+      totalCore,
+      missingCore: totalCore - uploadedCore,
+      iqomahDays,
+      activeRequests,
+    };
+  }, [studentProfile, rows]);
+
+  const toggleKpiFilter = (next: DocumentsKpiFilter) => {
+    if (kpiFilter === next) {
+      setKpiFilter("NONE");
+      setFilterStatus("ALL");
+      setRequestScope("active");
+      setVaultStatusFilter("all");
+      return;
+    }
+    setKpiFilter(next);
+    if (next === "OPEN") {
+      setStaffTab("requests");
+      setRequestScope("active");
+      setFilterStatus("ALL");
+    } else if (next === "COMPLETED") {
+      setStaffTab("requests");
+      setRequestScope("all");
+      setFilterStatus("completed");
+    } else if (next === "EXPIRING") {
+      setStaffTab("students");
+      setVaultStatusFilter("expiring");
+    } else if (next === "MISSING") {
+      setStaffTab("students");
+      setVaultStatusFilter("missing");
+    }
+  };
+
+  const resetRequestFilters = () => {
+    setSearchQuery("");
+    setFilterStatus("ALL");
+    setFilterType("ALL");
+    setRequestScope("active");
+    if (kpiFilter === "OPEN" || kpiFilter === "COMPLETED") {
+      setKpiFilter("NONE");
+    }
+  };
+
+  const activeRequestsTotal = useMemo(
+    () => rows.filter((r) => !RESOLVED_STATUSES.has(r.status.toLowerCase())).length,
+    [rows],
+  );
+
   const filteredRows = useMemo(() => {
     return rows.filter((r) => {
-      // Client-side safety check: Student MUST only see their own documents
-      if (!isStaff && user && r.user_id !== user.id) {
+      if (!isStaff && user && r.user_id !== user.id) return false;
+
+      const st = r.status.toLowerCase();
+
+      // Staff active queue hides completed/rejected/cancelled unless viewing All or explicitly filtering them
+      if (isStaff && requestScope === "active" && filterStatus === "ALL") {
+        if (RESOLVED_STATUSES.has(st)) return false;
+      }
+
+      // KPI open filter (pending or in_progress)
+      if (isStaff && kpiFilter === "OPEN") {
+        if (st !== "pending" && st !== "in_progress") return false;
+      }
+
+      if (filterStatus !== "ALL" && st !== filterStatus.toLowerCase()) {
         return false;
       }
 
-      // 1. Status Filter
-      if (filterStatus !== "ALL" && r.status.toLowerCase() !== filterStatus.toLowerCase()) {
-        return false;
-      }
-
-      // 2. Request Type Filter
       if (filterType !== "ALL" && r.request_type !== filterType) {
         return false;
       }
 
-      // 3. Search Query Filter
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const student = getStudentForDoc(r);
@@ -457,6 +645,8 @@ export function useDocumentsPage() {
           r.user_name ||
           ""
         ).toLowerCase();
+        const univId = (student?.universityId || student?.university_id || "").toLowerCase();
+        const room = (student?.roomNumber || student?.room_number || "").toLowerCase();
         const residencyNum = (
           student?.residency_number ||
           student?.residencyNumber ||
@@ -469,14 +659,18 @@ export function useDocumentsPage() {
         ).toLowerCase();
         const newPassportNum = (r.dynamic_data?.new_passport_number || "").toLowerCase();
         const notes = (r.notes || "").toLowerCase();
+        const typeLabel = t(r.request_type).toLowerCase();
         const dynData = JSON.stringify(r.dynamic_data || "").toLowerCase();
 
         const matches =
           studentName.includes(q) ||
+          univId.includes(q) ||
+          room.includes(q) ||
           residencyNum.includes(q) ||
           passportNum.includes(q) ||
           newPassportNum.includes(q) ||
           notes.includes(q) ||
+          typeLabel.includes(q) ||
           dynData.includes(q);
 
         if (!matches) return false;
@@ -484,7 +678,78 @@ export function useDocumentsPage() {
 
       return true;
     });
-  }, [rows, filterStatus, filterType, searchQuery, isStaff, user, getStudentForDoc]);
+  }, [
+    rows,
+    filterStatus,
+    filterType,
+    searchQuery,
+    isStaff,
+    user,
+    getStudentForDoc,
+    kpiFilter,
+    requestScope,
+    t,
+  ]);
+
+  const exportRequestsCsv = () => {
+    if (filteredRows.length === 0) {
+      toast.error(t("doc_dir_no_rows_export"));
+      return;
+    }
+    try {
+      const headers = [
+        t("student"),
+        t("room"),
+        t("request_type"),
+        t("status"),
+        t("notes"),
+        t("admin_note"),
+        t("created_at"),
+      ];
+      const lines = [
+        headers.map(sanitizeCsvCell).join(","),
+        ...filteredRows.map((r) => {
+          const s = getStudentForDoc(r);
+          const room = s?.roomNumber || s?.room_number || "";
+          return [
+            r.user_name,
+            room,
+            t(r.request_type),
+            t(r.status.toLowerCase()),
+            r.notes || "",
+            r.admin_note || "",
+            r.created_at ? String(r.created_at).slice(0, 10) : "",
+          ]
+            .map(sanitizeCsvCell)
+            .join(",");
+        }),
+      ];
+      const blob = new Blob(["\uFEFF" + lines.join("\r\n")], {
+        type: "text/csv;charset=utf-8;",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `uoh-dorm-document-requests-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(
+        t("doc_dir_csv_downloaded")
+          .replace("{label}", t("doc_staff_tab_requests"))
+          .replace("{count}", String(filteredRows.length)),
+      );
+    } catch {
+      toast.error(t("doc_dir_csv_failed"));
+    }
+  };
+
+  const handleHeaderExportCsv = () => {
+    if (staffTab === "students" && vaultExporterRef.current) {
+      vaultExporterRef.current();
+      return;
+    }
+    exportRequestsCsv();
+  };
 
   return {
     loaded,
@@ -500,28 +765,40 @@ export function useDocumentsPage() {
     setRows,
     openNew,
     setOpenNew,
+    addStudentDocOpen,
+    setAddStudentDocOpen,
     edit,
     setEdit,
     saving,
     setSaving,
+    updatingDocId,
+    quickUpdateStatus,
+    requiresResultFileForDoc,
     searchQuery,
     setSearchQuery,
     filterStatus,
     setFilterStatus,
     filterType,
     setFilterType,
+    requestScope,
+    setRequestScope,
+    activeRequestsTotal,
+    kpiFilter,
+    setKpiFilter,
+    toggleKpiFilter,
+    resetRequestFilters,
+    vaultStatusFilter,
+    setVaultStatusFilter,
+    staffStats,
+    studentStats,
     studentProfile,
     setStudentProfile,
     studentsMap,
     setStudentsMap,
     systemSettings,
     setSystemSettings,
-    togglingWindow,
-    setTogglingWindow,
     openPrintSettings,
     setOpenPrintSettings,
-    expandedDocId,
-    setExpandedDocId,
     printableDoc,
     setPrintableDoc,
     docToEdit,
@@ -535,6 +812,8 @@ export function useDocumentsPage() {
     load,
     loadSystemSettings,
     handleOpenPrintSettings,
+    handleHeaderExportCsv,
+    registerVaultExporter,
     loadStudentProfile,
     patchStudentDocument,
     studentTab,
@@ -551,7 +830,6 @@ export function useDocumentsPage() {
     updateDocumentType,
     deleteDocumentType,
     loadAllStudentsForStaff,
-    toggleTicketWindow,
     submitEdit,
     getStudentForDoc,
     handlePrintDossier,

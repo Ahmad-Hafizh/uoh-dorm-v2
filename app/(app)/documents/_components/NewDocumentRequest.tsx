@@ -34,7 +34,7 @@ export function NewDocumentRequest({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-      <DialogContent className="max-w-xl">
+      <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>{t("new_document_request")}</DialogTitle>
           <DialogDescription className="sr-only">

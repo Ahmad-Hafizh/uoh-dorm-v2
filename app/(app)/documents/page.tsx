@@ -1,26 +1,23 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PrintSettingsDialog } from "@/components/shared/PrintSettingsDialog";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import {
-  FileText,
   CheckCircle2,
-  FolderOpen,
   ClipboardList,
-  Users,
+  CreditCard,
+  FolderOpen,
   Layers,
-  Plus,
+  Users,
 } from "lucide-react";
 import { useDocumentsPage } from "./_lib/useDocumentsPage";
 import { DocumentsHeader } from "./_components/DocumentsHeader";
-import { DocumentsFilters } from "./_components/DocumentsFilters";
-import { DocumentsList } from "./_components/DocumentsList";
-import { UpdateDocumentStatusDialog } from "./_components/UpdateDocumentStatusDialog";
+import { DocumentsKpiRow } from "./_components/DocumentsKpiRow";
+import { DocumentsRequestsWorkspace } from "./_components/DocumentsRequestsWorkspace";
+import { DocumentReviewModal } from "./_components/DocumentReviewModal";
 import { PrintableDossier } from "./_components/PrintableDossier";
 import { EditDocumentRequest } from "./_components/EditDocumentRequest";
 import { DocumentsPageSkeleton } from "./_components/DocumentsPageSkeleton";
@@ -42,13 +39,15 @@ export default function DocumentsPage() {
     staffTab,
     setStaffTab,
     studentsList,
+    documentTypes,
+    studentStats,
     hasCompletedIqomahRenewal,
     t,
     filteredRows,
+    activeRequestsTotal,
     openPrintSettings,
     setOpenPrintSettings,
     setSystemSettings,
-    setOpenNew,
     docToEdit,
     setDocToEdit,
     docToCancel,
@@ -61,40 +60,29 @@ export default function DocumentsPage() {
   } = state;
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-5" data-testid="documents-page">
-      {/* ── Notification Banner: Completed Iqomah Renewal (Student Side) ── */}
+    <div className="w-full space-y-5" data-testid="documents-page">
+      {/* Page Header & Action Controls */}
+      <DocumentsHeader state={state} />
+
+      {/* Student Slim Banner: Completed Iqomah Renewal */}
       {hasCompletedIqomahRenewal && (
         <Alert
           className="rounded-2xl border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-950 shadow-control print:hidden"
           data-testid="iqomah-renewed-alert"
         >
           <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-          <div className="flex-1 space-y-1">
-            <AlertTitle className="font-bold text-emerald-900 text-xs">
+          <div className="flex-1 space-y-0.5">
+            <AlertTitle className="font-semibold text-emerald-900 type-label">
               {t("iqomah_renewed_notification_title")}
             </AlertTitle>
-            <AlertDescription className="text-xs text-emerald-800 leading-relaxed">
+            <AlertDescription className="type-meta text-emerald-800 leading-relaxed">
               {t("iqomah_renewed_notification_desc")}
             </AlertDescription>
-            <div className="pt-1.5">
-              <Button
-                size="sm"
-                variant="pillPrimary"
-                onClick={() => setStudentTab("vault")}
-                className="bg-emerald-700 hover:bg-emerald-800 text-white gap-1.5"
-              >
-                <FolderOpen className="h-3.5 w-3.5" />
-                <span>{t("doc_update_my_docs")}</span>
-              </Button>
-            </div>
           </div>
         </Alert>
       )}
 
-      {/* ── Page Header & Action Controls ──────────────────── */}
-      <DocumentsHeader state={state} />
-
-      {/* ── Error State (Initial Fetch Failed) ─────────────── */}
+      {/* Error State (Initial Fetch Failed) */}
       {loadError ? (
         <ErrorState
           message={loadError}
@@ -103,108 +91,185 @@ export default function DocumentsPage() {
           className="print:hidden"
         />
       ) : !isStaff ? (
-        /* ── Student View: Two-Tab Layout (My Documents | My Requests) ── */
-        <Tabs
-          value={studentTab}
-          onValueChange={(v) => setStudentTab(v as "vault" | "requests")}
-          className="space-y-4 print:hidden"
-        >
-          <TabsList variant="pill">
-            <TabsTrigger value="vault" data-testid="tab-my-documents">
-              <FolderOpen className="h-3.5 w-3.5" />
-              <span>{t("my_documents")}</span>
-            </TabsTrigger>
-            <TabsTrigger value="requests" data-testid="tab-my-requests">
-              <ClipboardList className="h-3.5 w-3.5" />
-              <span>{t("doc_my_requests")}</span>
-              <span className="text-[10px] rounded-full bg-slate-200/80 px-1.5 py-0.5 tabular-nums font-semibold text-slate-700">
-                {filteredRows.length}
-              </span>
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="vault" className="mt-0">
-            <MyOfficialDocumentsCard state={state} />
-          </TabsContent>
-
-          <TabsContent value="requests" className="mt-0 space-y-4">
-            <div className="grid gap-4">
-              {filteredRows.length === 0 ? (
-                <EmptyState
-                  icon={FileText}
-                  title={t("no_data")}
-                  description={t("doc_empty_requests_student")}
-                  action={
-                    <Button
-                      variant="pillPrimary"
-                      onClick={() => setOpenNew(true)}
-                      className="gap-1.5"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>{t("new_document_request")}</span>
-                    </Button>
-                  }
-                />
-              ) : (
-                <DocumentsList state={state} />
-              )}
+        /* Student View: Summary KPIs + Two-Tab Layout (My Documents | My Requests) */
+        <div className="space-y-4 print:hidden">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+            <div className="flex flex-col justify-between rounded-card border border-border bg-white p-4 sm:p-5 shadow-card">
+              <div className="flex items-center gap-2 min-w-0">
+                <FolderOpen className="h-[1.125em] w-[1.125em] shrink-0 text-slate-600" />
+                <span className="truncate text-sm sm:text-base font-semibold text-slate-600">
+                  {t("doc_kpi_student_vault")}
+                </span>
+              </div>
+              <div className="mt-3 flex items-baseline gap-2.5">
+                <span
+                  dir="ltr"
+                  className="type-kpi font-bold tracking-tight text-slate-900 tabular-nums"
+                >
+                  {studentStats.uploadedCore} / {studentStats.totalCore}
+                </span>
+                <span className="type-meta text-slate-500">
+                  {studentStats.missingCore > 0
+                    ? t("doc_kpi_missing_files").replace(
+                        "{count}",
+                        String(studentStats.missingCore),
+                      )
+                    : t("doc_kpi_all_uploaded")}
+                </span>
+              </div>
             </div>
-          </TabsContent>
-        </Tabs>
+
+            <div className="flex flex-col justify-between rounded-card border border-border bg-white p-4 sm:p-5 shadow-card">
+              <div className="flex items-center gap-2 min-w-0">
+                <CreditCard className="h-[1.125em] w-[1.125em] shrink-0 text-slate-600" />
+                <span className="truncate text-sm sm:text-base font-semibold text-slate-600">
+                  {t("doc_kpi_student_iqomah")}
+                </span>
+              </div>
+              <div className="mt-3 flex items-baseline gap-2.5">
+                <span
+                  dir="ltr"
+                  className={`type-kpi font-bold tracking-tight tabular-nums ${
+                    studentStats.iqomahDays !== null && studentStats.iqomahDays <= 30
+                      ? studentStats.iqomahDays < 0
+                        ? "text-rose-600"
+                        : "text-amber-600"
+                      : "text-slate-900"
+                  }`}
+                >
+                  {studentStats.iqomahDays !== null
+                    ? studentStats.iqomahDays < 0
+                      ? t("expired")
+                      : t("doc_dir_days_short").replace("{days}", String(studentStats.iqomahDays))
+                    : "—"}
+                </span>
+                {(studentProfile?.residencyExpiry || studentProfile?.residency_expiry) && (
+                  <span dir="ltr" className="type-meta text-slate-500 tabular-nums">
+                    {String(
+                      studentProfile?.residencyExpiry || studentProfile?.residency_expiry,
+                    ).slice(0, 10)}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setStudentTab("requests")}
+              className="col-span-2 lg:col-span-1 flex flex-col justify-between rounded-card border border-border bg-white p-4 sm:p-5 text-start shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-200/90"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <ClipboardList className="h-[1.125em] w-[1.125em] shrink-0 text-slate-600" />
+                <span className="truncate text-sm sm:text-base font-semibold text-slate-600">
+                  {t("doc_kpi_student_requests")}
+                </span>
+              </div>
+              <div className="mt-3 type-kpi font-bold tracking-tight text-slate-900 tabular-nums">
+                {studentStats.activeRequests}
+              </div>
+            </button>
+          </div>
+
+          <Tabs
+            value={studentTab}
+            onValueChange={(v) => setStudentTab(v as "vault" | "requests")}
+            className="space-y-4"
+          >
+            <TabsList variant="pill" className="w-full sm:w-auto">
+              <TabsTrigger
+                value="vault"
+                data-testid="tab-my-documents"
+                className="flex-1 sm:flex-initial"
+              >
+                <FolderOpen className="h-3.5 w-3.5" />
+                <span>{t("my_documents")}</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="requests"
+                data-testid="tab-my-requests"
+                className="flex-1 sm:flex-initial"
+              >
+                <ClipboardList className="h-3.5 w-3.5" />
+                <span>{t("doc_my_requests")}</span>
+                <span className="rounded-full bg-slate-200/80 px-1.5 py-0.5 type-badge tabular-nums font-semibold text-slate-700">
+                  {filteredRows.length}
+                </span>
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="vault" className="mt-0">
+              <MyOfficialDocumentsCard state={state} />
+            </TabsContent>
+
+            <TabsContent value="requests" className="mt-0">
+              <DocumentsRequestsWorkspace state={state} />
+            </TabsContent>
+          </Tabs>
+        </div>
       ) : (
-        /* ── Admin / Staff 3-Tab Workspace: Requests | Student Documents | Document Types ── */
-        <Tabs
-          value={staffTab}
-          onValueChange={(v) => setStaffTab(v as "requests" | "students" | "types")}
-          className="space-y-4 print:hidden"
-        >
-          <TabsList variant="pill">
-            <TabsTrigger value="requests" data-testid="tab-staff-requests">
-              <ClipboardList className="h-3.5 w-3.5" />
-              <span>{t("doc_staff_tab_requests")}</span>
-              <span className="text-[10px] rounded-full bg-slate-200/80 px-1.5 py-0.5 tabular-nums font-semibold text-slate-700">
-                {filteredRows.length}
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="students" data-testid="tab-staff-student-docs">
-              <Users className="h-3.5 w-3.5" />
-              <span>{t("doc_staff_tab_students")}</span>
-              <span className="text-[10px] rounded-full bg-slate-200/80 px-1.5 py-0.5 tabular-nums font-semibold text-slate-700">
-                {studentsList.length}
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="types" data-testid="tab-staff-doc-types">
-              <Layers className="h-3.5 w-3.5" />
-              <span>{t("doc_staff_tab_types")}</span>
-            </TabsTrigger>
-          </TabsList>
+        /* Admin / Staff v2.1 Operations Workspace: 4 KPIs + 3 Primary Tabs */
+        <>
+          <DocumentsKpiRow state={state} />
 
-          <TabsContent value="requests" className="mt-0 space-y-4">
-            <DocumentsFilters state={state} />
-            <div className="grid gap-4">
-              {filteredRows.length === 0 ? (
-                <EmptyState
-                  icon={FileText}
-                  title={t("no_data")}
-                  description={t("doc_empty_requests_admin")}
-                />
-              ) : (
-                <DocumentsList state={state} />
-              )}
-            </div>
-          </TabsContent>
+          <Tabs
+            value={staffTab}
+            onValueChange={(v) => setStaffTab(v as "requests" | "students" | "types")}
+            className="space-y-4 print:hidden"
+          >
+            <TabsList variant="pill" className="w-full sm:w-auto">
+              <TabsTrigger
+                value="requests"
+                data-testid="tab-staff-requests"
+                className="flex-1 sm:flex-initial"
+              >
+                <ClipboardList className="h-3.5 w-3.5" />
+                <span>{t("doc_staff_tab_requests")}</span>
+                <span className="rounded-full bg-slate-200/80 px-1.5 py-0.5 type-badge tabular-nums font-semibold text-slate-700">
+                  {activeRequestsTotal}
+                </span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="students"
+                data-testid="tab-staff-student-docs"
+                className="flex-1 sm:flex-initial"
+              >
+                <Users className="h-3.5 w-3.5" />
+                <span>{t("doc_staff_tab_students")}</span>
+                <span className="rounded-full bg-slate-200/80 px-1.5 py-0.5 type-badge tabular-nums font-semibold text-slate-700">
+                  {studentsList.length}
+                </span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="types"
+                data-testid="tab-staff-doc-types"
+                className="flex-1 sm:flex-initial"
+              >
+                <Layers className="h-3.5 w-3.5" />
+                <span>{t("doc_staff_tab_types")}</span>
+                {documentTypes.length > 0 && (
+                  <span className="rounded-full bg-slate-200/80 px-1.5 py-0.5 type-badge tabular-nums font-semibold text-slate-700">
+                    {documentTypes.length}
+                  </span>
+                )}
+              </TabsTrigger>
+            </TabsList>
 
-          <TabsContent value="students" className="mt-0">
-            <StudentDocumentsDirectory state={state} />
-          </TabsContent>
+            <TabsContent value="requests" className="mt-0">
+              <DocumentsRequestsWorkspace state={state} />
+            </TabsContent>
 
-          <TabsContent value="types" className="mt-0">
-            <DocumentTypesTab state={state} />
-          </TabsContent>
-        </Tabs>
+            <TabsContent value="students" className="mt-0">
+              <StudentDocumentsDirectory state={state} />
+            </TabsContent>
+
+            <TabsContent value="types" className="mt-0">
+              <DocumentTypesTab state={state} />
+            </TabsContent>
+          </Tabs>
+        </>
       )}
 
-      {/* ── Admin: Shared Global Print Settings Dialog ─────── */}
+      {/* Admin: Shared Global Print Settings Dialog */}
       {isStaff && openPrintSettings && (
         <PrintSettingsDialog
           open={openPrintSettings}
@@ -214,8 +279,8 @@ export default function DocumentsPage() {
         />
       )}
 
-      {/* ── Staff/Admin Status Update Dialog ────────────────── */}
-      <UpdateDocumentStatusDialog state={state} />
+      {/* Staff / Admin Split Review & Dossier Modal */}
+      {isStaff && <DocumentReviewModal state={state} />}
 
       {/* Student: Edit Pending Document Request Dialog */}
       <EditDocumentRequest
@@ -227,7 +292,7 @@ export default function DocumentsPage() {
         onSuccess={() => void load()}
       />
 
-      {/* Student: Cancel Document Request Confirmation Dialog (Shared ConfirmDialog) */}
+      {/* Student: Cancel Document Request Confirmation Dialog */}
       <ConfirmDialog
         open={!!docToCancel}
         onOpenChange={(open) => !open && setDocToCancel(null)}
@@ -236,7 +301,7 @@ export default function DocumentsPage() {
           <div className="space-y-3">
             <p>{t("confirm_cancel_request_desc")}</p>
             {docToCancel && (
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1 text-slate-700">
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 type-meta space-y-1 text-slate-700">
                 <div>
                   <span className="font-semibold">{t("request_type")}:</span>{" "}
                   {t(docToCancel.request_type)}
@@ -258,7 +323,7 @@ export default function DocumentsPage() {
         onConfirm={handleCancelDocument}
       />
 
-      {/* ── Official A4 Printable Dossier Layout (@media print - Admin & Staff only) ── */}
+      {/* Official A4 Printable Dossier Layout (@media print - Admin & Staff only) */}
       <PrintableDossier state={state} />
     </div>
   );
