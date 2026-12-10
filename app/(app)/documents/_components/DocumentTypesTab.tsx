@@ -232,7 +232,7 @@ function CapabilityBadges({ dt, t }: { dt: DocumentTypeItem; t: (key: string) =>
 export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
   const { lang, t, user, documentTypes, createDocumentType, updateDocumentType, deleteDocumentType } =
     state;
-  const isAdmin = user?.role === "admin";
+  const isAdmin = !!user && user.role === "admin";
   const ar = lang === "ar";
   const list = documentTypes.length > 0 ? documentTypes : BUILTIN_PREVIEW;
   const isPreview = documentTypes.length === 0;
