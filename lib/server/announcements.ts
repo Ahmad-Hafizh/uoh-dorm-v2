@@ -42,20 +42,27 @@ export const updateAnnouncementSchema = z.object({
 });
 
 /**
- * Verifies every attached FileRecord ID exists and is an announcement-safe upload kind.
- * Prevents private student documents (passport/iqomah/request files) from ever being
- * exposed to all students via an announcement.
+ * Verifies every newly attached FileRecord ID exists, is tagged as an announcement upload,
+ * and was uploaded by an ADMIN or STAFF user. Prevents private student documents
+ * (passport/iqomah/request files/result letters) from ever being exposed to all students
+ * via an announcement. Already-attached IDs on an edited announcement are preserved.
  */
-export async function assertAttachmentFilesExist(fileIds: string[]) {
+export async function assertAttachmentFilesExist(
+  fileIds: string[],
+  existingAttachmentIds: string[] = [],
+) {
   if (!fileIds.length) return;
-  const unique = [...new Set(fileIds)];
+  const existingSet = new Set(existingAttachmentIds);
+  const newlyAttached = [...new Set(fileIds)].filter((id) => !existingSet.has(id));
+  if (!newlyAttached.length) return;
   const count = await prisma.fileRecord.count({
     where: {
-      id: { in: unique },
-      kind: { in: ["announcement", "announcements", "general"] },
+      id: { in: newlyAttached },
+      kind: { in: ["announcement", "announcements"] },
+      uploadedBy: { is: { role: { in: ["ADMIN", "STAFF"] } } },
     },
   });
-  if (count !== unique.length) {
+  if (count !== newlyAttached.length) {
     throw badRequest("One or more attachment files are invalid or not announcement attachments");
   }
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Upload } from "lucide-react";
+import { Lock, Upload } from "lucide-react";
 import { useI18n } from "@/context/I18nContext";
 import type { AnswerValue, FormField } from "@/lib/forms/fields";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import FileUpload from "@/components/shared/FileUpload";
+import FilePreview from "@/components/shared/FilePreview";
 import { cn } from "@/lib/utils";
 
 const LTR_FIELD_TYPES = new Set(["number", "email", "tel", "date", "time"]);
@@ -31,6 +32,7 @@ export interface FormFieldRendererProps {
   idPrefix: string;
   required?: boolean;
   optionalTag?: boolean;
+  locked?: boolean;
   error?: "required" | "format" | null;
   fileMode: "upload" | "signin_required" | "preview";
 }
@@ -46,6 +48,7 @@ export function FormFieldRenderer({
   idPrefix,
   required = field.required,
   optionalTag = false,
+  locked = false,
   error = null,
   fileMode,
 }: FormFieldRendererProps) {
@@ -58,13 +61,21 @@ export function FormFieldRenderer({
 
   return (
     <div className="grid gap-1.5">
-      <Label htmlFor={inputId} className="text-xs font-semibold text-slate-700 leading-snug">
-        <span>{field.label.trim() || t("form_field_label_placeholder")}</span>
-        {required && <span className="ms-1 text-rose-600">*</span>}
-        {!required && optionalTag && (
-          <span className="ms-1 font-normal text-slate-500">({t("optional")})</span>
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor={inputId} className="text-xs font-semibold text-slate-700 leading-snug">
+          <span>{field.label.trim() || t("form_field_label_placeholder")}</span>
+          {required && <span className="ms-1 text-rose-600">*</span>}
+          {!required && optionalTag && (
+            <span className="ms-1 font-normal text-slate-500">({t("optional")})</span>
+          )}
+        </Label>
+        {locked && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100/90 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+            <Lock className="h-2.5 w-2.5 shrink-0" />
+            <span>{t("form_autofilled_locked")}</span>
+          </span>
         )}
-      </Label>
+      </div>
 
       {field.type === "textarea" ? (
         <Textarea
@@ -76,8 +87,11 @@ export function FormFieldRenderer({
           className="min-h-[92px] bg-white"
         />
       ) : field.type === "select" ? (
-        <Select value={strVal} onValueChange={(v) => onChange(v)}>
-          <SelectTrigger id={inputId} className="bg-white">
+        <Select value={strVal} onValueChange={(v) => onChange(v)} disabled={locked}>
+          <SelectTrigger
+            id={inputId}
+            className={cn("bg-white", locked && "bg-slate-50/90 text-slate-700 cursor-not-allowed")}
+          >
             <SelectValue placeholder={t("dropdown_placeholder")} />
           </SelectTrigger>
           <SelectContent>
@@ -92,31 +106,47 @@ export function FormFieldRenderer({
         <RadioGroup
           value={strVal}
           onValueChange={(v) => onChange(v)}
-          className="space-y-2.5 rounded-lg border border-input bg-white p-3 shadow-control"
+          disabled={locked}
+          className="space-y-2"
         >
           {validOptions.map((opt, idx) => {
             const optId = `${inputId}-opt-${idx}`;
+            const selected = strVal === opt;
             return (
-              <div key={opt} className="flex items-center gap-2.5">
-                <RadioGroupItem value={opt} id={optId} />
-                <Label
-                  htmlFor={optId}
-                  className="cursor-pointer text-sm font-normal text-slate-800"
-                >
-                  {opt}
-                </Label>
-              </div>
+              <Label
+                key={opt}
+                htmlFor={optId}
+                className={cn(
+                  "flex items-center gap-3 rounded-xl border px-3.5 py-3 text-sm transition-colors",
+                  locked ? "cursor-not-allowed opacity-85" : "cursor-pointer",
+                  selected
+                    ? "border-primary bg-blue-50/70 font-semibold text-slate-900"
+                    : "border-slate-200 bg-white font-normal text-slate-800 hover:bg-slate-50/70",
+                )}
+              >
+                <RadioGroupItem value={opt} id={optId} disabled={locked} />
+                <span className="leading-snug">{opt}</span>
+              </Label>
             );
           })}
         </RadioGroup>
       ) : field.type === "multi_choice" ? (
-        <div className="space-y-2.5 rounded-lg border border-input bg-white p-3 shadow-control">
+        <div className="space-y-2">
           {validOptions.map((opt, idx) => {
             const arr = Array.isArray(value) ? value : [];
             const checked = arr.includes(opt);
             const optId = `${inputId}-opt-${idx}`;
             return (
-              <div key={opt} className="flex items-center gap-2.5">
+              <Label
+                key={opt}
+                htmlFor={optId}
+                className={cn(
+                  "flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-sm transition-colors",
+                  checked
+                    ? "border-primary bg-blue-50/70 font-semibold text-slate-900"
+                    : "border-slate-200 bg-white font-normal text-slate-800 hover:bg-slate-50/70",
+                )}
+              >
                 <Checkbox
                   id={optId}
                   checked={checked}
@@ -124,18 +154,17 @@ export function FormFieldRenderer({
                     onChange(c ? [...arr, opt] : arr.filter((x) => x !== opt))
                   }
                 />
-                <Label
-                  htmlFor={optId}
-                  className="cursor-pointer text-sm font-normal text-slate-800"
-                >
-                  {opt}
-                </Label>
-              </div>
+                <span className="leading-snug">{opt}</span>
+              </Label>
             );
           })}
         </div>
       ) : field.type === "file" ? (
-        fileMode === "upload" ? (
+        locked && strVal ? (
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2">
+            <FilePreview fileId={strVal} />
+          </div>
+        ) : fileMode === "upload" ? (
           <div className="rounded-lg border border-input bg-white p-2.5 shadow-control">
             <FileUpload
               kind="form"
@@ -184,9 +213,14 @@ export function FormFieldRenderer({
           }
           dir={isLtr ? "ltr" : "auto"}
           required={required}
+          disabled={locked}
           value={strVal}
           onChange={(e) => onChange(e.target.value)}
-          className={cn("bg-white text-start", isTabular && "tabular-nums")}
+          className={cn(
+            "bg-white text-start",
+            isTabular && "tabular-nums",
+            locked && "bg-slate-50/90 text-slate-700 font-medium cursor-not-allowed opacity-100",
+          )}
         />
       )}
 

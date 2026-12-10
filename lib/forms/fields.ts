@@ -16,12 +16,35 @@ export const CUSTOM_FIELD_TYPES = [
 
 export type FieldType = (typeof CUSTOM_FIELD_TYPES)[number];
 
+export const PROFILE_FIELD_KEYS = [
+  "full_name",
+  "arabic_name",
+  "email",
+  "phone",
+  "nationality",
+  "program",
+  "academic_year",
+  "room_number",
+  "residence_status",
+  "address",
+  "arrival_date",
+  "passport_number",
+  "passport_expiry",
+  "passport_file",
+  "iqomah_number",
+  "iqomah_expiry",
+  "iqomah_file",
+] as const;
+
+export type ProfileFieldKey = (typeof PROFILE_FIELD_KEYS)[number];
+
 export type FormField = {
   id: string;
   label: string;
   type: FieldType;
   required: boolean;
   options?: string[];
+  profileKey?: ProfileFieldKey;
 };
 
 export type AnswerValue = string | string[];
@@ -58,6 +81,16 @@ export function cleanFieldConfig(input: unknown): FormField[] | null {
     if (!label || label.length > 120 || !CUSTOM_FIELD_TYPES.includes(type)) return null;
 
     const field: FormField = { id, label, type, required: f.required === true };
+
+    if (f.profileKey !== undefined && f.profileKey !== null && f.profileKey !== "") {
+      if (
+        typeof f.profileKey !== "string" ||
+        !(PROFILE_FIELD_KEYS as readonly string[]).includes(f.profileKey)
+      ) {
+        return null;
+      }
+      field.profileKey = f.profileKey as ProfileFieldKey;
+    }
 
     if (hasChoices(type)) {
       if (!Array.isArray(f.options)) return null;

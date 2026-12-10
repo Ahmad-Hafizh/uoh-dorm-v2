@@ -227,90 +227,38 @@ export function NonRespondersTab({
 
   if (loading) {
     return (
-      <Card className="space-y-3 p-5" role="status" aria-busy="true" aria-label={t("loading")}>
-        <Skeleton className="h-9 w-full max-w-sm rounded-lg" />
-        <Skeleton className="h-10 w-full rounded-lg" />
-        <Skeleton className="h-10 w-full rounded-lg" />
-        <Skeleton className="h-10 w-full rounded-lg" />
-      </Card>
+      <div
+        className="space-y-3 rounded-card border border-border bg-white p-5 shadow-card"
+        role="status"
+        aria-busy="true"
+        aria-label={t("loading")}
+      >
+        <Skeleton className="h-9 w-full max-w-sm rounded-full" />
+        <Skeleton className="h-10 w-full rounded-xl" />
+        <Skeleton className="h-10 w-full rounded-xl" />
+        <Skeleton className="h-10 w-full rounded-xl" />
+      </div>
     );
   }
 
   if (nonResponders.length === 0) {
     return (
-      <EmptyState
-        icon={<CheckCircle2 className="h-5 w-5 text-emerald-600" />}
-        title={t("all_students_responded")}
-      />
+      <div className="rounded-card border border-border bg-white p-6 shadow-card">
+        <EmptyState
+          icon={<CheckCircle2 className="h-5 w-5 text-emerald-600" />}
+          title={t("all_students_responded")}
+        />
+      </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      {/* Toolbar */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <div className="relative w-full sm:w-64 sm:flex-1 sm:max-w-md">
-          <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <Input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t("search_non_responders")}
-            className="rounded-full border-slate-200 bg-white ps-9 shadow-control"
-            data-testid="search-non-responders-input"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="pillSecondary"
-            onClick={() => setShowEditor((prev) => !prev)}
-            className={
-              showEditor
-                ? "border-primary/40 bg-blue-50 text-primary hover:bg-blue-100/70"
-                : undefined
-            }
-            data-testid="edit-reminder-message-btn"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-            <span>{t("edit_reminder_message")}</span>
-          </Button>
-
-          <Button
-            type="button"
-            variant="pillSecondary"
-            onClick={handleCopyGroupReminder}
-            disabled={filtered.length === 0}
-            className="border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/80"
-            data-testid="copy-group-reminder-btn"
-          >
-            <ClipboardCopy className="h-3.5 w-3.5" />
-            <span className="tabular-nums">
-              {t("copy_group_reminder")} ({filtered.length})
-            </span>
-          </Button>
-
-          <Button
-            type="button"
-            variant="pillSecondary"
-            onClick={handleCopyPhones}
-            disabled={validPhoneCount === 0}
-            data-testid="copy-phones-btn"
-          >
-            <Phone className="h-3.5 w-3.5" />
-            <span className="tabular-nums">
-              {t("copy_numbers")} ({validPhoneCount})
-            </span>
-          </Button>
-        </div>
-      </div>
-
       {/* Collapsible Template Editor */}
       {showEditor && (
         <Card
           dir={dir}
-          className="space-y-3 p-4 sm:p-5 text-start"
+          className="space-y-3 rounded-card border-border bg-white p-4 sm:p-5 text-start shadow-card"
           data-testid="reminder-template-editor"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
@@ -388,20 +336,87 @@ export function NonRespondersTab({
         </Card>
       )}
 
-      {/* Non-Responders Table */}
-      <Card className="overflow-hidden">
-        <div className="max-h-[60dvh] overflow-y-auto">
-          <Table className="min-w-[680px] tabular-nums">
+      {/* Unified v2.1 Workspace Card: Toolbar + Non-Responders Table */}
+      <div className="rounded-card border border-border bg-white shadow-card overflow-hidden">
+        {/* Toolbar inside Card */}
+        <div className="flex flex-col gap-2.5 border-b border-slate-100 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:px-5">
+          <div className="relative w-full sm:max-w-xs sm:flex-1">
+            <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t("search_non_responders")}
+              className="w-full rounded-full border-transparent bg-slate-100/80 ps-9 shadow-none focus-visible:border-slate-200 focus-visible:bg-white"
+              data-testid="search-non-responders-input"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 sm:ms-auto">
+            <Button
+              type="button"
+              variant="pillSecondary"
+              size="sm"
+              onClick={() => setShowEditor((prev) => !prev)}
+              className={
+                showEditor
+                  ? "border-primary/40 bg-blue-50 text-primary hover:bg-blue-100/70"
+                  : undefined
+              }
+              data-testid="edit-reminder-message-btn"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              <span>{t("edit_reminder_message")}</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="pillSecondary"
+              size="sm"
+              onClick={handleCopyGroupReminder}
+              disabled={filtered.length === 0}
+              className="border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/80"
+              data-testid="copy-group-reminder-btn"
+            >
+              <ClipboardCopy className="h-3.5 w-3.5" />
+              <span className="tabular-nums">
+                {t("copy_group_reminder")} ({filtered.length})
+              </span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="pillSecondary"
+              size="sm"
+              onClick={handleCopyPhones}
+              disabled={validPhoneCount === 0}
+              data-testid="copy-phones-btn"
+            >
+              <Phone className="h-3.5 w-3.5" />
+              <span className="tabular-nums">
+                {t("copy_numbers")} ({validPhoneCount})
+              </span>
+            </Button>
+          </div>
+        </div>
+
+        <div className="max-h-[60dvh] overflow-auto">
+          <Table className="min-w-[660px] tabular-nums">
             <TableHeader>
-              <TableRow>
-                <TableHead className="sticky top-0 z-[1] w-12 bg-slate-50">#</TableHead>
-                <TableHead className="sticky top-0 z-[1] bg-slate-50">
+              <TableRow className="bg-slate-50/80 hover:bg-slate-50/80">
+                <TableHead className="sticky top-0 z-[1] ps-5 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   {t("university_id")}
                 </TableHead>
-                <TableHead className="sticky top-0 z-[1] bg-slate-50">{t("full_name")}</TableHead>
-                <TableHead className="sticky top-0 z-[1] bg-slate-50">{t("room")}</TableHead>
-                <TableHead className="sticky top-0 z-[1] bg-slate-50">{t("phone")}</TableHead>
-                <TableHead className="sticky top-0 z-[1] bg-slate-50 text-end">
+                <TableHead className="sticky top-0 z-[1] bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  {t("full_name")}
+                </TableHead>
+                <TableHead className="sticky top-0 z-[1] bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  {t("room")}
+                </TableHead>
+                <TableHead className="sticky top-0 z-[1] bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  {t("phone")}
+                </TableHead>
+                <TableHead className="sticky top-0 z-[1] pe-5 bg-slate-50 text-end text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   {t("actions")}
                 </TableHead>
               </TableRow>
@@ -409,43 +424,47 @@ export function NonRespondersTab({
             <TableBody>
               {filtered.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-10 text-center text-sm text-slate-500">
+                  <TableCell colSpan={5} className="py-10 text-center text-sm text-slate-500">
                     {t("no_data")}
                   </TableCell>
                 </TableRow>
               ) : (
-                filtered.map((s, idx) => {
+                filtered.map((s) => {
                   const waUrl = buildWhatsAppUrl(s.phone, renderPersonalMessage(s));
                   return (
-                    <TableRow key={s.id}>
-                      <TableCell className="whitespace-nowrap text-slate-500">{idx + 1}</TableCell>
+                    <TableRow key={s.id} className="hover:bg-slate-50/70">
                       <TableCell
                         dir="ltr"
-                        className="whitespace-nowrap font-mono font-semibold text-slate-900"
+                        className="ps-5 whitespace-nowrap font-mono text-[13px] font-semibold text-slate-900"
                       >
                         {s.universityId || "—"}
                       </TableCell>
                       <TableCell className="whitespace-nowrap">
-                        <div className="font-medium text-slate-900">{displayNameOf(s)}</div>
+                        <div className="text-[13px] font-semibold text-slate-900">
+                          {displayNameOf(s)}
+                        </div>
                         {lang === "ar" && s.nameAr && s.nameEn && s.nameEn !== s.nameAr ? (
-                          <div className="text-[11px] text-slate-500">{s.nameEn}</div>
+                          <div className="text-xs text-slate-500">{s.nameEn}</div>
                         ) : lang === "en" && s.nameAr && s.nameAr !== s.nameEn ? (
-                          <div className="text-[11px] text-slate-500">{s.nameAr}</div>
+                          <div className="text-[14px] font-medium text-slate-500">{s.nameAr}</div>
                         ) : null}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap text-slate-700">
+                      <TableCell className="whitespace-nowrap text-[13px] font-medium text-slate-700">
                         {s.roomNumber || "—"}
                       </TableCell>
-                      <TableCell dir="ltr" className="whitespace-nowrap font-mono text-slate-700">
+                      <TableCell
+                        dir="ltr"
+                        className="whitespace-nowrap font-mono text-xs text-slate-600"
+                      >
                         {s.phone || "—"}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap text-end">
+                      <TableCell className="pe-5 whitespace-nowrap text-end">
                         {waUrl ? (
                           <Button
                             size="sm"
                             variant="pillSecondary"
                             asChild
-                            className="border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                            className="border-emerald-200 bg-emerald-50/80 text-emerald-700 hover:bg-emerald-100/80 hover:text-emerald-800"
                             data-testid={`remind-wa-${s.id}`}
                           >
                             <a href={waUrl} target="_blank" rel="noopener noreferrer">
@@ -464,7 +483,7 @@ export function NonRespondersTab({
             </TableBody>
           </Table>
         </div>
-      </Card>
+      </div>
     </div>
   );
 }
