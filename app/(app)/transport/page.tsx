@@ -31,6 +31,7 @@ import { CampusOverridesTab } from "./_components/CampusOverridesTab";
 import { AcademicTermsTab } from "./_components/AcademicTermsTab";
 import { WaveDrilldownSheet } from "./_components/WaveDrilldownSheet";
 import { StudentScheduleInspectDialog } from "./_components/StudentScheduleInspectDialog";
+import { CalendarTransportSuggestionsBanner } from "./_components/CalendarTransportSuggestionsBanner";
 
 function TransportPageInner() {
   const state = useTransportPage();
@@ -174,6 +175,13 @@ function TransportPageInner() {
           </div>
         )}
       </div>
+
+      {/* Academic Calendar 1-Click Transport Suggestions */}
+      <CalendarTransportSuggestionsBanner
+        isAdmin={state.isAdmin}
+        activeOperationalMode={state.activeOperationalMode}
+        onApplied={() => state.reload()}
+      />
 
       {/* Calm Break / Holiday Mode Banner */}
       {isBreakMode && (

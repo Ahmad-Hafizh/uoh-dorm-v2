@@ -57,6 +57,7 @@ model User {
   handledPermissions        Permission[]                  @relation("HandledPermissions")
   createdCampusOverrides    CampusDayOverride[]           @relation("CreatedCampusOverrides")
   createdExamMasterEntries  ExamMasterEntry[]             @relation("CreatedExamMasterEntries")
+  createdCalendarEvents     AcademicCalendarEvent[]       @relation("CreatedAcademicCalendarEvents")
 
   @@unique([email])
   @@map("user")
@@ -292,8 +293,9 @@ model Form {
   createdById String?
   createdBy   User?   @relation("CreatedForms", fields: [createdById], references: [id], onDelete: SetNull)
 
-  submissions   FormSubmission[]
-  announcements Announcement[]
+  submissions    FormSubmission[]
+  announcements  Announcement[]
+  calendarEvents AcademicCalendarEvent[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -583,6 +585,7 @@ model AcademicTerm {
   busCheckins       StudentBusCheckin[]
   examMasterEntries ExamMasterEntry[]
   examOverrides     StudentExamOverride[]
+  calendarEvents    AcademicCalendarEvent[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -898,6 +901,61 @@ model StudentExamOverride {
   @@unique([studentId, termId, normalizedCourseCode])
   @@index([termId, examDate])
   @@map("student_exam_override")
+}
+
+// ─── Academic Calendar (Kaldik / التقويم الأكاديمي) ──────────────
+
+enum AcademicCalendarCategory {
+  HOLIDAY
+  DEADLINE
+  EXAM_PERIOD
+  MILESTONE
+  DORM_EVENT
+}
+
+enum CalendarTransportAction {
+  NONE
+  SUSPEND_DAY
+  ENABLE_EXAM_MODE
+  ENABLE_BREAK_MODE
+  RESUME_REGULAR
+}
+
+model AcademicCalendarEvent {
+  id                       String                   @id @default(uuid())
+  academicYear             String
+  termId                   String?
+  term                     AcademicTerm?            @relation(fields: [termId], references: [id], onDelete: SetNull)
+  dedupKey                 String
+  category                 AcademicCalendarCategory
+  titleEn                  String
+  titleAr                  String
+  descriptionEn            String?
+  descriptionAr            String?
+  location                 String?
+  startDate                DateTime                 @db.Date
+  endDate                  DateTime                 @db.Date
+  resumeDate               DateTime?                @db.Date
+  hijriLabel               String?
+  suggestedTransportAction CalendarTransportAction  @default(NONE)
+  linkedFormId             String?
+  linkedForm               Form?                    @relation(fields: [linkedFormId], references: [id], onDelete: SetNull)
+  actionUrl                String?
+  actionLabelEn            String?
+  actionLabelAr            String?
+  isPublished              Boolean                  @default(true)
+  createdById              String?
+  createdBy                User?                    @relation("CreatedAcademicCalendarEvents", fields: [createdById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([academicYear, dedupKey])
+  @@index([startDate, endDate])
+  @@index([academicYear, category])
+  @@index([termId])
+  @@index([linkedFormId])
+  @@map("academic_calendar_event")
 }
 
 // ─── Pluggable file storage metadata & system print settings ─────

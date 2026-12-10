@@ -13,6 +13,7 @@ import {
   resolveExamTripsForDate,
 } from "@/lib/schedule/exam-validation";
 import { resolveStudentExamSchedule } from "@/lib/server/exams";
+import { loadCalendarHighlightsForBoard } from "@/lib/server/calendar";
 import { toCampusOverrideDto } from "@/lib/server/schedules";
 import {
   ensureDefaultTransportSetup,
@@ -127,42 +128,49 @@ export const GET = handle(async () => {
   const shouldLoadStudentSchedule = isStudent && Boolean(activeTerm);
   const shouldLoadBoardContext = showBusSchedule || enableBusCheckin;
 
-  const [studentSchedule, overrides, myCheckinRows, studentExamSummary] = await Promise.all([
-    shouldLoadStudentSchedule && activeTerm
-      ? prisma.studentSchedule.findUnique({
-          where: {
-            studentId_termId: {
+  const [studentSchedule, overrides, myCheckinRows, studentExamSummary, calendarHighlights] =
+    await Promise.all([
+      shouldLoadStudentSchedule && activeTerm
+        ? prisma.studentSchedule.findUnique({
+            where: {
+              studentId_termId: {
+                studentId: session.user.id,
+                termId: activeTerm.id,
+              },
+            },
+            select: { needsTransport: true },
+          })
+        : Promise.resolve(null),
+      shouldLoadBoardContext && activeTerm
+        ? prisma.campusDayOverride.findMany({
+            where: {
+              termId: activeTerm.id,
+              date: { in: [todayRange.dateOnlyUtc, tomorrowRange.dateOnlyUtc] },
+            },
+            include: { createdBy: { select: { id: true, name: true } } },
+            orderBy: [{ date: "asc" }, { createdAt: "asc" }],
+          })
+        : Promise.resolve([]),
+      isStudent && enableBusCheckin && activeTerm
+        ? prisma.studentBusCheckin.findMany({
+            where: {
               studentId: session.user.id,
               termId: activeTerm.id,
+              date: { in: [todayRange.dateOnlyUtc, tomorrowRange.dateOnlyUtc] },
             },
-          },
-          select: { needsTransport: true },
-        })
-      : Promise.resolve(null),
-    shouldLoadBoardContext && activeTerm
-      ? prisma.campusDayOverride.findMany({
-          where: {
-            termId: activeTerm.id,
-            date: { in: [todayRange.dateOnlyUtc, tomorrowRange.dateOnlyUtc] },
-          },
-          include: { createdBy: { select: { id: true, name: true } } },
-          orderBy: [{ date: "asc" }, { createdAt: "asc" }],
-        })
-      : Promise.resolve([]),
-    isStudent && enableBusCheckin && activeTerm
-      ? prisma.studentBusCheckin.findMany({
-          where: {
-            studentId: session.user.id,
-            termId: activeTerm.id,
-            date: { in: [todayRange.dateOnlyUtc, tomorrowRange.dateOnlyUtc] },
-          },
-          orderBy: { date: "asc" },
-        })
-      : Promise.resolve([]),
-    isStudent && !isBreakMode && activeTerm
-      ? resolveStudentExamSchedule(session.user.id, activeTerm.id)
-      : Promise.resolve(null),
-  ]);
+            orderBy: { date: "asc" },
+          })
+        : Promise.resolve([]),
+      isStudent && !isBreakMode && activeTerm
+        ? resolveStudentExamSchedule(session.user.id, activeTerm.id)
+        : Promise.resolve(null),
+      loadCalendarHighlightsForBoard({
+        todayDate,
+        isBreakMode,
+        isStudent,
+        userId: session.user.id,
+      }),
+    ]);
 
   const studentNeedsTransport = isStudent ? Boolean(studentSchedule?.needsTransport) : false;
 
@@ -250,6 +258,7 @@ export const GET = handle(async () => {
       tomorrowOverrides: shouldLoadBoardContext ? tomorrowOverrides : [],
       myCheckins: myCheckinRows.map(toStudentBusCheckinDto),
       nextExam: isBreakMode && isStudent ? null : (studentExamSummary?.nextExam ?? null),
+      calendarHighlights,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

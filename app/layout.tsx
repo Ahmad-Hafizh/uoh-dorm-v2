@@ -4,14 +4,16 @@ import "./globals.css";
 import Providers from "./providers";
 
 const ibmPlexArabic = IBM_Plex_Sans_Arabic({
-  variable: "--font-ibm-plex-arabic",
+  variable: "--font-ibm-plex-sans-arabic",
   subsets: ["arabic"],
   weight: ["400", "500", "600", "700"],
+  display: "swap",
 });
 const ibmPlexSans = IBM_Plex_Sans({
-  variable: "--font-ibm-plex",
+  variable: "--font-ibm-plex-sans",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
+  display: "swap",
   adjustFontFallback: false,
 });
 

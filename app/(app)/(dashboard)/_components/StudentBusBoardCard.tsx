@@ -34,6 +34,18 @@ import type {
   TransportZoneDto,
 } from "@/lib/server/transport-config";
 import type { CampusDayOverrideDto } from "../../schedule/_lib/types";
+import type {
+  AcademicCalendarEventDto,
+  TransportBoardCalendarHighlights,
+} from "@/lib/server/calendar";
+import {
+  CATEGORY_LABEL_KEY,
+  CATEGORY_STYLE,
+  formatActiveClosesIn,
+  formatEventCountdown,
+  formatGregorianShortRange,
+  formatResumeCountdown,
+} from "../../calendar/_lib/calendar-ui";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -75,6 +87,7 @@ interface TransportBoardResponse {
   tomorrowOverrides: CampusDayOverrideDto[];
   myCheckins: StudentBusCheckinDto[];
   nextExam?: ResolvedStudentExamItem | null;
+  calendarHighlights?: TransportBoardCalendarHighlights;
 }
 
 function diffIsoDays(fromIso: string, toIso: string): number {
@@ -180,8 +193,104 @@ export function StudentBusBoardCard() {
   const activeMode = board.activeMode ?? board.config.activeMode ?? "REGULAR";
   const isBreakMode = activeMode === "BREAK";
   const isExamMode = activeMode === "EXAM";
+  const upcomingCalendarEvents: AcademicCalendarEventDto[] =
+    board.calendarHighlights?.upcomingCalendarEvents ?? [];
+  const activeBreakEvent = board.calendarHighlights?.activeBreakEvent ?? null;
 
-  // BREAK Mode: hide Next Final Exam, bus board, and 1-tap check-in; show calm holiday banner ONLY if Admin set a breakNotice
+  const renderUpcomingCalendarCard = () => {
+    if (upcomingCalendarEvents.length === 0) return null;
+
+    return (
+      <section
+        className="rounded-[20px] border border-border bg-white p-4 sm:p-5 shadow-card space-y-3"
+        data-testid="student-upcoming-calendar-card"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-blue-50 text-primary">
+              <CalendarDays className="h-4 w-4" />
+            </div>
+            <h2 className="type-section-title font-bold text-slate-900 truncate">
+              {t("cal_dash_upcoming_title")}
+            </h2>
+          </div>
+
+          <Button
+            asChild
+            size="sm"
+            variant="pillSecondary"
+            className="gap-1.5 shrink-0"
+            data-testid="dash-open-calendar-link"
+          >
+            <Link href="/calendar">
+              <span>{t("cal_dash_open_calendar")}</span>
+              <ArrowRight className="h-3.5 w-3.5 rtl-flip" />
+            </Link>
+          </Button>
+        </div>
+
+        <div className="divide-y divide-slate-100">
+          {upcomingCalendarEvents.slice(0, 3).map((ev) => {
+            const title = lang === "ar" ? ev.titleAr || ev.titleEn : ev.titleEn || ev.titleAr;
+            const catStyle = CATEGORY_STYLE[ev.category];
+            const dateText = formatGregorianShortRange(ev.startDate, ev.endDate, lang);
+            const hijriText = lang === "ar" ? ev.hijriRangeAr : ev.hijriRangeEn;
+            const countdownLabel =
+              ev.status === "ACTIVE"
+                ? formatActiveClosesIn(ev.daysUntilEnd, lang, t)
+                : formatEventCountdown(ev.daysUntilStart, lang, t);
+
+            return (
+              <div
+                key={ev.id}
+                className="flex flex-col gap-2 py-3 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0 space-y-1 text-start">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={cn(
+                        "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+                        catStyle.badge,
+                      )}
+                    >
+                      {t(CATEGORY_LABEL_KEY[ev.category])}
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                      {countdownLabel}
+                    </span>
+                  </div>
+                  <p className="text-sm font-bold text-slate-900 truncate">{title}</p>
+                  <p className="text-xs text-slate-500 tabular-nums">
+                    {dateText} · {hijriText}
+                  </p>
+                </div>
+
+                {ev.linkedFormId && (
+                  <div className="shrink-0 self-start sm:self-center">
+                    {ev.hasSubmittedLinkedForm ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>{t("cal_registered_badge")}</span>
+                      </span>
+                    ) : (
+                      <Button asChild size="sm" variant="pillPrimary" className="gap-1.5">
+                        <Link href={`/f/${ev.linkedFormId}`}>
+                          <span>{t("cal_register_now")}</span>
+                          <ArrowRight className="h-3.5 w-3.5 rtl-flip" />
+                        </Link>
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  };
+
+  // BREAK Mode: hide Next Final Exam, bus board, and 1-tap check-in; show calm holiday banner + auto-countdown + upcoming calendar card
   if (isBreakMode) {
     const breakNoticeText =
       lang === "ar"
@@ -194,29 +303,55 @@ export function StudentBusBoardCard() {
           board.config.breakNoticeEn ||
           board.config.breakNoticeAr;
 
-    if (!breakNoticeText || !breakNoticeText.trim()) {
+    const resumeDate = activeBreakEvent?.effectiveResumeDate ?? activeBreakEvent?.resumeDate ?? null;
+    const daysUntilResume =
+      resumeDate ? diffIsoDays(board.todayDate, resumeDate) : null;
+    const resumeCountdownText =
+      resumeDate && daysUntilResume !== null && daysUntilResume >= 0
+        ? formatResumeCountdown(resumeDate, daysUntilResume, lang, t)
+        : null;
+
+    const hasBreakBanner = Boolean((breakNoticeText && breakNoticeText.trim()) || resumeCountdownText);
+    const upcomingCard = renderUpcomingCalendarCard();
+
+    if (!hasBreakBanner && !upcomingCard) {
       return null;
     }
 
     return (
-      <section
-        className="rounded-[20px] border border-slate-200/90 bg-white p-4 sm:p-5 shadow-card"
-        data-testid="student-break-notice-card"
-      >
-        <div className="flex items-start gap-3 text-start">
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600">
-            <Palmtree className="h-4.5 w-4.5" />
-          </div>
-          <div className="min-w-0 space-y-1">
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
-              {t("dash_break_banner_title")}
-            </p>
-            <p className="text-sm font-medium leading-relaxed text-slate-800 whitespace-pre-line">
-              {breakNoticeText.trim()}
-            </p>
-          </div>
-        </div>
-      </section>
+      <div className="space-y-4">
+        {hasBreakBanner && (
+          <section
+            className="rounded-[20px] border border-slate-200/90 bg-white p-4 sm:p-5 shadow-card"
+            data-testid="student-break-notice-card"
+          >
+            <div className="flex items-start gap-3 text-start">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600">
+                <Palmtree className="h-4.5 w-4.5" />
+              </div>
+              <div className="min-w-0 space-y-1.5">
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                  {t("dash_break_banner_title")}
+                </p>
+                {breakNoticeText && breakNoticeText.trim() && (
+                  <p className="text-sm font-medium leading-relaxed text-slate-800 whitespace-pre-line">
+                    {breakNoticeText.trim()}
+                  </p>
+                )}
+                {resumeCountdownText && (
+                  <div className="pt-0.5" data-testid="student-break-resume-countdown">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 tabular-nums">
+                      <CalendarDays className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                      <span>{resumeCountdownText}</span>
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+        {upcomingCard}
+      </div>
     );
   }
 
@@ -231,9 +366,9 @@ export function StudentBusBoardCard() {
         (daysUntilNextExam !== null && daysUntilNextExam >= 0 && daysUntilNextExam <= 7)),
   );
 
-  // State 1: Schedule hidden AND check-in unavailable AND no upcoming next exam -> render 0 DOM
+  // State 1: Schedule hidden AND check-in unavailable AND no upcoming next exam -> render only Upcoming Calendar if present
   if (!board.showBusSchedule && !canCheckin && !showNextExamCard) {
-    return null;
+    return renderUpcomingCalendarCard();
   }
 
   const renderNextExamCard = () => {
@@ -940,6 +1075,7 @@ export function StudentBusBoardCard() {
         </div>
       )}
     </section>
+    {renderUpcomingCalendarCard()}
     </div>
   );
 }
