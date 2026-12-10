@@ -62,7 +62,7 @@ export function ManualEntryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg rounded-2xl">
+      <DialogContent className="max-w-lg rounded-card">
         <DialogHeader className="pe-8">
           <DialogTitle className="text-slate-900">{t("form_manual_entry")}</DialogTitle>
           <DialogDescription>{t("form_manual_entry_desc")}</DialogDescription>
@@ -97,16 +97,21 @@ export function ManualEntryDialog({
             />
           ))}
 
-          <DialogFooter className="pt-2">
+          <DialogFooter className="border-t border-slate-100 pt-3">
             <Button
               type="button"
-              variant="outline"
+              variant="pillSecondary"
               onClick={() => onOpenChange(false)}
               className="w-full sm:w-auto"
             >
               {t("cancel")}
             </Button>
-            <Button type="submit" disabled={saving} className="w-full sm:w-auto">
+            <Button
+              type="submit"
+              variant="pillPrimary"
+              disabled={saving}
+              className="w-full sm:w-auto gap-1.5"
+            >
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>{t("save")}</span>
             </Button>

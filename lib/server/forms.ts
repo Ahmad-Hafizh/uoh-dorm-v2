@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import prisma from "@/lib/prisma";
 import type { Form, FormSubmission } from "@/prisma/generated/prisma/client";
 import { fieldsOf, type AnswerValue } from "@/lib/forms/fields";
+import type { StudentPrefillProfile } from "@/lib/forms/prefill";
 import { DEFAULT_RADIUS, radiusOf } from "@/lib/forms/geo";
 import { scheduleState } from "@/lib/forms/schedule";
 import { formatUniversityId } from "@/lib/university-id";
@@ -76,6 +77,71 @@ export async function resolveDormStudent(universityId: string): Promise<StudentS
         ? s.roomNumber ?? null
         : s.address ?? null,
     studentProgram: s.program?.nameEn ?? s.program?.nameAr ?? null,
+  };
+}
+
+/**
+ * Loads the signed-in student's own profile snapshot for auto-filling and locking
+ * identity/profile custom fields on /f/[id]. Strictly scoped to `userId`.
+ */
+export async function resolveStudentPrefillProfile(
+  userId: string,
+): Promise<StudentPrefillProfile | null> {
+  const user = await prisma.user.findFirst({
+    where: {
+      id: userId,
+      role: "STUDENT",
+      OR: [{ banned: false }, { banned: null }],
+      student: { isNot: null },
+    },
+    include: {
+      student: {
+        include: {
+          program: { select: { nameEn: true, nameAr: true } },
+          documents: {
+            where: {
+              isCurrent: true,
+              documentType: { code: { in: ["PASSPORT", "RESIDENCY"] } },
+            },
+            select: {
+              number: true,
+              expiresAt: true,
+              fileId: true,
+              documentType: { select: { code: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!user || !user.student || !user.universityId) return null;
+  const s = user.student;
+
+  const passportDoc = s.documents.find((d) => d.documentType?.code === "PASSPORT") ?? null;
+  const residencyDoc = s.documents.find((d) => d.documentType?.code === "RESIDENCY") ?? null;
+  const toIsoDate = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+
+  return {
+    universityId: user.universityId,
+    name: user.name,
+    arabicName: s.arabicName ?? null,
+    email: user.email ?? null,
+    phone: s.phone ?? null,
+    nationality: s.nationality ?? null,
+    program: s.program?.nameEn ?? null,
+    programAr: s.program?.nameAr ?? null,
+    academicYear: s.academicYear ?? null,
+    residenceStatus: s.residenceStatus ?? null,
+    room: s.roomNumber ?? null,
+    address: s.address ?? null,
+    arrivalDate: toIsoDate(s.arrivalDate),
+    passportNumber: passportDoc?.number ?? null,
+    passportExpiry: toIsoDate(passportDoc?.expiresAt),
+    passportFileId: passportDoc?.fileId ?? null,
+    iqomahNumber: residencyDoc?.number ?? null,
+    iqomahExpiry: toIsoDate(residencyDoc?.expiresAt),
+    iqomahFileId: residencyDoc?.fileId ?? null,
   };
 }
 
@@ -304,12 +370,14 @@ function isTransientDbError(error: unknown): boolean {
   return false;
 }
 
-/** Public form DTO: never exposes internal lat/lng coordinates or unpublished draft content. */
+/** Public form DTO: never exposes internal lat/lng coordinates, draft content, or unused student PII. */
 export function toPublicFormDto(
   form: Form,
   opts?: {
     submissionCount?: number;
     mySubmission?: { id: string; answers: Record<string, AnswerValue>; submittedAt: string } | null;
+    myUniversityId?: string | null;
+    lockedAnswers?: Record<string, string>;
   },
 ) {
   const submissionCount = opts?.submissionCount ?? 0;
@@ -329,6 +397,8 @@ export function toPublicFormDto(
     isFull,
     allowEditResponse: form.useLocation ? false : form.allowEditResponse,
     mySubmission: opts?.mySubmission ?? null,
+    myUniversityId: opts?.myUniversityId ?? null,
+    lockedAnswers: opts?.lockedAnswers ?? {},
     fields: form.draft ? [] : fieldsOf(form),
   };
 }

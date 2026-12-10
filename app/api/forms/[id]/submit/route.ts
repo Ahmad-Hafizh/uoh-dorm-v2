@@ -2,18 +2,25 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { handle, readJson, requireRole } from "@/lib/server/http";
+import { handle, PASSWORD_CHANGE_REQUIRED, readJson, requireRole } from "@/lib/server/http";
 import {
   findPublicForm,
   insertFormSubmission,
   resolveDormStudent,
+  resolveStudentPrefillProfile,
   withTransientRetry,
 } from "@/lib/server/forms";
 import { assertFilesOwnedBy } from "@/lib/server/documents";
 import { deviceFor } from "@/lib/server/device";
-import { checkPosition } from "@/lib/forms/geo";
+import { checkPosition, publicGeoFacts, radiusOf } from "@/lib/forms/geo";
 import { scheduleState } from "@/lib/forms/schedule";
-import { cleanSubmission, extractFileAnswerIds, fieldsOf } from "@/lib/forms/fields";
+import {
+  cleanSubmission,
+  cleanSubmittedUniversityId,
+  extractFileAnswerIds,
+  fieldsOf,
+} from "@/lib/forms/fields";
+import { resolveLockedProfileAnswers } from "@/lib/forms/prefill";
 import { normalizeUniversityId } from "@/lib/university-id";
 import type { Prisma } from "@/prisma/generated/prisma/client";
 
@@ -84,11 +91,62 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
     return NextResponse.json({ code: sch.state, at: sch.at, detail: "Form is not currently open" }, { status: 403 });
   }
 
-  // Validate University ID + custom field answers.
+  // If the caller is signed in as a STUDENT, validate live DB session (bypassing cookie cache),
+  // respect mustChangePassword quarantine, and enforce their own University ID + locked profile fields.
+  const hasCookie = Boolean(req.headers.get("cookie"));
+  const session = hasCookie
+    ? await auth.api
+        .getSession({ headers: req.headers, query: { disableCookieCache: true } })
+        .catch(() => null)
+    : null;
+  if (session?.user?.mustChangePassword) {
+    return NextResponse.json({ detail: PASSWORD_CHANGE_REQUIRED }, { status: 403 });
+  }
   const customFields = fieldsOf(form);
+  let effectiveUniversityId: unknown = body.universityId;
+  let effectiveAnswers: unknown = body.answers;
+  const serverLockedFileIds = new Set<string>();
+
+  if (session?.user && session.user.role === "STUDENT") {
+    const ownId = session.user.username ? normalizeUniversityId(session.user.username) : null;
+    if (ownId && typeof body.universityId === "string" && body.universityId.trim()) {
+      const submittedNorm = cleanSubmittedUniversityId(body.universityId);
+      if (!submittedNorm || submittedNorm !== ownId) {
+        return NextResponse.json(
+          {
+            code: "invalid",
+            field: "universityId",
+            problem: "format",
+            detail: "Signed-in students can only submit using their own University ID",
+          },
+          { status: 403 },
+        );
+      }
+    }
+    if (ownId) {
+      effectiveUniversityId = ownId;
+    }
+
+    const myProfile = await resolveStudentPrefillProfile(session.user.id);
+    if (myProfile) {
+      const lockedProfileAnswers = resolveLockedProfileAnswers(customFields, myProfile);
+      for (const f of customFields) {
+        if (f.type === "file" && lockedProfileAnswers[f.id]) {
+          serverLockedFileIds.add(lockedProfileAnswers[f.id]);
+        }
+      }
+      const rawAns =
+        body.answers && typeof body.answers === "object" && !Array.isArray(body.answers)
+          ? (body.answers as Record<string, unknown>)
+          : {};
+      effectiveAnswers = { ...rawAns, ...lockedProfileAnswers };
+    }
+  }
+
+  // Validate University ID + custom field answers.
   const cleaned = cleanSubmission(customFields, {
-    universityId: body.universityId,
-    answers: body.answers,
+    universityId: effectiveUniversityId,
+    answers: effectiveAnswers,
   });
   if ("field" in cleaned) {
     return NextResponse.json(
@@ -102,33 +160,18 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
     );
   }
 
-  // If the caller is signed in as a STUDENT, require their submitted ID to match their own account.
-  const session = await auth.api.getSession({ headers: req.headers }).catch(() => null);
-  if (session?.user && session.user.role === "STUDENT") {
-    const ownId = session.user.username ? normalizeUniversityId(session.user.username) : null;
-    if (ownId && ownId !== cleaned.universityId) {
-      return NextResponse.json(
-        {
-          code: "invalid",
-          field: "universityId",
-          problem: "format",
-          detail: "Signed-in students can only submit using their own University ID",
-        },
-        { status: 403 },
-      );
-    }
-  }
-
   // Verify ownership for any uploaded file answers (file uploads require an authenticated session).
+  // Server-injected vault files (e.g. passport/iqomah from the student's own StudentDocument) are trusted.
   const fileIds = extractFileAnswerIds(customFields, cleaned.answers);
-  if (fileIds.length > 0) {
+  const userUploadedFileIds = fileIds.filter((fid) => !serverLockedFileIds.has(fid));
+  if (userUploadedFileIds.length > 0) {
     if (!session?.user) {
       return NextResponse.json(
         { code: "authRequired", detail: "Sign in to submit file attachments" },
         { status: 401 },
       );
     }
-    await assertFilesOwnedBy(fileIds, session.user.id, session.user.role !== "STUDENT");
+    await assertFilesOwnedBy(userUploadedFileIds, session.user.id, session.user.role !== "STUDENT");
   }
 
   // Check existing device cookie before DB student lookup to block probing from already-used devices.
@@ -154,10 +197,11 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
     if (form.latitude === null || form.longitude === null) {
       return NextResponse.json({ code: "notConfigured", detail: "Location is not configured" }, { status: 409 });
     }
+    const r = radiusOf(form);
     const geo = checkPosition(point, {
       latitude: form.latitude,
       longitude: form.longitude,
-      radius: form.radius,
+      radius: r,
     });
     if (!geo.ok) {
       if (geo.reason === "invalid") {
@@ -166,8 +210,7 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
       return NextResponse.json(
         {
           code: geo.reason,
-          distance: geo.distance,
-          accuracy: geo.accuracy,
+          ...publicGeoFacts(geo, r),
           detail: geo.reason === "weakSignal" ? "Weak GPS signal" : "Outside check-in area",
         },
         { status: 400 },
@@ -257,9 +300,17 @@ export const PATCH = handle(async (req: Request, ctx: Ctx) => {
   }
 
   const customFields = fieldsOf(form);
+  const myProfile = await resolveStudentPrefillProfile(session.user.id);
+  const lockedProfileAnswers = myProfile
+    ? resolveLockedProfileAnswers(customFields, myProfile)
+    : {};
+  const rawPatchAnswers =
+    body.answers && typeof body.answers === "object" && !Array.isArray(body.answers)
+      ? (body.answers as Record<string, unknown>)
+      : {};
   const cleaned = cleanSubmission(customFields, {
     universityId: existing.universityId,
-    answers: body.answers,
+    answers: { ...rawPatchAnswers, ...lockedProfileAnswers },
   });
   if ("field" in cleaned) {
     return NextResponse.json(
@@ -273,9 +324,16 @@ export const PATCH = handle(async (req: Request, ctx: Ctx) => {
     );
   }
 
+  const patchLockedFileIds = new Set<string>();
+  for (const f of customFields) {
+    if (f.type === "file" && lockedProfileAnswers[f.id]) {
+      patchLockedFileIds.add(lockedProfileAnswers[f.id]);
+    }
+  }
   const fileIds = extractFileAnswerIds(customFields, cleaned.answers);
-  if (fileIds.length > 0) {
-    await assertFilesOwnedBy(fileIds, session.user.id, false);
+  const patchUserFileIds = fileIds.filter((fid) => !patchLockedFileIds.has(fid));
+  if (patchUserFileIds.length > 0) {
+    await assertFilesOwnedBy(patchUserFileIds, session.user.id, false);
   }
 
   await prisma.formSubmission.update({

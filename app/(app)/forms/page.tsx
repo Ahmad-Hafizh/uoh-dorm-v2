@@ -14,24 +14,38 @@ import { ShareQrDialog } from "./_components/ShareQrDialog";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
-import { PageHeader } from "@/components/shared/PageHeader";
+import { FilterPopover } from "@/components/shared/FilterPopover";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  ArrowRight,
   Check,
   ClipboardList,
-  ExternalLink,
+  Clock,
   MapPin,
   Pencil,
   Plus,
   Search,
   Trash2,
+  X,
 } from "lucide-react";
 
-type Filter = "all" | FormLifecycleStatus;
+type AdminFilter = "all" | FormLifecycleStatus;
+type StudentFilter = "all" | "open" | "submitted";
+
+const DATE_LOCALE: Record<string, string> = {
+  ar: "ar-SA-u-ca-gregory",
+  en: "en-US",
+};
 
 export default function FormsPage() {
   const { t, lang } = useI18n();
@@ -47,7 +61,8 @@ export default function FormsPage() {
   const [reloadTick, setReloadTick] = useState(0);
 
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [adminFilter, setAdminFilter] = useState<AdminFilter>("all");
+  const [studentFilter, setStudentFilter] = useState<StudentFilter>("all");
   const [sharing, setSharing] = useState<AdminFormDto | null>(null);
   const [deleting, setDeleting] = useState<AdminFormDto | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -103,15 +118,50 @@ export default function FormsPage() {
     setReloadTick((n) => n + 1);
   }, []);
 
+  const adminCounts = useMemo(() => {
+    const counts = { all: adminForms.length, published: 0, draft: 0, closed: 0, scheduled: 0 };
+    for (const f of adminForms) {
+      const st = formStatus(f);
+      counts[st] += 1;
+    }
+    return counts;
+  }, [adminForms]);
+
   const filteredAdminForms = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
     return adminForms.filter((f) => {
       const st = formStatus(f);
-      if (filter !== "all" && st !== filter) return false;
+      if (adminFilter !== "all" && st !== adminFilter) return false;
       if (q && !f.title.toLocaleLowerCase().includes(q)) return false;
       return true;
     });
-  }, [adminForms, filter, query]);
+  }, [adminForms, adminFilter, query]);
+
+  const studentCounts = useMemo(() => {
+    let open = 0;
+    let submitted = 0;
+    for (const f of studentForms) {
+      if (f.schedule.state === "open") open += 1;
+      if (f.mySubmitted) submitted += 1;
+    }
+    return { all: studentForms.length, open, submitted };
+  }, [studentForms]);
+
+  const filteredStudentForms = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase();
+    return studentForms.filter((f) => {
+      if (studentFilter === "open" && f.schedule.state !== "open") return false;
+      if (studentFilter === "submitted" && !f.mySubmitted) return false;
+      if (
+        q &&
+        !f.title.toLocaleLowerCase().includes(q) &&
+        !(f.description ?? "").toLocaleLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [studentForms, studentFilter, query]);
 
   async function handleDelete() {
     if (!deleting) return;
@@ -131,89 +181,163 @@ export default function FormsPage() {
   if (user === null) return <FormsPageSkeleton />;
   if (!loaded && loadError) {
     return (
-      <div className="mx-auto max-w-[1200px] space-y-5" data-testid="forms-page">
-        <PageHeader
-          title={t("forms")}
-          subtitle={isStaff ? t("form_subtitle_admin") : t("form_subtitle_student")}
-        />
+      <div className="w-full space-y-5" data-testid="forms-page">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <h1 className="type-page-title font-bold tracking-tight text-slate-900">{t("forms")}</h1>
+        </div>
         <ErrorState message={loadError} onRetry={handleRetry} retrying={retrying} />
       </div>
     );
   }
   if (!loaded) return <FormsPageSkeleton />;
 
-  const filters: [Filter, string][] = [
-    ["all", t("all")],
-    ["published", t("form_published")],
-    ["draft", t("form_draft")],
-    ["closed", t("form_closed")],
-  ];
-
+  const locale = DATE_LOCALE[lang] ?? "en-US";
   const formatDate = (iso: string) =>
-    new Date(iso).toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US", {
+    new Date(iso).toLocaleDateString(locale, {
       year: "numeric",
-      month: "numeric",
+      month: "short",
       day: "numeric",
     });
 
+  const formatShortDate = (iso: string) =>
+    new Date(iso).toLocaleDateString(locale, {
+      month: "short",
+      day: "numeric",
+    });
+
+  const adminFilterTabs: [AdminFilter, string, number][] = [
+    ["all", t("all"), adminCounts.all],
+    ["published", t("form_published"), adminCounts.published],
+    ["draft", t("form_draft"), adminCounts.draft],
+    ["closed", t("form_closed"), adminCounts.closed],
+  ];
+
+  const studentFilterTabs: [StudentFilter, string, number][] = [
+    ["all", t("all"), studentCounts.all],
+    ["open", t("form_filter_open"), studentCounts.open],
+    ["submitted", t("submitted"), studentCounts.submitted],
+  ];
+
+  const hasAdminFilters = query.trim().length > 0 || adminFilter !== "all";
+  const hasStudentFilters = query.trim().length > 0 || studentFilter !== "all";
+
   return (
-    <div className="mx-auto max-w-[1200px] space-y-5" data-testid="forms-page">
-      <PageHeader
-        title={t("forms")}
-        subtitle={isStaff ? t("form_subtitle_admin") : t("form_subtitle_student")}
-        actions={
-          isStaff ? (
-            <Button asChild variant="pillPrimary" data-testid="new-form-btn">
-              <Link href="/forms/new">
-                <Plus className="h-3.5 w-3.5" />
-                <span>{t("new_form")}</span>
-              </Link>
-            </Button>
-          ) : undefined
-        }
-      />
+    <div className="w-full space-y-5" data-testid="forms-page">
+      {/* Minimal v2.1 Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+        <h1 className="type-page-title font-bold tracking-tight text-slate-900">{t("forms")}</h1>
+
+        {isStaff && (
+          <Button asChild variant="pillPrimary" className="gap-1.5" data-testid="new-form-btn">
+            <Link href="/forms/new">
+              <Plus className="h-3.5 w-3.5" />
+              <span className="sm:hidden">{t("form_new_short")}</span>
+              <span className="hidden sm:inline">{t("new_form")}</span>
+            </Link>
+          </Button>
+        )}
+      </div>
 
       {isStaff ? (
         <>
-          {/* Search & status filter bar */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            <div className="relative w-full sm:max-w-sm">
+          {/* Unified Toolbar Card (Desktop Pill Tabs + Mobile FilterPopover) */}
+          <div className="flex items-center gap-2.5 sm:gap-3 rounded-2xl border border-border bg-white p-3 sm:px-4 shadow-card">
+            <div className="relative flex-1 min-w-0 sm:max-w-sm">
               <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t("form_search_placeholder")}
-                className="rounded-full border-slate-200 bg-white ps-9 shadow-control"
+                className="w-full rounded-full border-transparent bg-slate-100/80 ps-9 pe-9 shadow-none focus-visible:border-slate-200 focus-visible:bg-white"
               />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label={t("clear_filters")}
+                  className="absolute end-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
 
-            <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>
-              <TabsList variant="pill">
-                {filters.map(([key, label]) => (
-                  <TabsTrigger key={key} value={key}>
-                    {label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
+            {/* Desktop Pill Status Tabs with counts */}
+            <div className="hidden sm:block sm:ms-auto">
+              <Tabs value={adminFilter} onValueChange={(v) => setAdminFilter(v as AdminFilter)}>
+                <TabsList variant="pill">
+                  {adminFilterTabs.map(([key, label, count]) => (
+                    <TabsTrigger key={key} value={key} className="gap-1.5">
+                      <span>{label}</span>
+                      <span dir="ltr" className="text-[11px] opacity-65 tabular-nums">
+                        {count}
+                      </span>
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </div>
+
+            {/* Mobile FilterPopover (zero tab wrapping) */}
+            <div className="shrink-0 sm:hidden">
+              <FilterPopover
+                activeCount={adminFilter !== "all" ? 1 : 0}
+                onReset={() => setAdminFilter("all")}
+                testId="forms-mobile-filter"
+              >
+                <div className="space-y-1.5">
+                  <label className="type-label font-medium text-slate-600 block">
+                    {t("status")}
+                  </label>
+                  <Select
+                    value={adminFilter}
+                    onValueChange={(v) => setAdminFilter(v as AdminFilter)}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {adminFilterTabs.map(([key, label, count]) => (
+                        <SelectItem key={key} value={key}>
+                          {label} ({count})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </FilterPopover>
+            </div>
           </div>
 
           {filteredAdminForms.length === 0 ? (
-            <EmptyState
-              icon={ClipboardList}
-              title={t("no_data")}
-              action={
-                adminForms.length === 0 ? (
-                  <Button asChild variant="pillPrimary">
-                    <Link href="/forms/new">
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>{t("new_form")}</span>
-                    </Link>
-                  </Button>
-                ) : undefined
-              }
-            />
+            <div className="rounded-card border border-border bg-white p-6 shadow-card">
+              <EmptyState
+                icon={ClipboardList}
+                title={t("no_data")}
+                action={
+                  hasAdminFilters ? (
+                    <Button
+                      type="button"
+                      variant="pillSecondary"
+                      onClick={() => {
+                        setQuery("");
+                        setAdminFilter("all");
+                      }}
+                    >
+                      {t("clear_filters")}
+                    </Button>
+                  ) : adminForms.length === 0 ? (
+                    <Button asChild variant="pillPrimary" className="gap-1.5">
+                      <Link href="/forms/new">
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>{t("new_form")}</span>
+                      </Link>
+                    </Button>
+                  ) : undefined
+                }
+              />
+            </div>
           ) : (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {filteredAdminForms.map((f) => {
@@ -221,38 +345,90 @@ export default function FormsPage() {
                 const summaryParts = [
                   t("university_id"),
                   ...f.fields.slice(0, 2).map((x) => x.label),
-                  ...(f.useLocation ? [t("form_location_short")] : []),
                 ];
+                const quotaPct =
+                  f.maxResponses && f.maxResponses > 0
+                    ? Math.min(100, Math.round((f.submissionCount / f.maxResponses) * 100))
+                    : null;
+                const barTone =
+                  st === "closed"
+                    ? "bg-slate-400"
+                    : quotaPct !== null && quotaPct >= 90
+                      ? "bg-amber-500"
+                      : "bg-emerald-500";
+
                 return (
-                  <Card
+                  <div
                     key={f.id}
-                    className="flex flex-col justify-between gap-4 p-4 sm:p-5 transition-colors hover:border-slate-200/90"
+                    className="flex flex-col justify-between gap-4 rounded-card border border-border bg-white p-4 sm:p-5 shadow-card transition-colors hover:border-slate-300/80"
                   >
-                    <div className="space-y-1.5">
+                    <div className="space-y-2.5">
+                      {/* Title + Dot StatusBadge */}
                       <div className="flex items-start justify-between gap-3">
-                        <h2 className="text-base font-bold tracking-tight text-slate-900 leading-snug line-clamp-1">
+                        <h2 className="type-body sm:text-[15.5px] font-bold tracking-tight text-slate-900 leading-snug line-clamp-1">
                           {f.title}
                         </h2>
-                        <StatusBadge status={st} />
+                        <StatusBadge
+                          status={st}
+                          tone={st === "draft" ? "warning" : undefined}
+                          dot
+                          className="shrink-0"
+                        />
                       </div>
-                      <p className="text-xs text-slate-500 line-clamp-1">
+
+                      {/* Fields summary */}
+                      <p className="type-meta text-slate-500 line-clamp-1">
                         {summaryParts.join(lang === "ar" ? "، " : ", ")}
                       </p>
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-slate-500 tabular-nums">
-                        <span dir="ltr">{formatDate(f.createdAt)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          <span dir="ltr" className="tabular-nums">
-                            {f.maxResponses != null
-                              ? `${f.submissionCount} / ${f.maxResponses}`
-                              : f.submissionCount}
-                          </span>{" "}
-                          {t("responses_count")}
-                        </span>
+
+                      {/* Date · Responses + GPS chip */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5 type-meta font-medium text-slate-500 tabular-nums">
+                          <span dir="ltr">{formatDate(f.createdAt)}</span>
+                          <span className="text-slate-300" aria-hidden="true">
+                            ·
+                          </span>
+                          <span className="font-semibold text-slate-700">
+                            <span dir="ltr" className="tabular-nums">
+                              {f.maxResponses != null
+                                ? `${f.submissionCount} / ${f.maxResponses}`
+                                : f.submissionCount}
+                            </span>{" "}
+                            {t("responses_count")}
+                          </span>
+                        </div>
+
+                        {f.useLocation && (
+                          <span
+                            dir="ltr"
+                            className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 tabular-nums"
+                          >
+                            <MapPin className="h-3 w-3 shrink-0" />
+                            <span>
+                              {f.radius}
+                              {t("form_meter_unit")}
+                            </span>
+                          </span>
+                        )}
                       </div>
+
+                      {/* Subtle Quota Progress Bar or Unlimited Label */}
+                      {quotaPct !== null ? (
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className={`h-full rounded-full transition-all ${barTone}`}
+                            style={{ width: `${quotaPct}%` }}
+                          />
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-slate-400">
+                          {t("form_unlimited_responses")}
+                        </p>
+                      )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 border-t border-dashed border-slate-200 pt-3">
+                    {/* Clean Action Footer */}
+                    <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3.5">
                       <Button asChild variant="pillSecondary" size="sm">
                         <Link href={`/forms/${f.id}`}>{t("form_manage")}</Link>
                       </Button>
@@ -261,10 +437,12 @@ export default function FormsPage() {
                       </Button>
                       <Button
                         type="button"
-                        variant="pillPrimary"
+                        variant={st === "closed" ? "secondary" : "pillPrimary"}
+                        shape="pill"
                         size="sm"
                         disabled={st === "closed"}
                         onClick={() => setSharing(f)}
+                        className={st === "closed" ? "text-slate-400" : undefined}
                       >
                         {t("form_share_native")}
                       </Button>
@@ -277,13 +455,13 @@ export default function FormsPage() {
                           onClick={() => setDeleting(f)}
                           aria-label={t("delete")}
                           title={t("delete")}
-                          className="ms-auto text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          className="ms-auto h-8 w-8 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       )}
                     </div>
-                  </Card>
+                  </div>
                 );
               })}
             </div>
@@ -313,12 +491,102 @@ export default function FormsPage() {
         </>
       ) : (
         /* Student View */
-        <div>
-          {studentForms.length === 0 ? (
-            <EmptyState icon={ClipboardList} title={t("no_data")} />
+        <>
+          {/* Student Unified Toolbar Card */}
+          <div className="flex items-center gap-2.5 sm:gap-3 rounded-2xl border border-border bg-white p-3 sm:px-4 shadow-card">
+            <div className="relative flex-1 min-w-0 sm:max-w-sm">
+              <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t("form_search_placeholder")}
+                className="w-full rounded-full border-transparent bg-slate-100/80 ps-9 pe-9 shadow-none focus-visible:border-slate-200 focus-visible:bg-white"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label={t("clear_filters")}
+                  className="absolute end-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="hidden sm:block sm:ms-auto">
+              <Tabs
+                value={studentFilter}
+                onValueChange={(v) => setStudentFilter(v as StudentFilter)}
+              >
+                <TabsList variant="pill">
+                  {studentFilterTabs.map(([key, label, count]) => (
+                    <TabsTrigger key={key} value={key} className="gap-1.5">
+                      <span>{label}</span>
+                      <span dir="ltr" className="text-[11px] opacity-65 tabular-nums">
+                        {count}
+                      </span>
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </div>
+
+            <div className="shrink-0 sm:hidden">
+              <FilterPopover
+                activeCount={studentFilter !== "all" ? 1 : 0}
+                onReset={() => setStudentFilter("all")}
+                testId="forms-student-mobile-filter"
+              >
+                <div className="space-y-1.5">
+                  <label className="type-label font-medium text-slate-600 block">
+                    {t("status")}
+                  </label>
+                  <Select
+                    value={studentFilter}
+                    onValueChange={(v) => setStudentFilter(v as StudentFilter)}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {studentFilterTabs.map(([key, label, count]) => (
+                        <SelectItem key={key} value={key}>
+                          {label} ({count})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </FilterPopover>
+            </div>
+          </div>
+
+          {filteredStudentForms.length === 0 ? (
+            <div className="rounded-card border border-border bg-white p-6 shadow-card">
+              <EmptyState
+                icon={ClipboardList}
+                title={t("no_data")}
+                action={
+                  hasStudentFilters ? (
+                    <Button
+                      type="button"
+                      variant="pillSecondary"
+                      onClick={() => {
+                        setQuery("");
+                        setStudentFilter("all");
+                      }}
+                    >
+                      {t("clear_filters")}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            </div>
           ) : (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {studentForms.map((f) => {
+              {filteredStudentForms.map((f) => {
                 const st: FormLifecycleStatus =
                   f.schedule.state === "open"
                     ? "published"
@@ -328,55 +596,86 @@ export default function FormsPage() {
                 const canFill = st === "published" && !f.mySubmitted && !f.isFull;
                 const canEdit =
                   st === "published" && f.mySubmitted && f.allowEditResponse && !f.useLocation;
+                const questionCount = (f.fieldCount ?? 0) + 1;
+
                 return (
-                  <Card
+                  <div
                     key={f.id}
-                    className="flex flex-col justify-between gap-4 p-4 sm:p-5 transition-colors hover:border-slate-200/90"
+                    className="flex flex-col justify-between gap-4 rounded-card border border-border bg-white p-4 sm:p-5 shadow-card transition-colors hover:border-slate-300/80"
                   >
-                    <div className="space-y-1.5">
+                    <div className="space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
-                        <h2 className="text-base font-bold tracking-tight text-slate-900 leading-snug">
+                        <h2 className="type-body sm:text-[15.5px] font-bold tracking-tight text-slate-900 leading-snug">
                           {f.title}
                         </h2>
-                        <StatusBadge status={st} />
+                        <StatusBadge
+                          status={st}
+                          label={st === "published" ? t("form_filter_open") : undefined}
+                          dot
+                          className="shrink-0"
+                        />
                       </div>
+
                       {f.description && (
-                        <p className="text-xs text-slate-500 line-clamp-2">{f.description}</p>
+                        <p className="type-meta text-slate-500 line-clamp-2 leading-relaxed">
+                          {f.description}
+                        </p>
                       )}
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        {f.mySubmitted && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
-                            <Check className="h-3 w-3" />
-                            <span>{t("submitted")}</span>
-                          </span>
-                        )}
-                        {f.isFull && !f.mySubmitted && (
-                          <StatusBadge tone="destructive" label={t("form_quota_full_badge")} />
-                        )}
-                        {f.useLocation && (
-                          <span
-                            dir="ltr"
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 tabular-nums"
-                          >
-                            <MapPin className="h-3 w-3" />
+
+                      {(f.mySubmitted || (f.isFull && !f.mySubmitted) || f.useLocation) && (
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          {f.mySubmitted && (
+                            <StatusBadge tone="info" label={t("submitted")} dot />
+                          )}
+                          {f.isFull && !f.mySubmitted && (
+                            <StatusBadge
+                              tone="destructive"
+                              label={t("form_quota_full_badge")}
+                              dot
+                            />
+                          )}
+                          {f.useLocation && (
+                            <span
+                              dir="ltr"
+                              className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 tabular-nums"
+                            >
+                              <MapPin className="h-3 w-3 shrink-0 text-slate-500" />
+                              <span>
+                                {f.radius}
+                                {t("form_meter_unit")}
+                              </span>
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-slate-400 tabular-nums">
+                        {f.closesAt && (
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="h-3 w-3 shrink-0" />
                             <span>
-                              {f.radius} {t("form_meter_unit")}
+                              {t("closes_at_label")}{" "}
+                              <span dir="ltr">{formatShortDate(f.closesAt)}</span>
                             </span>
                           </span>
                         )}
+                        {f.closesAt && <span aria-hidden="true">·</span>}
+                        <span>
+                          {questionCount} {t("questions_count_label")}
+                        </span>
                       </div>
                     </div>
 
-                    <div className="border-t border-dashed border-slate-200 pt-3">
+                    <div className="border-t border-slate-100 pt-3.5">
                       {canFill ? (
-                        <Button asChild variant="pillPrimary" className="w-full">
+                        <Button asChild variant="pillPrimary" className="w-full gap-1.5">
                           <Link href={`/f/${f.id}`}>
-                            <ExternalLink className="h-3.5 w-3.5 rtl-flip" />
-                            <span>{t("fill_form")}</span>
+                            <span>{t("fill_out_form")}</span>
+                            <ArrowRight className="h-3.5 w-3.5 rtl-flip" />
                           </Link>
                         </Button>
                       ) : canEdit ? (
-                        <Button asChild variant="pillSecondary" className="w-full">
+                        <Button asChild variant="pillSecondary" className="w-full gap-1.5">
                           <Link href={`/f/${f.id}`}>
                             <Pencil className="h-3.5 w-3.5" />
                             <span>{t("form_edit_response_btn")}</span>
@@ -388,22 +687,25 @@ export default function FormsPage() {
                           variant="secondary"
                           shape="pill"
                           disabled
-                          className="w-full text-xs font-semibold text-slate-500"
+                          className="w-full gap-1.5 text-xs font-semibold text-slate-500"
                         >
-                          {f.mySubmitted
-                            ? t("submitted")
-                            : f.isFull
-                              ? t("form_quota_full_badge")
-                              : t("form_closed")}
+                          {f.mySubmitted && <Check className="h-3.5 w-3.5" />}
+                          <span>
+                            {f.mySubmitted
+                              ? t("submitted")
+                              : f.isFull
+                                ? t("form_quota_full_badge")
+                                : t("form_closed")}
+                          </span>
                         </Button>
                       )}
                     </div>
-                  </Card>
+                  </div>
                 );
               })}
             </div>
           )}
-        </div>
+        </>
       )}
     </div>
   );

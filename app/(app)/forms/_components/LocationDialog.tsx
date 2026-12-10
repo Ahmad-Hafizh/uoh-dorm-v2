@@ -168,7 +168,7 @@ export function LocationDialog({
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-w-2xl rounded-2xl p-4 sm:p-6">
+      <DialogContent className="max-w-2xl rounded-card p-4 sm:p-6">
         <DialogHeader className="pe-8">
           <DialogTitle className="text-slate-900">{heading}</DialogTitle>
           <DialogDescription>{t("form_loc_set_desc")}</DialogDescription>
@@ -214,7 +214,12 @@ export function LocationDialog({
               <span>{t("form_pick_location")}</span>
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={back} className="w-full sm:w-auto">
+              <Button
+                type="button"
+                variant="pillSecondary"
+                onClick={back}
+                className="w-full sm:w-auto"
+              >
                 {t("cancel")}
               </Button>
             </DialogFooter>
@@ -270,20 +275,30 @@ export function LocationDialog({
             )}
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <Button type="button" variant="outline" onClick={startCoords} className="w-full">
+              <Button
+                type="button"
+                variant="pillSecondary"
+                onClick={startCoords}
+                className="w-full gap-1.5"
+              >
                 <Keyboard className="h-4 w-4" />
                 <span>{t("form_loc_input_coords")}</span>
               </Button>
               <Button
                 type="button"
-                variant="outline"
+                variant="pillSecondary"
                 onClick={() => setStep("map")}
-                className="w-full"
+                className="w-full gap-1.5"
               >
                 <MapIcon className="h-4 w-4" />
                 <span>{t("form_loc_choose_map")}</span>
               </Button>
-              <Button type="button" variant="default" onClick={useGps} className="w-full">
+              <Button
+                type="button"
+                variant="pillPrimary"
+                onClick={useGps}
+                className="w-full gap-1.5"
+              >
                 <Crosshair className="h-4 w-4" />
                 <span>{t("use_current_location")}</span>
               </Button>
@@ -364,13 +379,18 @@ export function LocationDialog({
               />
             )}
 
-            <DialogFooter className="pt-1">
-              <Button type="button" variant="outline" onClick={back} className="w-full sm:w-auto">
+            <DialogFooter className="border-t border-slate-100 pt-3">
+              <Button
+                type="button"
+                variant="pillSecondary"
+                onClick={back}
+                className="w-full sm:w-auto"
+              >
                 {t("form_loc_choose_another")}
               </Button>
               <Button
                 type="button"
-                variant="default"
+                variant="pillPrimary"
                 onClick={finish}
                 disabled={savePlace && !placeName.trim()}
                 className="w-full sm:w-auto"

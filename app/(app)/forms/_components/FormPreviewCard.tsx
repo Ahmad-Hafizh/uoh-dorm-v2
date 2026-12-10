@@ -60,7 +60,7 @@ export function FormPreviewCard({
         <AlertDescription className="text-xs font-medium">{t("form_preview_notice")}</AlertDescription>
       </Alert>
 
-      <Card className="space-y-5 p-4 sm:p-6">
+      <Card className="space-y-5 rounded-card border-border bg-white p-5 sm:p-6 shadow-card">
         <div className="space-y-1.5">
           <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
             {title.trim() || t("form_title")}
