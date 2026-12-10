@@ -6,7 +6,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
-  FileUp,
   Loader2,
   Upload,
   XCircle,
@@ -46,9 +45,8 @@ type ServerSkip = {
  * again and skips any that are already registered.
  */
 export function StudentsImportDialog({ state }: { state: StudentsPageState }) {
-  const { t, load } = state;
+  const { t, load, importModalOpen: open, setImportModalOpen: setOpen } = state;
   const fileInput = useRef<HTMLInputElement>(null);
-  const [open, setOpen] = useState(false);
   const [fileName, setFileName] = useState("");
   const [parsed, setParsed] = useState<ImportResult | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -133,26 +131,23 @@ export function StudentsImportDialog({ state }: { state: StudentsPageState }) {
   };
 
   return (
-    <>
-      <Button
-        variant="pillSecondary"
-        className="gap-1.5"
-        onClick={() => {
-          reset();
-          setOpen(true);
-        }}
-        data-testid="import-students-btn"
-      >
-        <FileUp className="h-3.5 w-3.5 text-slate-500" />
-        <span>{t("students_import_csv")}</span>
-      </Button>
-
-      <Dialog open={open} onOpenChange={(o) => !importing && setOpen(o)}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{t("students_import_title")}</DialogTitle>
-            <DialogDescription>{t("students_import_desc")}</DialogDescription>
-          </DialogHeader>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (importing) return;
+        if (!next) reset();
+        setOpen(next);
+      }}
+    >
+      <DialogContent size="xl">
+        <DialogHeader>
+          <DialogTitle className="type-section-title font-bold text-slate-900">
+            {t("students_import_title")}
+          </DialogTitle>
+          <DialogDescription className="type-meta text-slate-500">
+            {t("students_import_desc")}
+          </DialogDescription>
+        </DialogHeader>
 
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -286,7 +281,6 @@ export function StudentsImportDialog({ state }: { state: StudentsPageState }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
   );
 }
 

@@ -28,7 +28,7 @@ export function ProgramFormDialog({ state }: { state: StudentsPageState }) {
 
   return (
     <Dialog open={programFormOpen} onOpenChange={(next) => !savingProgram && setProgramFormOpen(next)}>
-      <DialogContent className="max-w-md">
+      <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>{editingProgram ? t("edit_program") : t("add_program")}</DialogTitle>
           <DialogDescription>

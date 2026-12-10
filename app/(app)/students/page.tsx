@@ -1,20 +1,14 @@
 "use client";
 
-import { Plus, Users } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Table, TableBody } from "@/components/ui/table";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { PrintSettingsDialog } from "@/components/shared/PrintSettingsDialog";
 import { normalizeUniversityId } from "@/lib/university-id";
 import { useStudentsPage } from "./_lib/useStudentsPage";
 import { StudentsHeader } from "./_components/StudentsHeader";
-import { StudentsFilterTabs } from "./_components/StudentsFilterTabs";
+import { StudentsKpiRow } from "./_components/StudentsKpiRow";
 import { StudentsBulkActionBar } from "./_components/StudentsBulkActionBar";
-import { StudentsTableHead } from "./_components/StudentsTableHead";
-import { StudentsTableRows } from "./_components/StudentsTableRows";
+import { StudentsWorkspace } from "./_components/StudentsWorkspace";
 import { ResidenceStatusDialog } from "./_components/ResidenceStatusDialog";
 import { ProgramsDialog } from "./_components/ProgramsDialog";
 import { ProgramFormDialog } from "./_components/ProgramFormDialog";
@@ -32,10 +26,6 @@ export default function StudentsPage() {
     loadError,
     retrying,
     retryLoad,
-    search,
-    setSearch,
-    tab,
-    setTab,
     t,
     lang,
     isAdmin,
@@ -52,7 +42,6 @@ export default function StudentsPage() {
     quickViewStudent,
     setQuickViewStudentId,
     getProgramDisplay,
-    openNew,
     openEdit,
     handleCopySinglePhone,
     confirmTarget,
@@ -107,67 +96,23 @@ export default function StudentsPage() {
             .replace("{id}", String(confirmTarget.student.universityId || ""))
         : "";
 
-  const hasActiveFilters = search.trim().length > 0 || tab !== "all";
-
   return (
     <>
-      <div
-        className="mx-auto max-w-[1400px] space-y-5 print:hidden"
-        data-testid="students-page"
-      >
+      <div className="w-full space-y-5 print:hidden" data-testid="students-page">
         <StudentsHeader state={state} />
 
         {loadError ? (
           <ErrorState message={loadError} onRetry={retryLoad} retrying={retrying} />
         ) : (
           <>
-            {/* Pill Search, Filter Tabs & Sort Toolbar */}
-            <StudentsFilterTabs state={state} />
+            {/* 4 Interactive Minimal White KPI Cards */}
+            <StudentsKpiRow state={state} />
 
-            {/* Sticky Bulk Actions Bar */}
+            {/* Sticky Bulk Actions Bar (shown when rows are selected) */}
             <StudentsBulkActionBar state={state} />
 
-            {/* Students Data Table / Empty State */}
-            {sorted.length === 0 ? (
-              <EmptyState
-                icon={Users}
-                title={t("students_empty_title")}
-                description={t("students_empty_desc")}
-                action={
-                  hasActiveFilters ? (
-                    <Button
-                      type="button"
-                      variant="pillSecondary"
-                      onClick={() => {
-                        setSearch("");
-                        setTab("all");
-                      }}
-                    >
-                      {t("clear_filters")}
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="pillPrimary"
-                      onClick={openNew}
-                      className="gap-1.5"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>{t("add_student")}</span>
-                    </Button>
-                  )
-                }
-              />
-            ) : (
-              <Card className="overflow-hidden">
-                <Table className="min-w-[820px]">
-                  <StudentsTableHead state={state} />
-                  <TableBody>
-                    <StudentsTableRows state={state} />
-                  </TableBody>
-                </Table>
-              </Card>
-            )}
+            {/* Unified Workspace Card: Toolbar + Responsive Table + Pagination */}
+            <StudentsWorkspace state={state} />
           </>
         )}
 
@@ -249,7 +194,7 @@ export default function StudentsPage() {
         />
       )}
 
-      {/* Student Quick-View Side Drawer */}
+      {/* Student Quick-View Side Drawer (Desktop) / Bottom Sheet (Mobile) */}
       <StudentQuickViewDrawer
         student={quickViewStudent}
         open={Boolean(quickViewStudent)}

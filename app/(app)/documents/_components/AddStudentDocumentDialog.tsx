@@ -101,9 +101,9 @@ export function AddStudentDocumentDialog({
         }
       }}
     >
-      <DialogContent className="max-w-lg" data-testid="add-student-document-dialog">
+      <DialogContent size="md" data-testid="add-student-document-dialog">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base">
+          <DialogTitle className="flex items-center gap-2 type-section-title font-bold">
             <FilePlus2 className="h-4 w-4 text-primary" />
             <span>{t("doc_add_document_title")}</span>
           </DialogTitle>

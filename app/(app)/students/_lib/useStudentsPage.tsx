@@ -19,6 +19,7 @@ import { studentFormSchema, EMPTY_FORM } from "./constants";
 import { customZodResolver } from "./utils";
 import { formatSaudiPhoneForWA } from "@/lib/phone";
 import {
+  getExpiryInfo,
   getStudentDisplayName,
   isStudentDocumentExpiringSoon,
 } from "./expiry";
@@ -37,6 +38,10 @@ export function useStudentsPage() {
   const [retrying, setRetrying] = useState(false);
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState("all");
+  const [residenceFilter, setResidenceFilter] = useState<"all" | ResidenceStatus>("all");
+  const [programFilter, setProgramFilter] = useState("all");
+  const [nationalityFilter, setNationalityFilter] = useState("all");
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
   const [open, setOpen] = useState(false);
@@ -481,17 +486,114 @@ export function useStudentsPage() {
     missing_any: bySearch.filter((r) => !r.passport_file_id || !r.residency_file_id).length,
     expiring_soon: bySearch.filter((r) => isStudentDocumentExpiringSoon(r)).length,
   };
+
+  const kpiStats = (() => {
+    let insideDorm = 0;
+    let outsideDorm = 0;
+    let active = 0;
+    let onLeave = 0;
+    let expired = 0;
+    let expiringWithin60d = 0;
+    const nationalitySet = new Set<string>();
+
+    for (const r of rows) {
+      if ((r.residenceStatus || "INSIDE_SAKAN") === "INSIDE_SAKAN") insideDorm++;
+      else outsideDorm++;
+
+      if (r.academicStatus === "ON_LEAVE") onLeave++;
+      else active++;
+
+      if (r.nationality) nationalitySet.add(r.nationality);
+
+      const resExp = getExpiryInfo(r.residency_expiry || r.iqomah_expiry);
+      const passExp = getExpiryInfo(r.passport_expiry);
+      const isExpired = resExp.level === "expired" || passExp.level === "expired";
+      if (isExpired) {
+        expired++;
+      } else if (isStudentDocumentExpiringSoon(r)) {
+        expiringWithin60d++;
+      }
+    }
+
+    return {
+      total: rows.length,
+      insideDorm,
+      outsideDorm,
+      active,
+      onLeave,
+      expired,
+      expiringWithin60d,
+      expiringTotal: expired + expiringWithin60d,
+      programsCount: programs.length,
+      nationalitiesCount: nationalitySet.size,
+    };
+  })();
+
+  const distinctNationalities = Array.from(
+    new Set(rows.map((r) => r.nationality).filter(Boolean)),
+  ).sort((a, b) =>
+    (getCountryLabel(a, lang) || a).localeCompare(getCountryLabel(b, lang) || b, lang),
+  );
+
   const filtered = bySearch.filter((r) => {
-    if (tab === "active") return (r.academicStatus || "ACTIVE") === "ACTIVE";
-    if (tab === "on_leave") return r.academicStatus === "ON_LEAVE";
-    if (tab === "inside_sakan") return (r.residenceStatus || "INSIDE_SAKAN") === "INSIDE_SAKAN";
-    if (tab === "outside_sakan") return r.residenceStatus === "OUTSIDE_SAKAN";
-    if (tab === "missing_passport") return !r.passport_file_id;
-    if (tab === "missing_iqomah") return !r.residency_file_id;
-    if (tab === "missing_any") return !r.passport_file_id || !r.residency_file_id;
-    if (tab === "expiring_soon") return isStudentDocumentExpiringSoon(r);
+    if (tab === "active" && (r.academicStatus || "ACTIVE") !== "ACTIVE") return false;
+    if (tab === "on_leave" && r.academicStatus !== "ON_LEAVE") return false;
+    if (tab === "inside_sakan" && (r.residenceStatus || "INSIDE_SAKAN") !== "INSIDE_SAKAN")
+      return false;
+    if (tab === "outside_sakan" && r.residenceStatus !== "OUTSIDE_SAKAN") return false;
+    if (tab === "missing_passport" && r.passport_file_id) return false;
+    if (tab === "missing_iqomah" && r.residency_file_id) return false;
+    if (tab === "missing_any" && r.passport_file_id && r.residency_file_id) return false;
+    if (tab === "expiring_soon" && !isStudentDocumentExpiringSoon(r)) return false;
+
+    if (residenceFilter !== "all" && (r.residenceStatus || "INSIDE_SAKAN") !== residenceFilter) {
+      return false;
+    }
+
+    if (programFilter !== "all") {
+      const rawProg = r.programStudy || r.program || "";
+      const matched = programs.find(
+        (p) => p.id === rawProg || p.nameAr === rawProg || p.nameEn === rawProg,
+      );
+      const normalizedProg = matched ? matched.nameEn : rawProg;
+      if (normalizedProg !== programFilter && rawProg !== programFilter) return false;
+    }
+
+    if (nationalityFilter !== "all" && r.nationality !== nationalityFilter) {
+      return false;
+    }
+
     return true;
   });
+
+  const activeFilterCount =
+    (tab !== "all" ? 1 : 0) +
+    (residenceFilter !== "all" ? 1 : 0) +
+    (programFilter !== "all" ? 1 : 0) +
+    (nationalityFilter !== "all" ? 1 : 0);
+
+  const clearAllFilters = () => {
+    setSearch("");
+    setTab("all");
+    setResidenceFilter("all");
+    setProgramFilter("all");
+    setNationalityFilter("all");
+  };
+
+  const resetPopoverFilters = () => {
+    setTab("all");
+    setResidenceFilter("all");
+    setProgramFilter("all");
+    setNationalityFilter("all");
+  };
+
+  const toggleKpiFilter = (target: "all" | "active" | "expiring_soon") => {
+    if (target === "all") {
+      clearAllFilters();
+      return;
+    }
+    setTab((prev) => (prev === target ? "all" : target));
+  };
   const toggleSort = (field: SortField) => {
     if (sortField === field) {
       setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
@@ -711,6 +813,20 @@ export function useStudentsPage() {
     setSearch,
     tab,
     setTab,
+    residenceFilter,
+    setResidenceFilter,
+    programFilter,
+    setProgramFilter,
+    nationalityFilter,
+    setNationalityFilter,
+    importModalOpen,
+    setImportModalOpen,
+    kpiStats,
+    distinctNationalities,
+    activeFilterCount,
+    clearAllFilters,
+    resetPopoverFilters,
+    toggleKpiFilter,
     sortField,
     setSortField,
     sortOrder,

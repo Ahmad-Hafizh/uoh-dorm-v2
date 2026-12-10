@@ -58,12 +58,12 @@ export function StudentWhatsAppMenu({
         size="icon"
         variant="ghost"
         disabled
-        className="text-slate-300"
+        className="h-8 w-8 rounded-full border border-slate-100 bg-slate-50 text-slate-300"
         title={t("no_phone_number")}
         aria-label={t("no_phone_number")}
         data-testid={`contact-disabled-${student.id}`}
       >
-        <MessageCircle className="h-4 w-4" />
+        <MessageCircle className="h-3.5 w-3.5" />
       </Button>
     );
   }
@@ -96,12 +96,12 @@ export function StudentWhatsAppMenu({
           <Button
             size="icon"
             variant="ghost"
-            className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+            className="h-8 w-8 rounded-full border border-emerald-200/80 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800"
             title={t("contact_student")}
             aria-label={t("contact_student")}
             data-testid={`contact-${student.id}`}
           >
-            <MessageCircle className="h-4 w-4" />
+            <MessageCircle className="h-3.5 w-3.5" />
           </Button>
         ) : (
           <Button

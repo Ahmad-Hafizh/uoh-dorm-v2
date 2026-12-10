@@ -219,7 +219,7 @@ export function EditDocumentRequest({
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl">
+      <DialogContent size="lg">
         <DialogHeader>
           <div className="flex items-center justify-between gap-2 pe-8">
             <DialogTitle>{t("edit_request")}</DialogTitle>

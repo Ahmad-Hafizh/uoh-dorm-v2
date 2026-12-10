@@ -2,12 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { Lock, CreditCard, BookOpen, IdCard, FileText, Plus, Trash2 } from "lucide-react";
+import { BookOpen, CreditCard, FileText, IdCard, Lock, Trash2 } from "lucide-react";
 import FileUpload from "@/components/shared/FileUpload";
+import FilePreview from "@/components/shared/FilePreview";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -21,19 +20,62 @@ function formatDateInput(val?: string | null) {
   return String(val).slice(0, 10);
 }
 
-function isDocExpired(val?: string | null) {
-  if (!val) return false;
+function daysUntilDate(val?: string | null): number | null {
+  if (!val) return null;
   const d = new Date(val);
-  if (Number.isNaN(d.getTime())) return false;
+  if (Number.isNaN(d.getTime())) return null;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  return d.getTime() < today.getTime();
+  return Math.ceil((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+function isDocExpired(val?: string | null) {
+  const days = daysUntilDate(val);
+  return days !== null && days < 0;
+}
+
+function VaultStatusPill({
+  hasFile,
+  expiry,
+  t,
+}: {
+  hasFile: boolean;
+  expiry?: string | null;
+  t: (key: string) => string;
+}) {
+  if (!hasFile) {
+    return (
+      <span className="inline-flex items-center rounded-full bg-rose-50 px-2.5 py-0.5 type-badge font-semibold text-rose-700">
+        {t("doc_vault_missing_scan")}
+      </span>
+    );
+  }
+  const days = daysUntilDate(expiry);
+  if (days !== null && days < 0) {
+    return (
+      <span className="inline-flex items-center rounded-full bg-rose-50 px-2.5 py-0.5 type-badge font-semibold text-rose-700">
+        {t("expired")}
+      </span>
+    );
+  }
+  if (days !== null && days <= 30) {
+    return (
+      <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 type-badge font-semibold text-amber-700">
+        {t("doc_vault_expiring_soon")}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 type-badge font-semibold text-emerald-700">
+      {t("doc_vault_valid")}
+    </span>
+  );
 }
 
 /**
- * Student's personal document vault:
- * - Core official documents (Passport, Iqomah/Student Visa, University Card)
- * - Dynamic extra/custom documents added by admins or the student themselves
+ * Student's personal document vault (v2.1):
+ * Clean 2-column Bento cards for core official documents (Passport, Iqomah/Visa, University Card)
+ * plus extra/custom documents with status chips and thumb-friendly file controls.
  */
 export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }) {
   const {
@@ -44,8 +86,9 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
     patchStudentDocument,
     customDocuments,
     deleteCustomDocument,
+    addStudentDocOpen,
+    setAddStudentDocOpen,
   } = state;
-  const [addOpen, setAddOpen] = useState(false);
   const [docToDelete, setDocToDelete] = useState<StudentVaultDoc | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [policy, setPolicy] = useState<ProfileEditPolicy>(DEFAULT_PROFILE_EDIT_POLICY);
@@ -101,53 +144,41 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
 
   return (
     <div className="space-y-4 print:hidden" data-testid="my-documents-section">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-base font-bold tracking-tight text-slate-900">
-            {t("doc_official_personal_heading")}
-          </h2>
-          {!policy.allowDocumentsUpload && (
-            <Badge
-              variant="outline"
-              className="rounded-full text-[11px] text-amber-700 bg-amber-50 border-amber-200 gap-1"
-            >
-              <Lock className="h-3 w-3" />
-              <span>{t("doc_upload_locked_admin")}</span>
-            </Badge>
-          )}
+      {!policy.allowDocumentsUpload && (
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 type-badge font-semibold text-amber-800">
+          <Lock className="h-3.5 w-3.5" />
+          <span>{t("doc_upload_locked_admin")}</span>
         </div>
-
-        {policy.allowDocumentsUpload && (
-          <Button
-            variant="pillSecondary"
-            onClick={() => setAddOpen(true)}
-            className="w-full sm:w-auto gap-1.5"
-            data-testid="add-student-doc-btn"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>{t("doc_add_document")}</span>
-          </Button>
-        )}
-      </div>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2">
-        {/* ── 1. Passport Card ── */}
-        <Card className="p-4 sm:p-5 space-y-3.5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <BookOpen className="h-4 w-4 text-primary" />
-            <span>{t("passport")}</span>
+        {/* 1. Passport Card */}
+        <Card className="p-4 sm:p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-primary">
+                <BookOpen className="h-4 w-4" />
+              </span>
+              <span className="truncate type-section-title font-bold text-slate-900">
+                {t("passport")}
+              </span>
+            </div>
+            <VaultStatusPill hasFile={Boolean(passportFile)} expiry={passportExpiry} t={t} />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 grid-cols-2">
             <div className="space-y-1">
-              <Label className="text-xs text-muted-foreground">{t("passport_number")}</Label>
-              <div dir="ltr" className="text-sm font-medium text-slate-900 tabular-nums text-start">
+              <Label className="type-meta text-slate-500">{t("passport_number")}</Label>
+              <div
+                dir="ltr"
+                className="type-body font-semibold text-slate-900 tabular-nums text-start"
+              >
                 {passportNumber}
               </div>
             </div>
 
             <div className="space-y-1">
-              <Label className="text-xs text-muted-foreground">{t("passport_expiry")}</Label>
+              <Label className="type-meta text-slate-500">{t("passport_expiry")}</Label>
               {policy.allowPassportInfo ? (
                 <Input
                   dir="ltr"
@@ -160,7 +191,7 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
               ) : (
                 <div
                   dir="ltr"
-                  className="text-sm font-medium text-slate-900 tabular-nums text-start"
+                  className="type-body font-semibold text-slate-900 tabular-nums text-start"
                 >
                   {passportExpiry || "—"}
                 </div>
@@ -168,8 +199,8 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
             </div>
           </div>
 
-          <div className="space-y-1.5 pt-1">
-            <Label className="text-xs">{t("passport_file")}</Label>
+          <div className="space-y-1.5 pt-0.5">
+            <Label className="type-label text-slate-600">{t("passport_file")}</Label>
             <FileUpload
               kind="passport"
               value={passportFile}
@@ -185,27 +216,35 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
           </div>
         </Card>
 
-        {/* ── 2. Iqomah / Student Visa Card ── */}
-        <Card className="p-4 sm:p-5 space-y-3.5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <CreditCard className="h-4 w-4 text-primary" />
-            <span>
-              {isVisa ? t("residency_student_visa") : t("doc_iqomah_residency_title")}
-            </span>
+        {/* 2. Iqomah / Student Visa Card */}
+        <Card className="p-4 sm:p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-primary">
+                <CreditCard className="h-4 w-4" />
+              </span>
+              <span className="truncate type-section-title font-bold text-slate-900">
+                {isVisa ? t("residency_student_visa") : t("doc_iqomah_residency_title")}
+              </span>
+            </div>
+            <VaultStatusPill hasFile={Boolean(residencyFile)} expiry={residencyExpiry} t={t} />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 grid-cols-2">
             <div className="space-y-1">
-              <Label className="text-xs text-muted-foreground">
+              <Label className="type-meta text-slate-500">
                 {isVisa ? t("doc_visa_number") : t("iqomah_number")}
               </Label>
-              <div dir="ltr" className="text-sm font-medium text-slate-900 tabular-nums text-start">
+              <div
+                dir="ltr"
+                className="type-body font-semibold text-slate-900 tabular-nums text-start"
+              >
                 {residencyNumber}
               </div>
             </div>
 
             <div className="space-y-1">
-              <Label className="text-xs text-muted-foreground">
+              <Label className="type-meta text-slate-500">
                 {isVisa ? t("doc_visa_expiry") : t("iqomah_expiry")}
               </Label>
               {policy.allowIqamahInfo ? (
@@ -222,7 +261,7 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
               ) : (
                 <div
                   dir="ltr"
-                  className="text-sm font-medium text-slate-900 tabular-nums text-start"
+                  className="type-body font-semibold text-slate-900 tabular-nums text-start"
                 >
                   {residencyExpiry || "—"}
                 </div>
@@ -230,8 +269,8 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
             </div>
           </div>
 
-          <div className="space-y-1.5 pt-1">
-            <Label className="text-xs">
+          <div className="space-y-1.5 pt-0.5">
+            <Label className="type-label text-slate-600">
               {isVisa ? t("doc_student_visa_scan") : t("iqomah_file")}
             </Label>
             <FileUpload
@@ -249,30 +288,47 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
           </div>
         </Card>
 
-        {/* ── 3. University Card ── */}
-        <Card className="p-4 sm:p-5 space-y-3.5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <IdCard className="h-4 w-4 text-primary" />
-            <span>{t("doc_university_card")}</span>
+        {/* 3. University Card */}
+        <Card className="p-4 sm:p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-primary">
+                <IdCard className="h-4 w-4" />
+              </span>
+              <span className="truncate type-section-title font-bold text-slate-900">
+                {t("doc_university_card")}
+              </span>
+            </div>
+            <VaultStatusPill
+              hasFile={Boolean(universityCardFile)}
+              expiry={universityCardExpiry}
+              t={t}
+            />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 grid-cols-2">
             <div className="space-y-1">
-              <Label className="text-xs text-muted-foreground">{t("doc_issue_date")}</Label>
-              <div dir="ltr" className="text-sm font-medium text-slate-900 tabular-nums text-start">
+              <Label className="type-meta text-slate-500">{t("doc_issue_date")}</Label>
+              <div
+                dir="ltr"
+                className="type-body font-semibold text-slate-900 tabular-nums text-start"
+              >
                 {universityCardIssue || "—"}
               </div>
             </div>
             <div className="space-y-1">
-              <Label className="text-xs text-muted-foreground">{t("doc_expiry_date")}</Label>
-              <div dir="ltr" className="text-sm font-medium text-slate-900 tabular-nums text-start">
+              <Label className="type-meta text-slate-500">{t("doc_expiry_date")}</Label>
+              <div
+                dir="ltr"
+                className="type-body font-semibold text-slate-900 tabular-nums text-start"
+              >
                 {universityCardExpiry || "—"}
               </div>
             </div>
           </div>
 
-          <div className="space-y-1.5 pt-1">
-            <Label className="text-xs">{t("doc_university_card_scan")}</Label>
+          <div className="space-y-1.5 pt-0.5">
+            <Label className="type-label text-slate-600">{t("doc_university_card_scan")}</Label>
             <FileUpload
               kind="document"
               value={universityCardFile}
@@ -288,10 +344,12 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
           </div>
         </Card>
 
-        {/* ── 4. Extra & Custom Documents (auto-hides expired docs when hideWhenExpired = true) ── */}
+        {/* 4. Extra & Custom Documents */}
         {customDocuments
           .filter((doc) => !(doc.documentType?.hideWhenExpired && isDocExpired(doc.expiresAt)))
           .map((doc) => {
+            const isStaffIssued =
+              doc.source === "REQUEST_FULFILLED" || doc.source === "STAFF_ENTRY";
             const title =
               (ar
                 ? doc.documentType?.nameAr || doc.documentType?.nameEn
@@ -301,37 +359,42 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
             return (
               <Card
                 key={doc.id}
-                className="p-4 sm:p-5 space-y-3.5"
+                className="p-4 sm:p-5 space-y-4"
                 data-testid={`custom-doc-${doc.id}`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 min-w-0">
-                    <FileText className="h-4 w-4 text-primary shrink-0" />
-                    <span className="truncate">{title}</span>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-primary">
+                      <FileText className="h-4 w-4" />
+                    </span>
+                    <span className="truncate type-section-title font-bold text-slate-900">
+                      {title}
+                    </span>
                   </div>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    className="text-rose-500 hover:text-rose-600 hover:bg-rose-50 shrink-0"
-                    onClick={() => setDocToDelete(doc)}
-                    title={t("delete")}
-                    aria-label={t("delete")}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <VaultStatusPill hasFile={Boolean(doc.fileId)} expiry={doc.expiresAt} t={t} />
+                    {!isStaffIssued && (
+                      <button
+                        type="button"
+                        onClick={() => setDocToDelete(doc)}
+                        title={t("delete")}
+                        aria-label={t("delete")}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-rose-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {(doc.number || doc.issuedAt || doc.expiresAt) && (
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-3 grid-cols-2">
                     {doc.number && (
-                      <div className="space-y-1 sm:col-span-2">
-                        <Label className="text-xs text-muted-foreground">
-                          {t("doc_number_label")}
-                        </Label>
+                      <div className="space-y-1 col-span-2">
+                        <Label className="type-meta text-slate-500">{t("doc_number_label")}</Label>
                         <div
                           dir="ltr"
-                          className="text-sm font-medium text-slate-900 tabular-nums text-start"
+                          className="type-body font-semibold text-slate-900 tabular-nums text-start"
                         >
                           {doc.number}
                         </div>
@@ -339,12 +402,10 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
                     )}
                     {doc.issuedAt && (
                       <div className="space-y-1">
-                        <Label className="text-xs text-muted-foreground">
-                          {t("doc_issue_date")}
-                        </Label>
+                        <Label className="type-meta text-slate-500">{t("doc_issue_date")}</Label>
                         <div
                           dir="ltr"
-                          className="text-sm font-medium text-slate-900 tabular-nums text-start"
+                          className="type-body font-semibold text-slate-900 tabular-nums text-start"
                         >
                           {formatDateInput(doc.issuedAt)}
                         </div>
@@ -352,12 +413,10 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
                     )}
                     {doc.expiresAt && (
                       <div className="space-y-1">
-                        <Label className="text-xs text-muted-foreground">
-                          {t("doc_expiry_date")}
-                        </Label>
+                        <Label className="type-meta text-slate-500">{t("doc_expiry_date")}</Label>
                         <div
                           dir="ltr"
-                          className="text-sm font-medium text-slate-900 tabular-nums text-start"
+                          className="type-body font-semibold text-slate-900 tabular-nums text-start"
                         >
                           {formatDateInput(doc.expiresAt)}
                         </div>
@@ -366,21 +425,33 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
                   </div>
                 )}
 
-                <div className="space-y-1.5 pt-1">
-                  <Label className="text-xs">{t("doc_attached_file")}</Label>
-                  <FileUpload
-                    kind="document"
-                    value={doc.fileId ?? null}
-                    onChange={(fileId) => state.updateCustomDocumentFile(doc.id, fileId)}
-                    label={t("upload")}
-                  />
+                <div className="space-y-1.5 pt-0.5">
+                  <Label className="type-label text-slate-600">{t("doc_attached_file")}</Label>
+                  {isStaffIssued ? (
+                    doc.fileId ? (
+                      <FilePreview fileId={doc.fileId} />
+                    ) : (
+                      <p className="type-meta text-slate-400">—</p>
+                    )
+                  ) : (
+                    <FileUpload
+                      kind="document"
+                      value={doc.fileId ?? null}
+                      onChange={(fileId) => state.updateCustomDocumentFile(doc.id, fileId)}
+                      label={t("upload")}
+                    />
+                  )}
                 </div>
               </Card>
             );
           })}
       </div>
 
-      <AddStudentDocumentDialog open={addOpen} onOpenChange={setAddOpen} state={state} />
+      <AddStudentDocumentDialog
+        open={addStudentDocOpen}
+        onOpenChange={setAddStudentDocOpen}
+        state={state}
+      />
 
       <ConfirmDialog
         open={!!docToDelete}
@@ -389,6 +460,7 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
         description={t("doc_delete_document_desc")}
         confirmLabel={t("delete")}
         cancelLabel={t("cancel")}
+        variant="destructive"
         loading={deleting}
         onConfirm={handleConfirmDelete}
       />

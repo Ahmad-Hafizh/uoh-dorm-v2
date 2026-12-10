@@ -43,7 +43,7 @@ export function ResidenceStatusDialog({ state }: { state: StudentsPageState }) {
       open={residenceModalOpen}
       onOpenChange={(next) => !savingResidence && setResidenceModalOpen(next)}
     >
-      <DialogContent className="max-w-md">
+      <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>{t("change_residence_status")}</DialogTitle>
           <DialogDescription>{t("students_residence_dialog_desc")}</DialogDescription>

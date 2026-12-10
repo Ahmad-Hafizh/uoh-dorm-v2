@@ -1,23 +1,32 @@
 "use client";
 
 import { useI18n } from "@/context/I18nContext";
-import { PageSkeleton, CardBlocks, FieldBlock } from "@/components/shared/PageSkeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
-/** DocumentsPage while its data loads: real page title + v2 shimmering placeholders. */
+/** DocumentsPage v2.1 loading skeleton: full-width header, 4 KPI cards, tabs, and workspace card. */
 export function DocumentsPageSkeleton() {
   const { t } = useI18n();
   return (
-    <PageSkeleton title={t("documents")} actions={2} label={t("loading")}>
-      <Skeleton className="h-10 sm:h-9 w-72 max-w-full rounded-full" />
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <FieldBlock className="w-full sm:w-64 sm:flex-1 rounded-full" />
-        <FieldBlock className="w-full sm:w-[170px] rounded-full" />
-        <FieldBlock className="w-full sm:w-[170px] rounded-full" />
+    <div className="w-full space-y-5" aria-busy="true" aria-label={t("loading")}>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="type-page-title font-bold tracking-tight text-slate-900">
+          {t("documents")}
+        </h1>
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-9 w-9 rounded-full" />
+          <Skeleton className="h-9 w-32 rounded-full" />
+        </div>
       </div>
-      <div className="grid gap-4">
-        <CardBlocks count={3} className="h-28" />
+
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-28 rounded-card" />
+        ))}
       </div>
-    </PageSkeleton>
+
+      <Skeleton className="h-10 w-80 max-w-full rounded-full" />
+
+      <Skeleton className="h-[28rem] w-full rounded-card" />
+    </div>
   );
 }
