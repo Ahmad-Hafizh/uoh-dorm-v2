@@ -470,15 +470,15 @@ model Complaint {
 }
 
 model ComplaintMessage {
-  id             String   @id @default(uuid())
+  id             String    @id @default(uuid())
   complaintId    String
   complaint      Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
-  senderId       String
-  sender         User     @relation("ComplaintMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  senderId       String?
+  sender         User?     @relation("ComplaintMessageSender", fields: [senderId], references: [id], onDelete: SetNull)
   message        String
-  attachments    String[] @default([])
-  isInternalNote Boolean  @default(false)
-  createdAt      DateTime @default(now())
+  attachments    String[]  @default([])
+  isInternalNote Boolean   @default(false)
+  createdAt      DateTime  @default(now())
 
   @@index([complaintId, createdAt])
   @@map("complaint_message")

@@ -4,6 +4,11 @@ import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { badRequest, handle, readJson, requireSession } from "@/lib/server/http";
+import {
+  assertPasswordChangeAllowed,
+  clearPasswordChangeFailures,
+  recordPasswordChangeFailure,
+} from "@/lib/server/password-rate-limit";
 
 const bodySchema = z.object({
   currentPassword: z.string({ error: "required" }).min(1, "required"),
@@ -25,10 +30,17 @@ export const POST = handle(async (req: Request) => {
   if (newPassword === currentPassword) {
     throw badRequest("newPassword: must differ from the current password");
   }
+  assertPasswordChangeAllowed(session.user.id);
   const h = await headers();
 
   // Verifies currentPassword (400 INVALID_PASSWORD otherwise) and stores the new hash.
-  await auth.api.changePassword({ headers: h, body: { currentPassword, newPassword } });
+  try {
+    await auth.api.changePassword({ headers: h, body: { currentPassword, newPassword } });
+    clearPasswordChangeFailures(session.user.id);
+  } catch (err) {
+    recordPasswordChangeFailure(session.user.id);
+    throw err;
+  }
   await prisma.user.update({
     where: { id: session.user.id },
     data: { mustChangePassword: false },

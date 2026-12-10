@@ -3,6 +3,11 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { badRequest, forbidden, handle, notFound, readJson, requireRole } from "@/lib/server/http";
+import {
+  assertPasswordChangeAllowed,
+  clearPasswordChangeFailures,
+  recordPasswordChangeFailure,
+} from "@/lib/server/password-rate-limit";
 import { staffSelect, toStaffDto, updateStaffSchema } from "@/lib/server/staff";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -25,18 +30,46 @@ export const GET = handle(async (_req: Request, { params }: Ctx) => {
  */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   const session = await requireRole("ADMIN", "STAFF");
-  const target = await findStaff((await params).id);
+  const { id } = await params;
   const isAdmin = session.user.role === "ADMIN";
-  const isSelf = target.id === session.user.id;
+  const isSelf = id === session.user.id;
+  // Enforce self-only access for STAFF before touching the database to prevent ID/role probing.
   if (!isAdmin && !isSelf) throw forbidden();
 
+  const target = await findStaff(id);
   const { name, role, currentPassword, password } = updateStaffSchema.parse(await readJson(req));
-  const h = await headers();
 
-  if (role !== undefined && role !== target.role) {
+  // Validate all guards upfront before executing any mutation so a failed request leaves no partial writes.
+  const roleChanged = role !== undefined && role !== target.role;
+  if (roleChanged) {
     if (!isAdmin) throw forbidden("Only admins can change roles");
     if (isSelf) throw badRequest("You can't change your own role");
-    await auth.api.setRole({ headers: h, body: { userId: target.id, role } });
+  }
+  if (password && isSelf) {
+    if (!currentPassword) {
+      throw badRequest("Current password is required to change your password");
+    }
+    assertPasswordChangeAllowed(session.user.id);
+  }
+
+  const h = await headers();
+
+  // For self password changes, verify currentPassword before mutating name so an invalid password never partially writes.
+  if (password && isSelf) {
+    try {
+      await auth.api.changePassword({
+        headers: h,
+        body: { currentPassword: currentPassword!, newPassword: password, revokeOtherSessions: true },
+      });
+      clearPasswordChangeFailures(session.user.id);
+    } catch (err) {
+      recordPasswordChangeFailure(session.user.id);
+      throw err;
+    }
+  }
+
+  if (roleChanged) {
+    await auth.api.setRole({ headers: h, body: { userId: target.id, role: role! } });
   }
 
   if (name !== undefined && name !== target.name) {
@@ -44,24 +77,21 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
     else await auth.api.adminUpdateUser({ headers: h, body: { userId: target.id, data: { name } } });
   }
 
-  if (password) {
-    if (isSelf) {
-      // Self password change always requires proof of currentPassword and revokes other sessions.
-      if (!currentPassword) {
-        throw badRequest("Current password is required to change your password");
-      }
-      await auth.api.changePassword({
-        headers: h,
-        body: { currentPassword, newPassword: password, revokeOtherSessions: true },
-      });
-    } else {
-      // Admin resetting another staff/admin password revokes all existing sessions for that user.
-      await auth.api.setUserPassword({
-        headers: h,
-        body: { userId: target.id, newPassword: password },
-      });
-      await auth.api.revokeUserSessions({ headers: h, body: { userId: target.id } });
-    }
+  if (password && !isSelf) {
+    // Admin resetting another staff/admin password forces rotation on next sign-in and atomically revokes all sessions.
+    await auth.api.setUserPassword({
+      headers: h,
+      body: { userId: target.id, newPassword: password },
+    });
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: target.id },
+        data: { mustChangePassword: true },
+      }),
+      prisma.session.deleteMany({
+        where: { userId: target.id },
+      }),
+    ]);
   }
 
   return NextResponse.json(toStaffDto(await findStaff(target.id)));
@@ -69,8 +99,8 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
 
 /**
  * DELETE /api/staff/{id} (ADMIN, not yourself) — Better Auth removes user, sessions, accounts.
- * Files uploaded by staff (system letterheads/logos, announcement attachments, complaint replies,
- * fulfilled student document results) are preserved and detached via FileRecord.uploadedBy SetNull.
+ * Operational records authored/handled by staff (files, announcements, complaint replies,
+ * document requests, permissions) are preserved and detached via SetNull foreign keys.
  */
 export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
   const session = await requireRole("ADMIN");
