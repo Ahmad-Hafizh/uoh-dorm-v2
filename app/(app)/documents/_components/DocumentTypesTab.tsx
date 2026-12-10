@@ -230,8 +230,9 @@ function CapabilityBadges({ dt, t }: { dt: DocumentTypeItem; t: (key: string) =>
  * putting the catalog table (including Return Ticket's Request Window toggle) cleanly above the fold.
  */
 export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
-  const { lang, t, documentTypes, createDocumentType, updateDocumentType, deleteDocumentType } =
+  const { lang, t, user, documentTypes, createDocumentType, updateDocumentType, deleteDocumentType } =
     state;
+  const isAdmin = user?.role === "admin";
   const ar = lang === "ar";
   const list = documentTypes.length > 0 ? documentTypes : BUILTIN_PREVIEW;
   const isPreview = documentTypes.length === 0;
@@ -430,7 +431,7 @@ export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
-                    {!dt.isSystem && (
+                    {!dt.isSystem && isAdmin && (
                       <button
                         type="button"
                         disabled={isPreview}
@@ -594,7 +595,7 @@ export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
-                        {!dt.isSystem && (
+                        {!dt.isSystem && isAdmin && (
                           <button
                             type="button"
                             disabled={isPreview}

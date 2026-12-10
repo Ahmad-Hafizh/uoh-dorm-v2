@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Controller } from "react-hook-form";
-import { ChevronDown, Loader2 } from "lucide-react";
+import { ChevronDown, CreditCard, GraduationCap, Loader2, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,205 +39,246 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
   return (
     <form
       onSubmit={handleSubmit(onFormSubmit)}
-      className="grid gap-4 sm:grid-cols-2 pt-2"
+      className="space-y-4 pt-1"
       data-testid="student-form"
     >
       <input type="hidden" {...register("residency_type")} />
 
-      {/* Identity & Contact */}
-      <div className="space-y-1.5">
-        <Label className="text-xs">
-          {t("arabic_name")} <span className="text-destructive">*</span>
-        </Label>
-        <Input
-          dir="rtl"
-          {...register("arabicName")}
-          className={`text-start ${errors.arabicName ? "border-destructive" : ""}`}
-          data-testid="student-arabic-name"
-        />
-        {errors.arabicName && (
-          <p className="text-[11px] text-destructive">{errors.arabicName.message}</p>
-        )}
-      </div>
+      {/* Section 1: Identity & Contact */}
+      <section className="rounded-2xl border border-border-subtle bg-slate-50/50 p-4 space-y-3.5">
+        <h3 className="type-label font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+          <User className="h-3.5 w-3.5 text-primary" />
+          <span>{t("students_form_sec_identity")}</span>
+        </h3>
 
-      <div className="space-y-1.5">
-        <Label className="text-xs">
-          {t("english_name")} <span className="text-destructive">*</span>
-        </Label>
-        <Input
-          dir="ltr"
-          {...register("englishName")}
-          className={`text-start ${errors.englishName ? "border-destructive" : ""}`}
-          data-testid="student-english-name"
-        />
-        {errors.englishName && (
-          <p className="text-[11px] text-destructive">{errors.englishName.message}</p>
-        )}
-      </div>
-
-      <div className="space-y-1.5">
-        <Label className="text-xs">
-          {t("university_id")} <span className="text-destructive">*</span>
-        </Label>
-        <Input
-          dir="ltr"
-          {...register("universityId")}
-          className={`text-start tabular-nums ${errors.universityId ? "border-destructive" : ""}`}
-          data-testid="student-university-id"
-        />
-        {errors.universityId && (
-          <p className="text-[11px] text-destructive">{errors.universityId.message}</p>
-        )}
-      </div>
-
-      <div className="space-y-1.5">
-        <Label className="text-xs">
-          {t("email")} <span className="text-destructive">*</span>
-        </Label>
-        <Input
-          type="email"
-          dir="ltr"
-          {...register("email")}
-          className={`text-start ${errors.email ? "border-destructive" : ""}`}
-          data-testid="student-email"
-        />
-        {errors.email && <p className="text-[11px] text-destructive">{errors.email.message}</p>}
-      </div>
-
-      <Controller
-        control={control}
-        name="nationality"
-        render={({ field }) => (
+        <div className="grid gap-3.5 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label className="text-xs">
-              {t("nationality")} <span className="text-destructive">*</span>
+            <Label className="type-label font-medium text-slate-700">
+              {t("arabic_name")} <span className="text-destructive">*</span>
             </Label>
-            <Select value={field.value || ""} onValueChange={field.onChange}>
-              <SelectTrigger
-                data-testid="nationality-select"
-                className={errors.nationality ? "border-destructive" : ""}
-              >
-                <SelectValue placeholder="—">
-                  {field.value ? getCountryLabel(field.value, lang) : null}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent className="max-h-72">
-                {COUNTRIES.map((c) => (
-                  <SelectItem key={c.en} value={c.en}>
-                    {lang === "ar" ? c.ar : c.en}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {errors.nationality && (
-              <p className="text-[11px] text-destructive">{errors.nationality.message}</p>
+            <Input
+              dir="rtl"
+              {...register("arabicName")}
+              className={`bg-white text-start ${errors.arabicName ? "border-destructive" : ""}`}
+              data-testid="student-arabic-name"
+            />
+            {errors.arabicName && (
+              <p className="type-meta text-destructive">{errors.arabicName.message}</p>
             )}
           </div>
-        )}
-      />
 
-      <div className="space-y-1.5">
-        <Label className="text-xs">
-          {t("phone")} <span className="text-destructive">*</span>
-        </Label>
-        <Input
-          type="tel"
-          dir="ltr"
-          {...register("phone")}
-          className={`text-start tabular-nums ${errors.phone ? "border-destructive" : ""}`}
-          data-testid="student-phone"
-        />
-        {errors.phone && <p className="text-[11px] text-destructive">{errors.phone.message}</p>}
-      </div>
-
-      {/* Housing & Arrival */}
-      <div className="space-y-1.5">
-        <Label className="text-xs">{t("arrival_date")}</Label>
-        <Input
-          type="date"
-          dir="ltr"
-          className="text-start tabular-nums"
-          {...register("arrivalDate")}
-          data-testid="student-arrival-date"
-        />
-      </div>
-
-      <Controller
-        control={control}
-        name="residenceStatus"
-        render={({ field }) => (
           <div className="space-y-1.5">
-            <Label className="text-xs">{t("residence_status")}</Label>
-            <Select value={field.value} onValueChange={field.onChange}>
-              <SelectTrigger data-testid="residence-status-select">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="INSIDE_SAKAN">{t("inside_sakan")}</SelectItem>
-                <SelectItem value="OUTSIDE_SAKAN">{t("outside_sakan")}</SelectItem>
-              </SelectContent>
-            </Select>
+            <Label className="type-label font-medium text-slate-700">
+              {t("english_name")} <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              dir="ltr"
+              {...register("englishName")}
+              className={`bg-white text-start ${errors.englishName ? "border-destructive" : ""}`}
+              data-testid="student-english-name"
+            />
+            {errors.englishName && (
+              <p className="type-meta text-destructive">{errors.englishName.message}</p>
+            )}
           </div>
-        )}
-      />
 
-      {watchedResidenceStatus === "INSIDE_SAKAN" ? (
-        <div className="sm:col-span-2 space-y-1.5">
-          <Label className="text-xs">{t("room_number")}</Label>
-          <Input
-            dir="ltr"
-            {...register("room_number")}
-            className={`text-start tabular-nums ${errors.room_number ? "border-destructive" : ""}`}
-            data-testid="student-room-number"
+          <div className="space-y-1.5">
+            <Label className="type-label font-medium text-slate-700">
+              {t("university_id")} <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              dir="ltr"
+              {...register("universityId")}
+              className={`bg-white text-start tabular-nums ${
+                errors.universityId ? "border-destructive" : ""
+              }`}
+              data-testid="student-university-id"
+            />
+            {errors.universityId && (
+              <p className="type-meta text-destructive">{errors.universityId.message}</p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="type-label font-medium text-slate-700">
+              {t("email")} <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              type="email"
+              dir="ltr"
+              {...register("email")}
+              className={`bg-white text-start ${errors.email ? "border-destructive" : ""}`}
+              data-testid="student-email"
+            />
+            {errors.email && <p className="type-meta text-destructive">{errors.email.message}</p>}
+          </div>
+
+          <Controller
+            control={control}
+            name="nationality"
+            render={({ field }) => (
+              <div className="space-y-1.5">
+                <Label className="type-label font-medium text-slate-700">
+                  {t("nationality")} <span className="text-destructive">*</span>
+                </Label>
+                <Select value={field.value || ""} onValueChange={field.onChange}>
+                  <SelectTrigger
+                    data-testid="nationality-select"
+                    className={`bg-white ${errors.nationality ? "border-destructive" : ""}`}
+                  >
+                    <SelectValue placeholder="—">
+                      {field.value ? getCountryLabel(field.value, lang) : null}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="max-h-72">
+                    {COUNTRIES.map((c) => (
+                      <SelectItem key={c.en} value={c.en}>
+                        {lang === "ar" ? c.ar : c.en}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {errors.nationality && (
+                  <p className="type-meta text-destructive">{errors.nationality.message}</p>
+                )}
+              </div>
+            )}
           />
-          {errors.room_number && (
-            <p className="text-[11px] text-destructive">{errors.room_number.message}</p>
+
+          <div className="space-y-1.5">
+            <Label className="type-label font-medium text-slate-700">
+              {t("phone")} <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              type="tel"
+              dir="ltr"
+              {...register("phone")}
+              className={`bg-white text-start tabular-nums ${
+                errors.phone ? "border-destructive" : ""
+              }`}
+              data-testid="student-phone"
+            />
+            {errors.phone && <p className="type-meta text-destructive">{errors.phone.message}</p>}
+          </div>
+        </div>
+      </section>
+
+      {/* Section 2: Academic & Residence */}
+      <section className="rounded-2xl border border-border-subtle bg-slate-50/50 p-4 space-y-3.5">
+        <h3 className="type-label font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+          <GraduationCap className="h-3.5 w-3.5 text-primary" />
+          <span>{t("students_form_sec_residence")}</span>
+        </h3>
+
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          <Controller
+            control={control}
+            name="residenceStatus"
+            render={({ field }) => (
+              <div className="space-y-1.5">
+                <Label className="type-label font-medium text-slate-700">
+                  {t("residence_status")}
+                </Label>
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger className="bg-white" data-testid="residence-status-select">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="INSIDE_SAKAN">{t("inside_sakan")}</SelectItem>
+                    <SelectItem value="OUTSIDE_SAKAN">{t("outside_sakan")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          />
+
+          <div className="space-y-1.5">
+            <Label className="type-label font-medium text-slate-700">{t("arrival_date")}</Label>
+            <Input
+              type="date"
+              dir="ltr"
+              className="bg-white text-start tabular-nums"
+              {...register("arrivalDate")}
+              data-testid="student-arrival-date"
+            />
+          </div>
+
+          {watchedResidenceStatus === "INSIDE_SAKAN" ? (
+            <div className="sm:col-span-2 space-y-1.5">
+              <Label className="type-label font-medium text-slate-700">{t("room_number")}</Label>
+              <Input
+                dir="ltr"
+                {...register("room_number")}
+                className={`bg-white text-start tabular-nums ${
+                  errors.room_number ? "border-destructive" : ""
+                }`}
+                data-testid="student-room-number"
+              />
+              {errors.room_number && (
+                <p className="type-meta text-destructive">{errors.room_number.message}</p>
+              )}
+            </div>
+          ) : (
+            <div className="sm:col-span-2 space-y-1.5">
+              <Label className="type-label font-medium text-slate-700">
+                {t("residence_address")}
+              </Label>
+              <Input
+                {...register("address")}
+                className={`bg-white ${errors.address ? "border-destructive" : ""}`}
+                data-testid="student-address"
+              />
+              {errors.address && (
+                <p className="type-meta text-destructive">{errors.address.message}</p>
+              )}
+            </div>
           )}
         </div>
-      ) : (
-        <div className="sm:col-span-2 space-y-1.5">
-          <Label className="text-xs">{t("residence_address")}</Label>
-          <Input
-            {...register("address")}
-            className={errors.address ? "border-destructive" : ""}
-            data-testid="student-address"
-          />
-          {errors.address && (
-            <p className="text-[11px] text-destructive">{errors.address.message}</p>
-          )}
+      </section>
+
+      {/* Section 3: Passport & Residency */}
+      <section className="rounded-2xl border border-border-subtle bg-slate-50/50 p-4 space-y-3.5">
+        <h3 className="type-label font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+          <CreditCard className="h-3.5 w-3.5 text-primary" />
+          <span>{t("students_form_sec_documents")}</span>
+        </h3>
+
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label className="type-label font-medium text-slate-700">
+              {t("passport")} <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              dir="ltr"
+              {...register("passport_number")}
+              className={`bg-white text-start tabular-nums ${
+                errors.passport_number ? "border-destructive" : ""
+              }`}
+              data-testid="student-passport-number"
+            />
+            {errors.passport_number && (
+              <p className="type-meta text-destructive">{errors.passport_number.message}</p>
+            )}
+          </div>
+
+          <StudentFormRow state={state} />
         </div>
-      )}
-
-      {/* Official Documents (Required Numbers) */}
-      <div className="space-y-1.5">
-        <Label className="text-xs">
-          {t("passport")} <span className="text-destructive">*</span>
-        </Label>
-        <Input
-          dir="ltr"
-          {...register("passport_number")}
-          className={`text-start tabular-nums ${errors.passport_number ? "border-destructive" : ""}`}
-          data-testid="student-passport-number"
-        />
-        {errors.passport_number && (
-          <p className="text-[11px] text-destructive">{errors.passport_number.message}</p>
-        )}
-      </div>
-
-      <StudentFormRow state={state} />
+      </section>
 
       {/* Account Password (Create mode only) */}
-      <StudentAccountFields state={state} />
+      <div className="grid sm:grid-cols-2">
+        <StudentAccountFields state={state} />
+      </div>
 
       {/* Optional Fields Accordion (default closed) */}
-      <div className="sm:col-span-2 rounded-2xl border border-border-subtle bg-slate-50/50 overflow-hidden">
+      <div className="rounded-2xl border border-border-subtle bg-slate-50/50 overflow-hidden">
         <Button
           type="button"
           variant="ghost"
           shape="rounded"
           onClick={() => setOptionalOpen((o) => !o)}
           aria-expanded={optionalOpen}
-          className="w-full justify-between rounded-none px-4 py-3 text-xs font-semibold text-slate-700 hover:bg-slate-100/70"
+          className="w-full justify-between rounded-none px-4 py-3 type-label font-semibold text-slate-700 hover:bg-slate-100/70"
           data-testid="optional-fields-toggle"
         >
           <span>{t("students_optional_fields")}</span>
@@ -252,12 +293,14 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
           <div className="space-y-4 border-t border-border-subtle p-4 bg-white">
             {/* Academic Info */}
             <div className="rounded-2xl border border-border-subtle bg-slate-50/40 p-3.5 space-y-3">
-              <p className="text-xs font-semibold text-slate-600">{t("academic_info")}</p>
+              <p className="type-label font-semibold text-slate-600">{t("academic_info")}</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <ProgramSelectField state={state} />
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs">{t("academic_year")}</Label>
+                  <Label className="type-label font-medium text-slate-700">
+                    {t("academic_year")}
+                  </Label>
                   <Input
                     dir="ltr"
                     {...register("academicYear")}
@@ -267,7 +310,7 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
                     data-testid="student-academic-year"
                   />
                   {errors.academicYear && (
-                    <p className="text-[11px] text-destructive">{errors.academicYear.message}</p>
+                    <p className="type-meta text-destructive">{errors.academicYear.message}</p>
                   )}
                 </div>
 
@@ -276,7 +319,9 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
                   name="academicStatus"
                   render={({ field }) => (
                     <div className="sm:col-span-2 space-y-1.5">
-                      <Label className="text-xs">{t("academic_status")}</Label>
+                      <Label className="type-label font-medium text-slate-700">
+                        {t("academic_status")}
+                      </Label>
                       <Select value={field.value} onValueChange={field.onChange}>
                         <SelectTrigger
                           className="bg-white"
@@ -297,12 +342,14 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
 
             {/* Passport Document Group */}
             <div className="rounded-2xl border border-border-subtle bg-slate-50/40 p-3.5 space-y-3">
-              <p className="text-xs font-semibold text-slate-600">
+              <p className="type-label font-semibold text-slate-600">
                 {t("students_passport_details")}
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label className="text-xs">{t("students_passport_issue_date")}</Label>
+                  <Label className="type-label font-medium text-slate-700">
+                    {t("students_passport_issue_date")}
+                  </Label>
                   <Input
                     type="date"
                     dir="ltr"
@@ -313,7 +360,9 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs">{t("passport_expiry")}</Label>
+                  <Label className="type-label font-medium text-slate-700">
+                    {t("passport_expiry")}
+                  </Label>
                   <Input
                     type="date"
                     dir="ltr"
@@ -324,14 +373,16 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
                     data-testid="student-passport-expiry"
                   />
                   {errors.passport_expiry && (
-                    <p className="text-[11px] text-destructive">
+                    <p className="type-meta text-destructive">
                       {errors.passport_expiry.message}
                     </p>
                   )}
                 </div>
 
                 <div className="sm:col-span-2 space-y-1.5">
-                  <Label className="text-xs">{t("students_passport_issuing_office")}</Label>
+                  <Label className="type-label font-medium text-slate-700">
+                    {t("students_passport_issuing_office")}
+                  </Label>
                   <Input
                     className="bg-white"
                     {...register("passport_issuing_office")}
@@ -344,7 +395,9 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
                   name="passport_file_id"
                   render={({ field }) => (
                     <div className="sm:col-span-2 space-y-1.5">
-                      <Label className="text-xs">{t("passport_file")}</Label>
+                      <Label className="type-label font-medium text-slate-700">
+                        {t("passport_file")}
+                      </Label>
                       <FileUpload
                         kind="passport"
                         value={field.value ?? null}
@@ -359,12 +412,14 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
 
             {/* Residency / Identity Document Group */}
             <div className="rounded-2xl border border-border-subtle bg-slate-50/40 p-3.5 space-y-3">
-              <p className="text-xs font-semibold text-slate-600">
+              <p className="type-label font-semibold text-slate-600">
                 {t("students_identity_details")}
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2 space-y-1.5">
-                  <Label className="text-xs">{t("students_identity_expiry_date")}</Label>
+                  <Label className="type-label font-medium text-slate-700">
+                    {t("students_identity_expiry_date")}
+                  </Label>
                   <Input
                     type="date"
                     dir="ltr"
@@ -375,7 +430,7 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
                     data-testid="student-residency-expiry"
                   />
                   {errors.residency_expiry && (
-                    <p className="text-[11px] text-destructive">
+                    <p className="type-meta text-destructive">
                       {errors.residency_expiry.message}
                     </p>
                   )}
@@ -386,7 +441,9 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
                   name="residency_file_id"
                   render={({ field }) => (
                     <div className="sm:col-span-2 space-y-1.5">
-                      <Label className="text-xs">{t("students_identity_scan")}</Label>
+                      <Label className="type-label font-medium text-slate-700">
+                        {t("students_identity_scan")}
+                      </Label>
                       <FileUpload
                         kind="iqomah"
                         value={field.value ?? null}
@@ -401,12 +458,14 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
 
             {/* University Card Document Group */}
             <div className="rounded-2xl border border-border-subtle bg-slate-50/40 p-3.5 space-y-3">
-              <p className="text-xs font-semibold text-slate-600">
+              <p className="type-label font-semibold text-slate-600">
                 {t("students_university_card")}
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label className="text-xs">{t("students_issue_date")}</Label>
+                  <Label className="type-label font-medium text-slate-700">
+                    {t("students_issue_date")}
+                  </Label>
                   <Input
                     type="date"
                     dir="ltr"
@@ -417,7 +476,9 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs">{t("students_expiry_date")}</Label>
+                  <Label className="type-label font-medium text-slate-700">
+                    {t("students_expiry_date")}
+                  </Label>
                   <Input
                     type="date"
                     dir="ltr"
@@ -432,7 +493,7 @@ export function StudentForm({ state }: { state: StudentsPageState }) {
         )}
       </div>
 
-      <DialogFooter className="sm:col-span-2 pt-2">
+      <DialogFooter className="pt-2">
         <Button
           type="button"
           variant="pillSecondary"

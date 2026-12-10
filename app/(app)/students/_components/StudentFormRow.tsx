@@ -10,7 +10,7 @@ export function StudentFormRow({ state }: { state: StudentsPageState }) {
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
-        <Label className="text-xs">
+        <Label className="type-label font-medium text-slate-700">
           {t("students_identity_number")}
           <span className="text-destructive ms-0.5">*</span>
         </Label>
@@ -29,12 +29,12 @@ export function StudentFormRow({ state }: { state: StudentsPageState }) {
         })}
         placeholder={t("students_identity_number_placeholder")}
         inputMode="numeric"
-        className={`text-start tabular-nums ${errors.residency_number ? "border-destructive" : ""}`}
+        className={`bg-white text-start tabular-nums ${errors.residency_number ? "border-destructive" : ""}`}
         data-testid="residency-number-input"
       />
       <ResidencyTypeBadge number={watchedResidencyNumber} />
       {errors.residency_number && (
-        <p className="text-[11px] text-destructive mt-1">{errors.residency_number.message}</p>
+        <p className="type-meta text-destructive mt-1">{errors.residency_number.message}</p>
       )}
     </div>
   );

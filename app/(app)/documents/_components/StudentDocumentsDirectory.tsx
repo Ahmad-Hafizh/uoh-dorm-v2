@@ -546,9 +546,7 @@ export function StudentDocumentsDirectory({ state }: { state: DocumentsPageState
 
       const origin = typeof window !== "undefined" ? window.location.origin : "";
       const toAbsoluteFileUrl = (ref: string) =>
-        ref.startsWith("https://") || ref.startsWith("http://")
-          ? ref
-          : `${origin}${fileDownloadUrl(ref)}`;
+        /^[a-zA-Z0-9_-]{1,128}$/.test(ref) ? `${origin}${fileDownloadUrl(ref)}` : "";
 
       const lines = [
         headers.map(escapeCsvCell).join(","),

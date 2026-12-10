@@ -8,7 +8,7 @@ export interface ExcelColumnSpec<T> {
   numFmt?: string;
 }
 
-const FORMULA_PREFIX = /^[=+@\-\t\r]/;
+const FORMULA_PREFIX = /^(?:[\s\x00-\x1f]*[=+\-@]|[\t\r\n])/;
 const ARABIC_RE = /[\u0600-\u06FF]/;
 const MIN_COLUMN_WIDTH = 12;
 const MAX_COLUMN_WIDTH = 50;

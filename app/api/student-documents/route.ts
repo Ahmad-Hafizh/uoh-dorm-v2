@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { badRequest, forbidden, handle, readJson, requireSession } from "@/lib/server/http";
+import { badRequest, forbidden, handle, notFound, readJson, requireSession } from "@/lib/server/http";
 import {
   assertFilesOwnedBy,
   createStudentDocSchema,
@@ -19,9 +19,15 @@ export const GET = handle(async (req: Request) => {
   const session = await requireSession();
   const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
   const url = new URL(req.url);
-  const studentId = isStaff && url.searchParams.get("studentId")
-    ? url.searchParams.get("studentId")!
-    : session.user.id;
+  const requestedStudentId = isStaff ? url.searchParams.get("studentId")?.trim() || null : null;
+  if (requestedStudentId && requestedStudentId !== session.user.id) {
+    const targetStudent = await prisma.student.findFirst({
+      where: { userId: requestedStudentId, user: { role: "STUDENT" } },
+      select: { userId: true },
+    });
+    if (!targetStudent) throw notFound("Student not found");
+  }
+  const studentId = requestedStudentId ?? session.user.id;
 
   const docs = await prisma.studentDocument.findMany({
     where: {
@@ -56,6 +62,14 @@ export const POST = handle(async (req: Request) => {
     isStaff && typeof body.studentId === "string" && body.studentId.trim()
       ? body.studentId.trim()
       : session.user.id;
+
+  if (isStaff && targetStudentId !== session.user.id) {
+    const targetStudent = await prisma.student.findFirst({
+      where: { userId: targetStudentId, user: { role: "STUDENT" } },
+      select: { userId: true },
+    });
+    if (!targetStudent) throw notFound("Student not found");
+  }
 
   let allowMultiple = true;
   if (parsed.documentTypeId) {

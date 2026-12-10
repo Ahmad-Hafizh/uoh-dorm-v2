@@ -21,8 +21,8 @@ export const GET = handle(async (req: Request, { params }: Ctx) => {
   await requireRole("ADMIN", "STAFF");
   const { studentId } = await params;
 
-  const student = await prisma.student.findUnique({
-    where: { userId: studentId },
+  const student = await prisma.student.findFirst({
+    where: { userId: studentId, user: { role: "STUDENT" } },
     select: {
       userId: true,
       arabicName: true,

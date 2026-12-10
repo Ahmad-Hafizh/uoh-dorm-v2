@@ -46,7 +46,7 @@ export function ProgramsDialog({ state }: { state: StudentsPageState }) {
 
   return (
     <Dialog open={programsModalOpen} onOpenChange={setProgramsModalOpen}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent size="xl">
         <DialogHeader className="text-start pe-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 space-y-1">

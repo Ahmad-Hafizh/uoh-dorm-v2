@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { BookOpen, CreditCard, FileText, IdCard, Lock, Trash2 } from "lucide-react";
 import FileUpload from "@/components/shared/FileUpload";
+import FilePreview from "@/components/shared/FilePreview";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -347,6 +348,8 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
         {customDocuments
           .filter((doc) => !(doc.documentType?.hideWhenExpired && isDocExpired(doc.expiresAt)))
           .map((doc) => {
+            const isStaffIssued =
+              doc.source === "REQUEST_FULFILLED" || doc.source === "STAFF_ENTRY";
             const title =
               (ar
                 ? doc.documentType?.nameAr || doc.documentType?.nameEn
@@ -370,15 +373,17 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <VaultStatusPill hasFile={Boolean(doc.fileId)} expiry={doc.expiresAt} t={t} />
-                    <button
-                      type="button"
-                      onClick={() => setDocToDelete(doc)}
-                      title={t("delete")}
-                      aria-label={t("delete")}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full text-rose-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    {!isStaffIssued && (
+                      <button
+                        type="button"
+                        onClick={() => setDocToDelete(doc)}
+                        title={t("delete")}
+                        aria-label={t("delete")}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-rose-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -422,12 +427,20 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
 
                 <div className="space-y-1.5 pt-0.5">
                   <Label className="type-label text-slate-600">{t("doc_attached_file")}</Label>
-                  <FileUpload
-                    kind="document"
-                    value={doc.fileId ?? null}
-                    onChange={(fileId) => state.updateCustomDocumentFile(doc.id, fileId)}
-                    label={t("upload")}
-                  />
+                  {isStaffIssued ? (
+                    doc.fileId ? (
+                      <FilePreview fileId={doc.fileId} />
+                    ) : (
+                      <p className="type-meta text-slate-400">—</p>
+                    )
+                  ) : (
+                    <FileUpload
+                      kind="document"
+                      value={doc.fileId ?? null}
+                      onChange={(fileId) => state.updateCustomDocumentFile(doc.id, fileId)}
+                      label={t("upload")}
+                    />
+                  )}
                 </div>
               </Card>
             );

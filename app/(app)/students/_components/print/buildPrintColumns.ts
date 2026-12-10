@@ -275,8 +275,11 @@ export function downloadStudentTableCsv(
   columns: PrintColumnDef[],
   title: string,
 ) {
-  const escapeCell = (v: unknown) =>
-    '"' + String(v ?? "").replace(/^[=+@\-\t\r]/, "'$&").replaceAll('"', '""') + '"';
+  const escapeCell = (v: unknown) => {
+    const str = String(v ?? "");
+    const safe = /^(?:[\s\x00-\x1f]*[=+\-@]|[\t\r\n])/.test(str) ? `'${str}` : str;
+    return `"${safe.replaceAll('"', '""')}"`;
+  };
 
   const lines = [
     columns.map((c) => escapeCell(c.header)).join(","),

@@ -451,6 +451,11 @@ export async function requireOwnStudentDoc(id: string, userId: string, isStaff: 
   const doc = await prisma.studentDocument.findUnique({
     where: { id },
     include: {
+      student: {
+        select: {
+          user: { select: { role: true } },
+        },
+      },
       documentType: {
         select: {
           id: true,
@@ -465,5 +470,8 @@ export async function requireOwnStudentDoc(id: string, userId: string, isStaff: 
   });
   if (!doc) throw notFound("Document not found");
   if (!isStaff && doc.studentId !== userId) throw forbidden();
+  if (isStaff && doc.studentId !== userId && doc.student.user.role !== "STUDENT") {
+    throw notFound("Document not found");
+  }
   return doc;
 }

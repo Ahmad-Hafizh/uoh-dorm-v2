@@ -125,6 +125,7 @@ const text = z.string().min(1).max(500);
 const optText = z.string().max(500).nullish();
 /** Safe file reference: either a strict file-ID token or an https:// URL (rejects traversal & javascript:/data: URIs). */
 const FILE_ID_TOKEN = /^[a-zA-Z0-9_-]{1,128}$/;
+const fileIdOnly = z.string().regex(FILE_ID_TOKEN, "must be a valid file ID");
 const fileRef = z
   .string()
   .min(1)
@@ -291,9 +292,9 @@ const DOCUMENT_ALIASES: Record<CoreDocumentCode, Partial<Record<DocField, readon
   },
 };
 
-function docValidator(type: CoreDocumentCode, field: DocField) {
+function docValidator(type: CoreDocumentCode, field: DocField, self = false) {
   if (field === "issuedAt" || field === "expiresAt") return date;
-  if (field === "fileUrl") return fileRef;
+  if (field === "fileUrl") return self ? fileIdOnly : fileRef;
   if (field === "number" && type === "RESIDENCY") {
     return z.string().regex(RESIDENCY_NUMBER, "must be 10 digits starting with 2, 3 or 4");
   }
@@ -304,7 +305,7 @@ function docValidator(type: CoreDocumentCode, field: DocField) {
  * Document fields present in the body, per type: a value sets it, null clears it, absent
  * leaves it untouched. Validation errors name the body key that was sent.
  */
-function parseDocuments(body: Record<string, unknown>) {
+function parseDocuments(body: Record<string, unknown>, self = false) {
   const out = new Map<CoreDocumentCode, DocValues>();
   for (const [type, fields] of Object.entries(DOCUMENT_ALIASES) as [
     CoreDocumentCode,
@@ -314,7 +315,7 @@ function parseDocuments(body: Record<string, unknown>) {
     for (const [field, keys] of Object.entries(fields) as [DocField, readonly string[]][]) {
       const key = keys.find((k) => has(body, k));
       if (key === undefined) continue;
-      const schema = z.object({ [key]: docValidator(type, field).nullable() });
+      const schema = z.object({ [key]: docValidator(type, field, self).nullable() });
       values[field] = schema.parse({ [key]: clean(body[key]) ?? null })[key];
     }
     if (Object.keys(values).length) out.set(type, values as DocValues);
@@ -632,7 +633,7 @@ export async function parseUpdateStudent(
     data.program = programId ? { connect: { id: programId } } : { disconnect: true };
   }
 
-  const docs = [...parseDocuments(body)].flatMap(([type, values]) => {
+  const docs = [...parseDocuments(body, opts.self)].flatMap(([type, values]) => {
     if (!opts.self) return [[type, values] as const];
     const keep = selfEditableDocFields(type, policy);
     const kept: DocValues = Object.fromEntries(

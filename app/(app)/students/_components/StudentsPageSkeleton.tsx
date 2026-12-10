@@ -1,21 +1,38 @@
 "use client";
 
 import { useI18n } from "@/context/I18nContext";
-import { PageSkeleton, CardBlock, FieldBlock } from "@/components/shared/PageSkeleton";
+import { ButtonBlock, CardBlock } from "@/components/shared/PageSkeleton";
 
-/** StudentsPage while its data loads: page title + shimmering blocks matching the v2 wide layout. */
+/** StudentsPage while its data loads: v2.1 full-width header + 4 KPI cards + workspace card. */
 export function StudentsPageSkeleton() {
   const { t } = useI18n();
   return (
-    <PageSkeleton title={t("students")} actions={3} maxWidth="wide" label={t("loading")}>
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center min-w-0 flex-1">
-          <FieldBlock className="w-full sm:w-80 rounded-full" />
-          <FieldBlock className="w-full sm:flex-1 sm:max-w-md rounded-full" />
+    <div
+      className="w-full space-y-5"
+      role="status"
+      aria-busy="true"
+      aria-label={t("loading")}
+      data-testid="page-skeleton"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="type-page-title font-bold tracking-tight text-slate-900">
+          {t("students")}
+        </h1>
+        <div className="flex items-center gap-2">
+          <ButtonBlock className="hidden sm:block w-9" />
+          <ButtonBlock className="w-10 sm:w-28" />
+          <ButtonBlock className="w-24 sm:w-32" />
         </div>
-        <FieldBlock className="w-full sm:w-[180px] rounded-full shrink-0" />
       </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <CardBlock className="h-[112px]" />
+        <CardBlock className="h-[112px]" />
+        <CardBlock className="h-[112px]" />
+        <CardBlock className="h-[112px]" />
+      </div>
+
       <CardBlock className="h-[480px]" />
-    </PageSkeleton>
+    </div>
   );
 }
