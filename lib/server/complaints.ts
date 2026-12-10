@@ -82,7 +82,7 @@ export function toCategoryDto(c: ComplaintCategory) {
 }
 
 export type MessageWithSender = ComplaintMessage & {
-  sender: { name: string; role: string };
+  sender: { name: string; role: string } | null;
 };
 
 export function toMessageDto(m: MessageWithSender) {
@@ -90,8 +90,8 @@ export function toMessageDto(m: MessageWithSender) {
     id: m.id,
     complaint_id: m.complaintId,
     sender_id: m.senderId,
-    sender_name: m.sender.name,
-    sender_role: m.sender.role.toLowerCase(),
+    sender_name: m.sender?.name ?? null,
+    sender_role: m.sender?.role.toLowerCase() ?? null,
     message: m.message,
     attachments: m.attachments,
     is_internal_note: m.isInternalNote,

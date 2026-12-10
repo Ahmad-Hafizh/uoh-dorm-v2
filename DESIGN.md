@@ -111,8 +111,8 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 
 | Jenis Halaman | Container Wajib | Contoh Route |
 |---|---|---|
-| **Full-Width Operations (Bento `v2.1`)** | `w-full space-y-5` (sejajar langsung di samping sidebar tanpa gutter kosong lebar) | `/` (Admin Dashboard), `/permissions`, `/complaints`, `/documents`, `/students`, `/announcements` |
-| **Standard Module Page** | `mx-auto max-w-[1200px] space-y-5` (atau `w-full space-y-5` saat dimigrasikan ke `v2.1`) | `/staff`, `/forms`, `/forms/new`, `/forms/[id]` |
+| **Full-Width Operations (Bento `v2.1`)** | `w-full space-y-5` (sejajar langsung di samping sidebar tanpa gutter kosong lebar) | `/` (Admin Dashboard), `/permissions`, `/complaints`, `/documents`, `/students`, `/announcements`, `/staff` |
+| **Standard Module Page** | `mx-auto max-w-[1200px] space-y-5` (atau `w-full space-y-5` saat dimigrasikan ke `v2.1`) | `/forms`, `/forms/new`, `/forms/[id]` |
 | **Wide Data Table Exception** | `mx-auto max-w-[1400px] space-y-5` | `/forms/[id]/responses` |
 | **Focused Detail / Settings** | `mx-auto max-w-3xl space-y-5` | `/profile` (wajib `mx-auto`, bukan rata kiri/kanan) |
 | **Public Form / Auth** | `min-h-dvh` · `mx-auto max-w-[560px]` (`/f/[id]`) · `mx-auto max-w-md` (`/change-password`) · `lg:grid-cols-2` (`/login`) | `/f/[id]`, `/login`, `/change-password` |

@@ -9,9 +9,9 @@ export interface ComplaintCategory {
 export interface ComplaintMessage {
   id: string;
   complaint_id: string;
-  sender_id: string;
-  sender_name: string;
-  sender_role: string;
+  sender_id: string | null;
+  sender_name: string | null;
+  sender_role: string | null;
   message: string;
   attachments?: string[] | null;
   is_internal_note: boolean;

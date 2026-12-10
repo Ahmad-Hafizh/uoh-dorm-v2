@@ -15,7 +15,7 @@ export default function StaffPage() {
     state;
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-5" data-testid="staff-page">
+    <div className="w-full space-y-5" data-testid="staff-page">
       <StaffHeader state={state} />
 
       {loadError ? (
@@ -29,7 +29,7 @@ export default function StaffPage() {
         onOpenChange={(next) => !next && !deleting && setDeleteTarget(null)}
         title={t("staff_delete_confirm_title")}
         description={t("staff_delete_confirm_desc").replace("{name}", deleteTarget?.name ?? "")}
-        confirmLabel={t("delete")}
+        confirmLabel={t("staff_delete_account")}
         cancelLabel={t("cancel")}
         variant="destructive"
         loading={deleting}

@@ -1,7 +1,24 @@
 "use client";
 
-import { Card } from "@/components/ui/card";
+import {
+  Check,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Search,
+  ShieldCheck,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -12,17 +29,49 @@ import {
 } from "@/components/ui/table";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { Trash2, Pencil, ShieldCheck, Plus } from "lucide-react";
+import { FilterPopover } from "@/components/shared/FilterPopover";
+import { cn } from "@/lib/utils";
+import { StaffRoleFilter } from "../_lib/types";
 import { StaffPageState } from "../_lib/useStaffPage";
+import { StaffAvatar } from "./StaffAvatar";
 
-function formatCreatedDate(value: string) {
+const DATE_LOCALE: Record<string, string> = {
+  ar: "ar-SA-u-ca-gregory",
+  en: "en-US",
+};
+
+function formatAddedDate(value: string, locale: string) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
-  return d.toISOString().split("T")[0];
+  return new Intl.DateTimeFormat(locale, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(d);
 }
 
 export function StaffTable({ state }: { state: StaffPageState }) {
-  const { t, rows, me, openNew, openEdit, requestDelete } = state;
+  const {
+    t,
+    lang,
+    rows,
+    filteredRows,
+    adminCount,
+    staffCount,
+    currentUserId,
+    search,
+    setSearch,
+    roleFilter,
+    setRoleFilter,
+    activeFilterCount,
+    hasAnyFilter,
+    clearAllFilters,
+    openNew,
+    openEdit,
+    requestDelete,
+  } = state;
+
+  const locale = DATE_LOCALE[lang] ?? "en-US";
 
   if (rows.length === 0) {
     return (
@@ -40,165 +89,370 @@ export function StaffTable({ state }: { state: StaffPageState }) {
     );
   }
 
+  const roleTabs: { value: StaffRoleFilter; label: string; count: number }[] = [
+    { value: "all", label: t("all"), count: rows.length },
+    { value: "admin", label: t("staff_filter_admins"), count: adminCount },
+    { value: "staff", label: t("staff_filter_staff"), count: staffCount },
+  ];
+
+  const footerCountLabel = hasAnyFilter
+    ? t("staff_showing_filtered")
+        .replace("{shown}", String(filteredRows.length))
+        .replace("{total}", String(rows.length))
+    : t("staff_showing_range")
+        .replace("{start}", "1")
+        .replace("{end}", String(rows.length))
+        .replace("{total}", String(rows.length));
+
+  const roleSummaryLabel = t("staff_role_summary")
+    .replace("{admins}", String(adminCount))
+    .replace("{staff}", String(staffCount));
+
   return (
     <>
-      {/* Desktop Table (md and up) */}
-      <Card className="hidden md:block overflow-hidden">
-        <Table className="min-w-[640px]">
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead>{t("name")}</TableHead>
-              <TableHead>{t("email")}</TableHead>
-              <TableHead>{t("role")}</TableHead>
-              <TableHead>{t("created_at")}</TableHead>
-              <TableHead className="text-end">{t("actions")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((r) => {
-              const isSelf = r.id === (me || null)?.id;
-              const editLabel = t("staff_edit_action").replace("{name}", r.name);
-              const deleteLabel = t("staff_delete_action").replace("{name}", r.name);
-              const createdDate = formatCreatedDate(r.created_at);
+      {/* ── Desktop Unified Workspace Card (md+) ───────────────────────────── */}
+      <div
+        className="hidden md:block rounded-card border border-border bg-white shadow-card overflow-hidden"
+        data-testid="staff-desktop-workspace"
+      >
+        {/* Single-Row Toolbar: Search Pill + Segmented Role Filter */}
+        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Input
+              placeholder={t("staff_search_placeholder")}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full rounded-full bg-slate-100/80 border-transparent focus-visible:bg-white focus-visible:border-slate-200 ps-9 pe-9 shadow-none"
+              data-testid="staff-search-desktop"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label={t("staff_clear_search")}
+                className="absolute end-2 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
 
+          <div
+            role="group"
+            aria-label={t("staff_filter_role_label")}
+            className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-slate-100 p-1"
+            data-testid="staff-role-tabs"
+          >
+            {roleTabs.map((tab) => {
+              const active = roleFilter === tab.value;
               return (
-                <TableRow key={r.id} data-testid={`staff-row-${r.id}`}>
-                  <TableCell className="font-medium text-slate-900">
-                    <div className="flex items-center gap-2.5">
-                      <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
-                        <ShieldCheck className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="truncate font-semibold text-slate-900">{r.name}</div>
-                        {isSelf && (
-                          <div className="text-[11px] font-medium text-primary">
-                            {t("self_row_hint")}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <span dir="ltr" className="inline-block tabular-nums text-slate-500">
-                      {r.email}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={r.role} />
-                  </TableCell>
-                  <TableCell>
-                    <span dir="ltr" className="inline-block tabular-nums text-slate-500">
-                      {createdDate}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-end">
-                    <div className="inline-flex items-center justify-end gap-1">
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => openEdit(r)}
-                        aria-label={editLabel}
-                        title={editLabel}
-                        className="text-slate-600 hover:text-slate-900"
-                        data-testid={`edit-staff-${r.id}`}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      {!isSelf && (
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                          onClick={() => requestDelete(r)}
-                          aria-label={deleteLabel}
-                          title={deleteLabel}
-                          data-testid={`delete-staff-${r.id}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
+                <button
+                  key={tab.value}
+                  type="button"
+                  onClick={() => setRoleFilter(tab.value)}
+                  aria-pressed={active}
+                  data-testid={`staff-role-tab-${tab.value}`}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 type-action font-semibold transition-all",
+                    active
+                      ? "bg-white text-slate-900 shadow-control"
+                      : "text-slate-600 hover:text-slate-900",
+                  )}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    dir="ltr"
+                    className={cn(
+                      "tabular-nums",
+                      active ? "text-slate-500" : "text-slate-400",
+                    )}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
               );
             })}
-          </TableBody>
-        </Table>
-      </Card>
+          </div>
+        </div>
 
-      {/* Mobile Stacked Cards (< md) */}
-      <div className="space-y-3 md:hidden">
-        {rows.map((r) => {
-          const isSelf = r.id === (me || null)?.id;
-          const editLabel = t("staff_edit_action").replace("{name}", r.name);
-          const deleteLabel = t("staff_delete_action").replace("{name}", r.name);
-          const createdDate = formatCreatedDate(r.created_at);
-
-          return (
-            <Card key={r.id} className="p-4 space-y-3" data-testid={`staff-card-${r.id}`}>
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
-                    <ShieldCheck className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-slate-900">{r.name}</div>
-                    {isSelf && (
-                      <div className="text-[11px] font-medium text-primary">
-                        {t("self_row_hint")}
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <StatusBadge status={r.role} className="shrink-0" />
-              </div>
-
-              <div className="space-y-1.5 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500 shrink-0">{t("email")}</span>
-                  <span dir="ltr" className="truncate font-medium tabular-nums text-slate-700">
-                    {r.email}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500 shrink-0">{t("created_at")}</span>
-                  <span dir="ltr" className="font-medium tabular-nums text-slate-700">
-                    {createdDate}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-1.5 border-t border-slate-100 pt-2.5">
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  onClick={() => openEdit(r)}
-                  aria-label={editLabel}
-                  title={editLabel}
-                  className="text-slate-600 hover:text-slate-900"
-                >
-                  <Pencil className="h-4 w-4" />
+        {/* Table or Filtered Empty State */}
+        {filteredRows.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              icon={Search}
+              title={t("staff_no_matches_title")}
+              description={t("staff_no_matches_desc")}
+              action={
+                <Button type="button" variant="pillSecondary" onClick={clearAllFilters}>
+                  {t("clear_filters")}
                 </Button>
-                {!isSelf && (
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                    onClick={() => requestDelete(r)}
-                    aria-label={deleteLabel}
-                    title={deleteLabel}
+              }
+            />
+          </div>
+        ) : (
+          <Table className="min-w-[680px]">
+            <TableHeader>
+              <TableRow className="bg-slate-50/70 hover:bg-slate-50/70">
+                <TableHead className="ps-5 type-label font-semibold uppercase tracking-wide text-slate-500">
+                  {t("staff_col_member")}
+                </TableHead>
+                <TableHead className="type-label font-semibold uppercase tracking-wide text-slate-500">
+                  {t("email")}
+                </TableHead>
+                <TableHead className="type-label font-semibold uppercase tracking-wide text-slate-500">
+                  {t("role")}
+                </TableHead>
+                <TableHead className="type-label font-semibold uppercase tracking-wide text-slate-500">
+                  {t("staff_col_added")}
+                </TableHead>
+                <TableHead className="pe-5 text-end type-label font-semibold uppercase tracking-wide text-slate-500">
+                  {t("actions")}
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredRows.map((r) => {
+                const isSelf = Boolean(currentUserId && r.id === currentUserId);
+                const moreLabel = t("staff_more_actions").replace("{name}", r.name);
+                const createdDate = formatAddedDate(r.created_at, locale);
+
+                return (
+                  <TableRow
+                    key={r.id}
+                    className="transition-colors hover:bg-slate-50/70"
+                    data-testid={`staff-row-${r.id}`}
                   >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                )}
+                    <TableCell className="ps-5 py-3.5">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <StaffAvatar name={r.name} role={r.role} />
+                        <div className="min-w-0">
+                          <div className="truncate type-body font-semibold text-slate-900">
+                            {r.name}
+                          </div>
+                          {isSelf && (
+                            <span className="mt-0.5 inline-flex items-center rounded-full border border-blue-200/80 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold leading-none text-primary">
+                              {t("staff_current_account")}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-3.5">
+                      <span
+                        dir="ltr"
+                        className="inline-block type-body tabular-nums text-slate-600"
+                      >
+                        {r.email}
+                      </span>
+                    </TableCell>
+                    <TableCell className="py-3.5">
+                      <StatusBadge status={r.role} dot />
+                    </TableCell>
+                    <TableCell className="py-3.5">
+                      <span className="type-body tabular-nums text-slate-500">
+                        {createdDate}
+                      </span>
+                    </TableCell>
+                    <TableCell className="pe-5 py-3.5 text-end">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="outline"
+                            aria-label={moreLabel}
+                            title={moreLabel}
+                            className="h-9 w-9 rounded-full border-slate-200 bg-white text-slate-600 shadow-control hover:bg-slate-50 hover:text-slate-900"
+                            data-testid={`staff-actions-${r.id}`}
+                          >
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-44">
+                          <DropdownMenuItem
+                            onClick={() => openEdit(r)}
+                            className="cursor-pointer font-medium text-slate-700"
+                            data-testid={`edit-staff-${r.id}`}
+                          >
+                            <Pencil className="h-3.5 w-3.5 text-slate-500" />
+                            <span>{t("staff_edit_account")}</span>
+                          </DropdownMenuItem>
+                          {!isSelf && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onClick={() => requestDelete(r)}
+                                className="cursor-pointer font-medium text-rose-600 focus:bg-rose-50 focus:text-rose-700"
+                                data-testid={`delete-staff-${r.id}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span>{t("staff_delete_account")}</span>
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+
+        {/* Calm Summary Footer */}
+        <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3.5 type-meta text-slate-500">
+          <span className="tabular-nums">{footerCountLabel}</span>
+          <span className="tabular-nums">{roleSummaryLabel}</span>
+        </div>
+      </div>
+
+      {/* ── Mobile Search + FilterPopover + Stacked Cards (< md) ───────────── */}
+      <div className="space-y-3 md:hidden" data-testid="staff-mobile-workspace">
+        {/* Compact Search + Role Filter Dropdown */}
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 min-w-0">
+            <Search className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Input
+              placeholder={t("staff_search_placeholder")}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full rounded-full bg-white border-slate-200 ps-9 pe-9 shadow-control"
+              data-testid="staff-search-mobile"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label={t("staff_clear_search")}
+                className="absolute end-2 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <FilterPopover
+            activeCount={activeFilterCount}
+            onReset={() => setRoleFilter("all")}
+            testId="staff-mobile-filter"
+          >
+            <div className="space-y-1.5">
+              <div className="type-label font-semibold text-slate-700">
+                {t("staff_filter_role_label")}
               </div>
-            </Card>
-          );
-        })}
+              <div className="space-y-1">
+                {roleTabs.map((tab) => {
+                  const active = roleFilter === tab.value;
+                  return (
+                    <button
+                      key={tab.value}
+                      type="button"
+                      onClick={() => setRoleFilter(tab.value)}
+                      aria-pressed={active}
+                      className={cn(
+                        "flex w-full items-center justify-between rounded-xl px-3 py-2.5 type-action font-medium transition-colors",
+                        active
+                          ? "bg-blue-50 text-primary font-semibold"
+                          : "text-slate-700 hover:bg-slate-50",
+                      )}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span>{tab.label}</span>
+                        <span
+                          dir="ltr"
+                          className={cn(
+                            "tabular-nums type-meta",
+                            active ? "text-primary/80" : "text-slate-400",
+                          )}
+                        >
+                          {tab.count}
+                        </span>
+                      </span>
+                      {active && <Check className="h-4 w-4 shrink-0 text-primary" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </FilterPopover>
+        </div>
+
+        {/* Stacked Cards or Filtered Empty State */}
+        {filteredRows.length === 0 ? (
+          <EmptyState
+            icon={Search}
+            title={t("staff_no_matches_title")}
+            description={t("staff_no_matches_desc")}
+            action={
+              <Button type="button" variant="pillSecondary" onClick={clearAllFilters}>
+                {t("clear_filters")}
+              </Button>
+            }
+          />
+        ) : (
+          <div className="space-y-3">
+            {filteredRows.map((r) => {
+              const isSelf = Boolean(currentUserId && r.id === currentUserId);
+              const createdDate = formatAddedDate(r.created_at, locale);
+
+              return (
+                <div
+                  key={r.id}
+                  className="rounded-card border border-border bg-white p-4 shadow-card space-y-3"
+                  data-testid={`staff-card-${r.id}`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <StaffAvatar name={r.name} role={r.role} size="lg" />
+                      <div className="min-w-0">
+                        <div className="truncate type-body font-semibold text-slate-900">
+                          {r.name}
+                        </div>
+                        <span
+                          dir="ltr"
+                          className="block truncate type-meta tabular-nums text-slate-500"
+                        >
+                          {r.email}
+                        </span>
+                      </div>
+                    </div>
+                    <StatusBadge status={r.role} dot className="shrink-0" />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isSelf && (
+                      <span className="inline-flex items-center rounded-full border border-blue-200/80 bg-blue-50 px-2.5 py-0.5 type-badge font-semibold text-primary">
+                        {t("staff_current_account")}
+                      </span>
+                    )}
+                    <span className="type-meta tabular-nums text-slate-500">
+                      {t("staff_added_on").replace("{date}", createdDate)}
+                    </span>
+                  </div>
+
+                  <div className="border-t border-slate-100 pt-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => openEdit(r)}
+                      className="w-full gap-2 font-semibold text-slate-700"
+                      data-testid={`edit-staff-mobile-${r.id}`}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      <span>{t("staff_edit_account")}</span>
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+
+            <div className="pt-1 text-center type-meta tabular-nums text-slate-500">
+              {roleSummaryLabel}
+            </div>
+          </div>
+        )}
       </div>
     </>
   );

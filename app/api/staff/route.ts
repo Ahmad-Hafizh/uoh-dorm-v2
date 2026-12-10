@@ -20,7 +20,7 @@ export const GET = handle(async () => {
 export const POST = handle(async (req: Request) => {
   await requireRole("ADMIN");
   const { email, password, name, role } = createStaffSchema.parse(await readJson(req));
-  if (await prisma.user.findUnique({ where: { email: email.toLowerCase() } })) {
+  if (await prisma.user.findUnique({ where: { email } })) {
     throw conflict("Email already exists");
   }
 
@@ -28,8 +28,10 @@ export const POST = handle(async (req: Request) => {
     headers: await headers(),
     body: { email, password, name, role },
   });
-  const created = await prisma.user.findUniqueOrThrow({
+  // Newly provisioned staff/admin accounts must rotate their admin-set temporary password on first sign-in.
+  const created = await prisma.user.update({
     where: { id: user.id },
+    data: { mustChangePassword: true },
     select: staffSelect,
   });
   return NextResponse.json(toStaffDto(created), { status: 201 });
