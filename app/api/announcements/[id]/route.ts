@@ -38,7 +38,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   let uniqueAttachments: string[] | undefined;
   if (parsed.attachment_file_ids !== undefined) {
     uniqueAttachments = [...new Set(parsed.attachment_file_ids)];
-    await assertAttachmentFilesExist(uniqueAttachments);
+    await assertAttachmentFilesExist(uniqueAttachments, existing.attachmentFileIds);
   }
 
   if (parsed.form_id) {

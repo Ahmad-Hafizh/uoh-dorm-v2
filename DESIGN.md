@@ -111,8 +111,8 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 
 | Jenis Halaman | Container Wajib | Contoh Route |
 |---|---|---|
-| **Full-Width Operations (Bento `v2.1`)** | `w-full space-y-5` (sejajar langsung di samping sidebar tanpa gutter kosong lebar) | `/` (Admin Dashboard), `/permissions`, `/complaints`, `/documents`, `/students` |
-| **Standard Module Page** | `mx-auto max-w-[1200px] space-y-5` (atau `w-full space-y-5` saat dimigrasikan ke `v2.1`) | `/announcements`, `/staff`, `/forms`, `/forms/new`, `/forms/[id]` |
+| **Full-Width Operations (Bento `v2.1`)** | `w-full space-y-5` (sejajar langsung di samping sidebar tanpa gutter kosong lebar) | `/` (Admin Dashboard), `/permissions`, `/complaints`, `/documents`, `/students`, `/announcements` |
+| **Standard Module Page** | `mx-auto max-w-[1200px] space-y-5` (atau `w-full space-y-5` saat dimigrasikan ke `v2.1`) | `/staff`, `/forms`, `/forms/new`, `/forms/[id]` |
 | **Wide Data Table Exception** | `mx-auto max-w-[1400px] space-y-5` | `/forms/[id]/responses` |
 | **Focused Detail / Settings** | `mx-auto max-w-3xl space-y-5` | `/profile` (wajib `mx-auto`, bukan rata kiri/kanan) |
 | **Public Form / Auth** | `min-h-dvh` · `mx-auto max-w-[560px]` (`/f/[id]`) · `mx-auto max-w-md` (`/change-password`) · `lg:grid-cols-2` (`/login`) | `/f/[id]`, `/login`, `/change-password` |
@@ -150,6 +150,12 @@ Seluruh warna, radius, dan elevasi wajib menggunakan token semantik. **Dilarang 
 - 4 KPI putih minimalis interaktif (`Total Students`, `Academic Status`, `Expiring IDs`, `Study Programs`) dengan rincian 2 baris di samping angka utama.
 - Satu Workspace Card (`rounded-card`, margin luar standar di mobile tanpa horizontal scroll) yang menggabungkan pill search, `FilterPopover` (`Status`, `Residence`, `Program`, `Nationality`, + `Sort` di mobile), pill `Sort` (`sm+`), tabel 8-kolom bersih di desktop (`Student ID | Student | Room | Nationality | Identity & Expiry | Status | Actions [WA + ⋯]`) dan **compact 3-column mobile table** (`Student | Status | Contact [WA + ›]`), serta paginasi.
 - Klik baris membuka **Student Quick-View** (Side Drawer `480px` di desktop `sm+`, Bottom Sheet swipe-to-dismiss di mobile `< sm`) lengkap dengan kontak cepat, detail akademik & residensi, pratinjau scan paspor/iqomah, dan ringkasan 5-hari **Class Schedule & Transport**. Modal `Add / Edit Student` menggunakan `size="xl"` dengan bagian form terstruktur (`Identity & Contact`, `Residence & Arrival`, `Passport & Residency`).
+
+**Announcements `v2.1` Pattern (`/announcements`):**
+- Header minimal (`Announcements` tanpa subtitle counter) dengan CTA `+ New Announcement` (`+ New` di mobile) untuk Admin/Staff atau pill `Mark all as seen (N)` untuk Student, langsung menuju satu Workspace Card bersih tanpa baris KPI tambahan.
+- Satu Workspace Card (`rounded-card`, margin luar standar di mobile tanpa horizontal scroll) dengan toolbar satu baris: pill search, `FilterPopover` terpadu (`Category`, `Scope: All / Pinned / Forms / Urgent / Unread`, + `Sort` di mobile), dan pill `Sort` (`sm+` untuk Staff).
+- Daftar editorial tenang (`divide-y divide-slate-100`) dengan garis aksen `3.5px` di sisi `start` hanya untuk `Urgent` (rose) atau `Pinned` / `Unread` (blue), chip metadata ringkas, kontrol tenang `[Pin]` + `[⋯]` (Staff) atau tombol `Acknowledge` & kartu `Linked Form` inline (Student), serta paginasi.
+- Modal **New / Edit Announcement (`size="xl"`)** memisahkan form ke 3 seksi kartu (`Content` dengan switcher bahasa `English * | العربية *` + editor kaya teks, `Classification & Visibility`, dan `Attachments`), dengan tombol **`Preview`** langsung di samping **`Publish Notice`** di footer untuk pratinjau penuh sebelum publikasi; klik baris membuka **Announcement Detail Dialog (`size="lg"` / Mobile Bottom Sheet)**.
 
 ### 3.3 Mobile-First & Responsive Rules (Base Target: `375px` Mobile)
 1. **Breakpoint Discipline (Tailwind Mobile-First):** Dilarang menulis aturan desktop dulu lalu menimpa untuk mobile; selalu tulis default mobile (`flex-col w-full gap-3`) lalu tingkatkan secara progresif dengan `sm:flex-row sm:w-auto sm:gap-4`, `md:`, `lg:`, dan `xl:`.

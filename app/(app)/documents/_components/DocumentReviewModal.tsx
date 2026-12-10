@@ -267,7 +267,7 @@ export function DocumentReviewModal({ state }: { state: DocumentsPageState }) {
                       <span className="text-rose-500">*</span>
                     </Label>
                     <FileUpload
-                      kind="result-letter"
+                      kind="request_result"
                       accept=".pdf,application/pdf"
                       value={edit.result_file_id || null}
                       onChange={(id: string | null) =>

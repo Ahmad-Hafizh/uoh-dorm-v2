@@ -4,12 +4,11 @@ import { ErrorState } from "@/components/shared/ErrorState";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { useAnnouncementsPage } from "./_lib/useAnnouncementsPage";
 import { AnnouncementsHeader } from "./_components/AnnouncementsHeader";
-import { AnnouncementsFilters } from "./_components/AnnouncementsFilters";
-import { AnnouncementsList } from "./_components/AnnouncementsList";
+import { AnnouncementsWorkspace } from "./_components/AnnouncementsWorkspace";
 import { AnnouncementDetailDialog } from "./_components/AnnouncementDetailDialog";
 import { AnnouncementsPageSkeleton } from "./_components/AnnouncementsPageSkeleton";
 
-// ── Main Screen: Announcements ────────────────────────────────────────────────
+// ── Main Screen: Announcements (v2.1) ─────────────────────────────────────────
 export default function AnnouncementsPage() {
   const state = useAnnouncementsPage();
   if (!state.loaded) return <AnnouncementsPageSkeleton />;
@@ -25,26 +24,21 @@ export default function AnnouncementsPage() {
   } = state;
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-5" data-testid="announcements-page">
-      {/* ── Page Header ────────────────────────────────────────────── */}
+    <div className="w-full space-y-5" data-testid="announcements-page">
+      {/* ── Minimal v2.1 Header + New/Edit Dialog ─────────────────── */}
       <AnnouncementsHeader state={state} />
 
       {loadError ? (
         <ErrorState message={loadError} onRetry={retryLoad} retrying={retrying} />
       ) : (
-        <>
-          {/* ── Search Bar, Category Dropdown & Filter Tabs ─────────── */}
-          <AnnouncementsFilters state={state} />
-
-          {/* ── Announcements Cards List ────────────────────────────── */}
-          <AnnouncementsList state={state} />
-        </>
+        /* ── Unified Workspace Card: Toolbar + Editorial Feed + Pagination */
+        <AnnouncementsWorkspace state={state} />
       )}
 
-      {/* ── Announcement Detail Popup (marks seen on open) ──────────── */}
+      {/* ── Announcement Detail Reader Modal / Bottom Sheet ───────── */}
       <AnnouncementDetailDialog state={state} />
 
-      {/* ── Delete Announcement Confirmation ────────────────────────── */}
+      {/* ── Delete Announcement Confirmation ──────────────────────── */}
       <ConfirmDialog
         open={!!deleteTarget}
         onOpenChange={(o) => !o && !deleting && setDeleteTarget(null)}

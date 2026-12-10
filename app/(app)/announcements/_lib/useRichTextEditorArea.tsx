@@ -15,7 +15,6 @@ export function useRichTextEditorArea({
   required?: boolean;
   t: (k: string) => string;
 }) {
-  const [mode, setMode] = useState<"write" | "preview">("write");
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("https://");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -111,8 +110,6 @@ export function useRichTextEditorArea({
     dir,
     required,
     t,
-    mode,
-    setMode,
     textareaRef,
     applyFormat,
     linkDialogOpen,
