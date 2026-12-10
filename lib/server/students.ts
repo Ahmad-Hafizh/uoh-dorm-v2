@@ -304,15 +304,23 @@ function docValidator(type: CoreDocumentCode, field: DocField, self = false) {
 /**
  * Document fields present in the body, per type: a value sets it, null clears it, absent
  * leaves it untouched. Validation errors name the body key that was sent.
+ * When `self` is true, fields disallowed by `policy` are ignored before validation so
+ * read-only legacy/blank document fields never block unrelated profile edits.
  */
-function parseDocuments(body: Record<string, unknown>, self = false) {
+function parseDocuments(
+  body: Record<string, unknown>,
+  self = false,
+  policy: ProfileEditPolicy = DEFAULT_PROFILE_EDIT_POLICY,
+) {
   const out = new Map<CoreDocumentCode, DocValues>();
   for (const [type, fields] of Object.entries(DOCUMENT_ALIASES) as [
     CoreDocumentCode,
     Partial<Record<DocField, readonly string[]>>,
   ][]) {
+    const allowedSelfFields = self ? selfEditableDocFields(type, policy) : null;
     const values: Record<string, unknown> = {};
     for (const [field, keys] of Object.entries(fields) as [DocField, readonly string[]][]) {
+      if (allowedSelfFields && !allowedSelfFields.includes(field)) continue;
       const key = keys.find((k) => has(body, k));
       if (key === undefined) continue;
       const schema = z.object({ [key]: docValidator(type, field, self).nullable() });
@@ -633,14 +641,9 @@ export async function parseUpdateStudent(
     data.program = programId ? { connect: { id: programId } } : { disconnect: true };
   }
 
-  const docs = [...parseDocuments(body, opts.self)].flatMap(([type, values]) => {
-    if (!opts.self) return [[type, values] as const];
-    const keep = selfEditableDocFields(type, policy);
-    const kept: DocValues = Object.fromEntries(
-      Object.entries(values).filter(([k]) => keep.includes(k as DocField)),
-    );
-    return Object.keys(kept).length ? [[type, kept] as const] : [];
-  });
+  const docs = [...parseDocuments(body, opts.self, policy)].map(
+    ([type, values]) => [type, values] as const,
+  );
   for (const [type, key] of [["PASSPORT", "passportNumber"], ["RESIDENCY", "residencyNumber"]] as const) {
     const number = docs.find(([t]) => t === type)?.[1].number;
     if (number === null) {

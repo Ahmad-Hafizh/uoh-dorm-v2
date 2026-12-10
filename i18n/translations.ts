@@ -1414,6 +1414,22 @@ export const translations = {
     profile_perm_documents_desc:
       "Allow student to upload or replace personal document files in the Documents Vault",
     profile_load_error: "Could not load profile details. Please try again.",
+    reset: "Reset",
+    profile_glance_id_short: "ID",
+    profile_glance_room_housing: "Room & Housing",
+    profile_glance_academic_program: "Academic Program",
+    profile_glance_year_short: "Year",
+    profile_academic_housing: "Academic & Housing",
+    profile_security_title: "Password & Security",
+    profile_security_desc:
+      "Update your password regularly to keep your dormitory account secure.",
+    profile_section_account: "Account",
+    profile_perm_enabled_count: "{enabled} of {total} enabled",
+    profile_perm_vault_note:
+      "When disabled, students can still view and download existing files in their Vault, while uploads and replacements are restricted to staff.",
+    profile_perm_apply_note: "Changes apply immediately to all student accounts.",
+    profile_res_inside_desc: "Living on campus",
+    profile_res_outside_desc: "Off-campus housing",
     // Staff v2.1 alignment
     staff_page_title: "Staff Management",
     staff_count_subtitle: "{count} staff accounts",
@@ -3740,6 +3756,21 @@ export const translations = {
     profile_perm_documents_desc:
       "السماح للطالب برفع أو استبدال ملفات وثائقه الشخصية في صفحة الوثائق",
     profile_load_error: "تعذر تحميل بيانات الملف الشخصي. يرجى المحاولة مرة أخرى.",
+    reset: "إعادة تعيين",
+    profile_glance_id_short: "الرقم",
+    profile_glance_room_housing: "الغرفة والسكن",
+    profile_glance_academic_program: "البرنامج الدراسي",
+    profile_glance_year_short: "السنة",
+    profile_academic_housing: "الدراسة والسكن",
+    profile_security_title: "كلمة المرور والأمان",
+    profile_security_desc: "حدّث كلمة مرورك بشكل دوري للحفاظ على أمان حسابك في السكن.",
+    profile_section_account: "الحساب",
+    profile_perm_enabled_count: "{enabled} من {total} مفعّل",
+    profile_perm_vault_note:
+      "عند التعطيل، لا يزال بإمكان الطلاب عرض وتنزيل ملفاتهم الحالية في الخزنة، بينما تقتصر عمليات الرفع والاستبدال على الموظفين.",
+    profile_perm_apply_note: "تُطبّق التغييرات فوراً على جميع حسابات الطلاب.",
+    profile_res_inside_desc: "يقيم داخل السكن الجامعي",
+    profile_res_outside_desc: "يقيم خارج السكن الجامعي",
     // Staff v2.1 alignment
     staff_page_title: "إدارة الموظفين",
     staff_count_subtitle: "{count} حسابات موظفين",

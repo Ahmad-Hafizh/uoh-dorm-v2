@@ -2,7 +2,6 @@
 
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DialogFooter } from "@/components/ui/dialog";
 import { ProfilePageState } from "../_lib/useProfilePage";
 import { PersonalInfoFields } from "./PersonalInfoFields";
 import { AcademicInfoFields } from "./AcademicInfoFields";
@@ -12,34 +11,35 @@ export function EditProfileForm({ state }: { state: ProfilePageState }) {
   const { submitProfileEdit, setEditModalOpen, t, savingProfile } = state;
 
   return (
-    <form onSubmit={submitProfileEdit} className="space-y-5 pt-2">
+    <form onSubmit={submitProfileEdit} className="space-y-4">
       {/* Only editable fields are rendered inside each section */}
       <PersonalInfoFields state={state} />
       <AcademicInfoFields state={state} />
       <ResidenceInfoFields state={state} />
 
-      <DialogFooter className="border-t border-slate-100 pt-3">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setEditModalOpen(false)}
-          className="w-full sm:w-auto"
-        >
-          {t("cancel")}
-        </Button>
+      <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
         <Button
           type="submit"
           variant="pillPrimary"
           disabled={savingProfile}
-          className="w-full sm:w-auto"
+          className="w-full sm:order-2 sm:w-auto"
         >
           {savingProfile ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
             t("profile_save_changes")
           )}
         </Button>
-      </DialogFooter>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={savingProfile}
+          onClick={() => setEditModalOpen(false)}
+          className="w-full sm:order-1 sm:w-auto"
+        >
+          {t("cancel")}
+        </Button>
+      </div>
     </form>
   );
 }

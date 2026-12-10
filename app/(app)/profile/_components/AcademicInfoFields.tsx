@@ -22,11 +22,11 @@ export function AcademicInfoFields({ state }: { state: ProfilePageState }) {
   if (!showUniversityId && !showArrivalDate && !showProgram && !showAcademicYear) return null;
 
   return (
-    <div className="space-y-3">
-      <h4 className="border-b border-slate-100 pb-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
+    <div className="space-y-3 rounded-2xl border border-border bg-slate-50/60 p-4">
+      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
         {t("academic_info")}
-      </h4>
-      <div className="grid gap-3 sm:grid-cols-2">
+      </div>
+      <div className="grid gap-3.5 sm:grid-cols-2">
         {showUniversityId && (
           <EditField
             label={t("university_id")}
@@ -35,18 +35,9 @@ export function AcademicInfoFields({ state }: { state: ProfilePageState }) {
             onChange={(v) => setEditForm({ ...editForm, universityId: v })}
           />
         )}
-        {showArrivalDate && (
-          <EditField
-            label={t("arrival_date")}
-            type="date"
-            dir="ltr"
-            value={editForm.arrivalDate}
-            onChange={(v) => setEditForm({ ...editForm, arrivalDate: v })}
-          />
-        )}
         {showProgram && (
           <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-slate-700">{t("program")}</Label>
+            <Label className="type-label font-semibold text-slate-700">{t("program")}</Label>
             <Select
               value={editForm.programStudy}
               onValueChange={(v) => setEditForm({ ...editForm, programStudy: v })}
@@ -100,6 +91,15 @@ export function AcademicInfoFields({ state }: { state: ProfilePageState }) {
             dir="ltr"
             value={editForm.academicYear}
             onChange={(v) => setEditForm({ ...editForm, academicYear: v })}
+          />
+        )}
+        {showArrivalDate && (
+          <EditField
+            label={t("arrival_date")}
+            type="date"
+            dir="ltr"
+            value={editForm.arrivalDate}
+            onChange={(v) => setEditForm({ ...editForm, arrivalDate: v })}
           />
         )}
       </div>
