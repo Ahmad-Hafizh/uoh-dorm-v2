@@ -46,7 +46,7 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
   );
   const queryReady = Boolean(initialProfile) || rawQuerySnapshot !== "__ssr__";
   const queryId =
-    !clearedQueryId && rawQuerySnapshot && rawQuerySnapshot !== "__ssr__"
+    isStaffOrAdmin && !clearedQueryId && rawQuerySnapshot && rawQuerySnapshot !== "__ssr__"
       ? rawQuerySnapshot
       : null;
   const [loadingProfile, setLoadingProfile] = useState(!initialProfile);
@@ -189,7 +189,13 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
   }, [initialProfile, isAdmin, isStudent, queryId, queryReady, t, user]);
 
   useEffect(() => {
-    void loadData();
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void loadData();
+    });
+    return () => {
+      active = false;
+    };
   }, [loadData]);
 
   const retryLoad = useCallback(() => {
@@ -300,6 +306,17 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
         : profile.englishName || profile.full_name || "—"
       : currentUser?.name || "—";
 
+  // Secondary name in the opposite script so bilingual students see both names cleanly in the hero card
+  const secondaryDisplayName = isViewingStudent
+    ? lang === "ar"
+      ? englishName && englishName !== "—" && englishName !== displayName
+        ? englishName
+        : null
+      : arabicName && arabicName !== "—" && arabicName !== displayName
+        ? arabicName
+        : null
+    : null;
+
   const displayEmail = queryId ? (profile?.email ?? null) : (currentUser?.email ?? null);
   const displayRole = queryId ? "student" : (currentUser?.role ?? "");
 
@@ -307,6 +324,46 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
   const canEditField = (key: keyof ProfileEditSettings) => {
     if (isAdmin || isStaffOrAdmin) return true;
     return Boolean(permissions[key]);
+  };
+
+  const EDITABLE_PROFILE_KEYS: (keyof ProfileEditSettings)[] = [
+    "allowArabicName",
+    "allowEnglishName",
+    "allowPhone",
+    "allowNationality",
+    "allowUniversityId",
+    "allowProgramStudy",
+    "allowAcademicYear",
+    "allowArrivalDate",
+    "allowResidenceStatus",
+    "allowRoomNumber",
+    "allowAddress",
+  ];
+  const hasAnyEditableProfileField =
+    isStaffOrAdmin || EDITABLE_PROFILE_KEYS.some((k) => Boolean(permissions[k]));
+
+  const TOGGLEABLE_PERMISSION_KEYS: (keyof ProfileEditSettings)[] = [
+    "allowArabicName",
+    "allowEnglishName",
+    "allowPhone",
+    "allowNationality",
+    "allowProgramStudy",
+    "allowAcademicYear",
+    "allowArrivalDate",
+    "allowResidenceStatus",
+    "allowRoomNumber",
+    "allowAddress",
+    "allowDocumentsUpload",
+  ];
+  const totalPermissionsCount = TOGGLEABLE_PERMISSION_KEYS.length;
+  const enabledPermissionsCount = TOGGLEABLE_PERMISSION_KEYS.filter((k) =>
+    Boolean(permissionsForm[k]),
+  ).length;
+  const permissionsDirty = TOGGLEABLE_PERMISSION_KEYS.some(
+    (k) => Boolean(permissionsForm[k]) !== Boolean(permissions[k]),
+  );
+  const resetPermissions = () => {
+    setPermissionsForm(permissions);
   };
 
   // Open Edit Profile Modal for student
@@ -347,48 +404,39 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
     setEditModalOpen(true);
   };
 
-  // Submit profile edit
+  // Submit profile edit — send only permitted profile fields (never document metadata)
   const submitProfileEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingProfile(true);
     try {
-      const payload: Record<string, unknown> = {
-        arabicName: editForm.arabicName,
-        englishName: editForm.englishName,
-        phone: editForm.phone,
-        nationality: editForm.nationality,
-        universityId: editForm.universityId,
-        programStudy: editForm.programStudy,
-        program: editForm.programStudy,
-        academicYear: editForm.academicYear,
-        academic_year: editForm.academicYear,
-        arrivalDate: editForm.arrivalDate || null,
-        residenceStatus: editForm.residenceStatus,
-        roomNumber: editForm.residenceStatus === "INSIDE_SAKAN" ? editForm.roomNumber : null,
-        room_number: editForm.residenceStatus === "INSIDE_SAKAN" ? editForm.roomNumber : null,
-        address: editForm.residenceStatus === "OUTSIDE_SAKAN" ? editForm.address : null,
-        passportNumber: editForm.passportNumber,
-        passport_number: editForm.passportNumber,
-        passportExpiry: editForm.passportExpiry || null,
-        passport_expiry: editForm.passportExpiry || null,
-        iqamahNumber: editForm.iqamahNumber,
-        iqamah_number: editForm.iqamahNumber,
-        iqomah_number: editForm.iqamahNumber,
-        iqamahExpiry: editForm.iqamahExpiry || null,
-        iqamah_expiry: editForm.iqamahExpiry || null,
-        iqomah_expiry: editForm.iqamahExpiry || null,
-        // New canonical field names
-        residencyNumber: editForm.iqamahNumber,
-        residency_number: editForm.iqamahNumber,
-        residencyExpiry: editForm.iqamahExpiry || null,
-        residency_expiry: editForm.iqamahExpiry || null,
-        full_name: editForm.englishName || editForm.arabicName,
-      };
+      const payload: Record<string, unknown> = {};
+      if (canEditField("allowArabicName")) payload.arabicName = editForm.arabicName;
+      if (canEditField("allowEnglishName")) payload.englishName = editForm.englishName;
+      if (canEditField("allowPhone")) payload.phone = editForm.phone;
+      if (canEditField("allowNationality")) payload.nationality = editForm.nationality;
+      if (canEditField("allowUniversityId")) payload.universityId = editForm.universityId;
+      if (canEditField("allowProgramStudy")) {
+        payload.programStudy = editForm.programStudy;
+      }
+      if (canEditField("allowAcademicYear")) payload.academicYear = editForm.academicYear;
+      if (canEditField("allowArrivalDate")) payload.arrivalDate = editForm.arrivalDate || null;
+      if (canEditField("allowResidenceStatus")) {
+        payload.residenceStatus = editForm.residenceStatus;
+      }
+      if (editForm.residenceStatus === "INSIDE_SAKAN" && canEditField("allowRoomNumber")) {
+        payload.roomNumber = editForm.roomNumber;
+      }
+      if (editForm.residenceStatus === "OUTSIDE_SAKAN" && canEditField("allowAddress")) {
+        payload.address = editForm.address;
+      }
 
       let updatedData: ProfileData;
       if (isStudent) {
         const { data } = await api.patch("/students/me", payload);
         updatedData = data;
+        if (canEditField("allowEnglishName")) {
+          void reload();
+        }
       } else if (profile?.id) {
         const { data } = await api.patch(`/students/${profile.id}`, payload);
         updatedData = data;
@@ -537,9 +585,15 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
     academicStatus,
     adminNotes,
     displayName,
+    secondaryDisplayName,
     displayEmail,
     displayRole,
     canEditField,
+    hasAnyEditableProfileField,
+    enabledPermissionsCount,
+    totalPermissionsCount,
+    permissionsDirty,
+    resetPermissions,
     openEditModal,
     submitProfileEdit,
     openAccountModal,

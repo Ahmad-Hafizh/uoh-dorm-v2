@@ -10,7 +10,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ErrorState } from "@/components/shared/ErrorState";
-import { UserCircle2, AlertTriangle, Pencil, ArrowLeft } from "lucide-react";
+import { UserCircle2, AlertTriangle, ArrowLeft } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { ProfileProps } from "./_lib/types";
 import { useProfilePage } from "./_lib/useProfilePage";
 import { ProfileHeader } from "./_components/ProfileHeader";
@@ -30,17 +31,27 @@ export default function ProfilePage({ initialProfile }: ProfileProps = {}) {
     profile,
     t,
     backToMyProfile,
+    isAdmin,
     isViewingStudent,
     academicStatus,
     editModalOpen,
     setEditModalOpen,
+    savingProfile,
     loadError,
     retrying,
     retryLoad,
   } = state;
 
+  const isAdminSettingsView = !isViewingStudent && isAdmin;
+
   return (
-    <div className="mx-auto max-w-3xl space-y-5" data-testid="profile-page">
+    <div
+      className={cn(
+        "mx-auto space-y-5",
+        isAdminSettingsView ? "max-w-[940px]" : "max-w-[840px]",
+      )}
+      data-testid="profile-page"
+    >
       {/* Banner when Admin/Staff is inspecting a student via queryId */}
       {queryId && (
         <Alert
@@ -74,7 +85,7 @@ export default function ProfilePage({ initialProfile }: ProfileProps = {}) {
         </Alert>
       )}
 
-      {/* Page Header with Action Buttons */}
+      {/* Minimal v2.1 Page Header with Primary Edit CTA */}
       <ProfileHeader state={state} />
 
       {loadError ? (
@@ -85,38 +96,44 @@ export default function ProfilePage({ initialProfile }: ProfileProps = {}) {
           {isViewingStudent && profile && academicStatus === "ON_LEAVE" && (
             <Alert variant="warning" size="slim" data-testid="leave-warning-alert">
               <AlertTriangle className="h-4 w-4 shrink-0" />
-              <AlertTitle className="text-xs font-semibold text-amber-900">
+              <AlertTitle className="type-label font-semibold text-amber-900">
                 {t("leave_alert_title")}
               </AlertTitle>
-              <AlertDescription className="text-xs text-amber-800">
+              <AlertDescription className="type-meta text-amber-800">
                 {t("leave_alert_desc")}
               </AlertDescription>
             </Alert>
           )}
 
-          {/* Top Profile Card */}
+          {/* Badge-Free Hero Identity Card */}
           <AccountCard state={state} />
 
-          {/* STUDENT PROFILE SECTION (Only shown for student or when admin/staff inspects student via queryId) */}
+          {/* Grouped Student Profile Cards (Personal, Academic & Housing, Security) */}
           <StudentDetails state={state} />
 
-          {/* ADMIN PERMISSIONS SETTINGS PANEL (Rendered directly on Admin's own profile page) */}
+          {/* Admin 2x2 Student Self-Edit Permissions Panel */}
           <ProfilePermissionsCard state={state} />
         </>
       )}
 
-      {/* Admin/Staff Edit Account Modal Dialog */}
+      {/* Admin/Staff Edit Account Modal / Bottom Sheet */}
       <EditAccountDialog state={state} />
 
-      {/* Edit Profile Modal Dialog (For student or when inspecting student) */}
-      <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-lg">
-              <Pencil className="h-4 w-4 text-primary shrink-0" />
-              <span>{t("edit_profile")}</span>
+      {/* Edit Student Profile Modal / Bottom Sheet */}
+      <Dialog
+        open={editModalOpen}
+        onOpenChange={(next) => {
+          if (!savingProfile) setEditModalOpen(next);
+        }}
+      >
+        <DialogContent size="lg" className="gap-4 sm:max-w-[640px]">
+          <DialogHeader className="pe-8">
+            <DialogTitle className="type-section-title font-bold text-slate-900">
+              {t("edit_profile")}
             </DialogTitle>
-            <DialogDescription>{t("profile_edit_dialog_desc")}</DialogDescription>
+            <DialogDescription className="type-meta text-slate-500">
+              {t("profile_edit_dialog_desc")}
+            </DialogDescription>
           </DialogHeader>
 
           <EditProfileForm state={state} />

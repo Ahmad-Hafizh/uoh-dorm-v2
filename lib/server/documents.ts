@@ -64,15 +64,16 @@ export async function assertFilesOwnedBy(
 ) {
   if (!fileIds.length) return;
   const unique = [...new Set(fileIds)];
+  // Filter ownership in the query and return a uniform 400 to prevent file-ID existence probing.
   const files = await prisma.fileRecord.findMany({
-    where: { id: { in: unique } },
-    select: { id: true, uploadedById: true },
+    where: {
+      id: { in: unique },
+      ...(allowStaff ? {} : { uploadedById: userId }),
+    },
+    select: { id: true },
   });
   if (files.length !== unique.length) {
-    throw badRequest("One or more referenced files do not exist");
-  }
-  if (!allowStaff && files.some((f) => f.uploadedById !== userId)) {
-    throw forbidden("You can only attach files you uploaded");
+    throw badRequest("One or more referenced files are invalid or unavailable");
   }
 }
 

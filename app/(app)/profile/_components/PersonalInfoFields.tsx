@@ -23,11 +23,11 @@ export function PersonalInfoFields({ state }: { state: ProfilePageState }) {
   if (!showArabic && !showEnglish && !showPhone && !showNationality) return null;
 
   return (
-    <div className="space-y-3">
-      <h4 className="border-b border-slate-100 pb-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
+    <div className="space-y-3 rounded-2xl border border-border bg-slate-50/60 p-4">
+      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
         {t("personal_info")}
-      </h4>
-      <div className="grid gap-3 sm:grid-cols-2">
+      </div>
+      <div className="grid gap-3.5 sm:grid-cols-2">
         {showArabic && (
           <EditField
             label={t("arabic_name")}
@@ -54,12 +54,12 @@ export function PersonalInfoFields({ state }: { state: ProfilePageState }) {
         )}
         {showNationality && (
           <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-slate-700">{t("nationality")}</Label>
+            <Label className="type-label font-semibold text-slate-700">{t("nationality")}</Label>
             <Select
               value={editForm.nationality || ""}
               onValueChange={(v) => setEditForm({ ...editForm, nationality: v })}
             >
-              <SelectTrigger>
+              <SelectTrigger className="bg-white">
                 <SelectValue placeholder="—">
                   {editForm.nationality ? getCountryLabel(editForm.nationality, lang) : null}
                 </SelectValue>
