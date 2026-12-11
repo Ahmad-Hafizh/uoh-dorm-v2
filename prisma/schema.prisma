@@ -144,6 +144,8 @@ model DocumentType {
 
   isSystem Boolean @default(false) // true for built-in core types (protected from deletion)
   active   Boolean @default(true)
+  category String  @default("GENERAL")
+  sortOrder Int    @default(100)
 
   // Behavior flags
   canSelfUpload      Boolean @default(true)  // student can upload directly to Vault
@@ -233,6 +235,7 @@ model DocumentRequest {
 
   notes             String?
   dynamicData       Json?    // structured fields for visa / ticket / letter / passport update
+  studentSnapshot   Json?    // point-in-time student profile & vault identity snapshot
   attachmentFileIds String[] @default([]) // FileRecord IDs uploaded by student
 
   resultFileId String?
