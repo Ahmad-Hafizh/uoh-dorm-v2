@@ -89,7 +89,7 @@ export function RequestPassportFields({
           {t("issuing_office")} <span className="text-rose-500">*</span>
         </Label>
         <Input
-          placeholder="e.g. Jakarta, Riyadh, Cairo"
+          placeholder={t("issuing_office_placeholder")}
           required
           {...issuingOfficeField}
           data-testid="passport-issuing-office-input"
