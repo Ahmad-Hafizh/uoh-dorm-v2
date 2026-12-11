@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Download, Plus, SlidersHorizontal } from "lucide-react";
+import { Download, Loader2, Plus, SlidersHorizontal } from "lucide-react";
 import { DocumentsPageState } from "../_lib/useDocumentsPage";
 import { NewDocumentRequest } from "./NewDocumentRequest";
 
@@ -9,6 +9,7 @@ export function DocumentsHeader({ state }: { state: DocumentsPageState }) {
   const {
     t,
     isStaff,
+    exportingCsv,
     handleOpenPrintSettings,
     handleHeaderExportCsv,
     setOpenNew,
@@ -30,16 +31,24 @@ export function DocumentsHeader({ state }: { state: DocumentsPageState }) {
       <div className="flex flex-wrap items-center gap-2">
         {isStaff ? (
           <>
-            <button
+            <Button
               type="button"
+              variant="pillSecondary"
+              shape="pill"
               onClick={handleHeaderExportCsv}
+              disabled={exportingCsv}
               title={t("doc_export_requests_csv")}
               aria-label={t("doc_export_requests_csv")}
               data-testid="export-documents-csv-btn"
-              className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-control transition-colors hover:bg-slate-50 hover:text-slate-900"
+              className="gap-1.5"
             >
-              <Download className="h-4 w-4" />
-            </button>
+              {exportingCsv ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-600" />
+              ) : (
+                <Download className="h-3.5 w-3.5 text-slate-600" />
+              )}
+              <span>{t("doc_export_csv")}</span>
+            </Button>
 
             <Button
               variant="pillSecondary"

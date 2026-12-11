@@ -24,7 +24,12 @@ import {
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { FilterPopover } from "@/components/shared/FilterPopover";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { Layers, Loader2, Lock, Pencil, Plus, Search, Trash2, Unlock } from "lucide-react";
+import { Layers, Link2, Loader2, Lock, Pencil, Plus, Search, Trash2, Unlock } from "lucide-react";
+import {
+  SERVICE_CATEGORIES,
+  getServiceMeta,
+  type ServiceCategory,
+} from "@/lib/documents/service-registry";
 import { DocumentsPageState } from "../_lib/useDocumentsPage";
 import { DocumentTypeItem } from "../_lib/types";
 
@@ -161,6 +166,8 @@ interface TypeFormState {
   id?: string;
   nameEn: string;
   nameAr: string;
+  category: ServiceCategory;
+  sortOrder: number;
   canSelfUpload: boolean;
   canRequest: boolean;
   allowMultiple: boolean;
@@ -178,6 +185,8 @@ interface TypeFormState {
 const EMPTY_FORM: TypeFormState = {
   nameEn: "",
   nameAr: "",
+  category: "GENERAL",
+  sortOrder: 100,
   canSelfUpload: true,
   canRequest: true,
   allowMultiple: true,
@@ -255,14 +264,78 @@ export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
     });
   }, [list, search, capFilter]);
 
+  const groupedSections = useMemo(() => {
+    const byCat = new Map<ServiceCategory, DocumentTypeItem[]>();
+    for (const cat of SERVICE_CATEGORIES) {
+      byCat.set(cat.key, []);
+    }
+    const vaultOnly: DocumentTypeItem[] = [];
+
+    const sorted = [...filteredList].sort(
+      (a, b) =>
+        (a.sortOrder ?? 100) - (b.sortOrder ?? 100) || a.nameEn.localeCompare(b.nameEn),
+    );
+
+    for (const dt of sorted) {
+      if (!dt.canRequest) {
+        vaultOnly.push(dt);
+        continue;
+      }
+      const rawCat = (
+        dt.category ||
+        getServiceMeta(dt.code)?.category ||
+        "GENERAL"
+      ).toUpperCase() as ServiceCategory;
+      const bucket = byCat.get(rawCat) ?? byCat.get("GENERAL")!;
+      bucket.push(dt);
+    }
+
+    const sections: Array<{ key: string; label: string; items: DocumentTypeItem[] }> = [];
+    for (const cat of SERVICE_CATEGORIES) {
+      const items = byCat.get(cat.key) ?? [];
+      if (items.length > 0) {
+        sections.push({ key: cat.key, label: t(cat.i18nKey), items });
+      }
+    }
+    if (vaultOnly.length > 0) {
+      sections.push({
+        key: "VAULT_ONLY",
+        label: t("doc_types_vault_only_group"),
+        items: vaultOnly,
+      });
+    }
+    return sections;
+  }, [filteredList, t]);
+
+  const handleCopyShortcut = async (dt: DocumentTypeItem) => {
+    const label = ar ? dt.nameAr || dt.nameEn : dt.nameEn;
+    const url = `${window.location.origin}/documents?request=${encodeURIComponent(dt.code)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success(t("doc_types_shortcut_copied").replace("{label}", label));
+    } catch {
+      toast.error(t("doc_types_shortcut_copy_failed"));
+    }
+  };
+
   const systemCount = list.filter((d) => d.isSystem).length;
   const customCount = list.length - systemCount;
 
   const openEditModal = (dt: DocumentTypeItem) => {
+    const rawCat = (
+      dt.category ||
+      getServiceMeta(dt.code)?.category ||
+      "GENERAL"
+    ).toUpperCase() as ServiceCategory;
+    const validCat: ServiceCategory = SERVICE_CATEGORIES.some((c) => c.key === rawCat)
+      ? rawCat
+      : "GENERAL";
     setFormModal({
       id: dt.id,
       nameEn: dt.nameEn,
       nameAr: dt.nameAr ?? "",
+      category: validCat,
+      sortOrder: typeof dt.sortOrder === "number" ? dt.sortOrder : 100,
       canSelfUpload: dt.canSelfUpload,
       canRequest: dt.canRequest,
       allowMultiple: dt.allowMultiple,
@@ -291,9 +364,14 @@ export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
     }
     setSavingForm(true);
     try {
+      const safeSortOrder = Number.isFinite(formModal.sortOrder)
+        ? Math.max(0, Math.min(10000, Math.round(formModal.sortOrder)))
+        : 100;
       const payload = {
         nameEn: formModal.nameEn.trim(),
         nameAr: formModal.nameAr.trim() || null,
+        category: formModal.category,
+        sortOrder: safeSortOrder,
         canSelfUpload: formModal.canSelfUpload,
         canRequest: formModal.canRequest,
         allowMultiple: formModal.allowMultiple,
@@ -399,149 +477,80 @@ export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
         </div>
       ) : (
         <>
-          {/* Mobile Stacked Catalog List (< md) */}
+          {/* Mobile Stacked Catalog List (< md), Grouped by Category + Vault-Only */}
           <div className="divide-y divide-slate-100 md:hidden">
-            {filteredList.map((dt) => (
-              <div key={dt.id} className="space-y-3 px-4 py-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="type-body font-semibold text-slate-900">
-                        {ar ? dt.nameAr || dt.nameEn : dt.nameEn}
-                      </span>
-                      {dt.isSystem && (
-                        <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 type-badge font-medium text-slate-600">
-                          {t("doc_types_system_badge")}
-                        </span>
-                      )}
-                    </div>
-                    <div className="type-meta text-slate-500 mt-0.5">
-                      {ar ? dt.nameEn : dt.nameAr || dt.code}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      disabled={isPreview}
-                      onClick={() => openEditModal(dt)}
-                      title={t("edit")}
-                      aria-label={t("edit")}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    {!dt.isSystem && isAdmin && (
-                      <button
-                        type="button"
-                        disabled={isPreview}
-                        onClick={() => setTypeToDelete(dt)}
-                        title={t("delete")}
-                        aria-label={t("delete")}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-50"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
+            {groupedSections.map((section) => (
+              <div key={section.key} className="divide-y divide-slate-100">
+                <div className="flex items-center justify-between gap-2 bg-slate-50/90 px-4 py-2.5 border-y border-slate-100">
+                  <span className="type-label font-bold text-slate-800">{section.label}</span>
+                  <span
+                    dir="ltr"
+                    className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-2 type-badge font-semibold text-slate-600 border border-slate-200 tabular-nums"
+                  >
+                    {section.items.length}
+                  </span>
                 </div>
-
-                <CapabilityBadges dt={dt} t={t} />
-
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <div className="flex items-center gap-2">
-                    <Switch
-                      checked={dt.canRequest && dt.isOpen}
-                      disabled={isPreview}
-                      onCheckedChange={(checked) =>
-                        updateDocumentType(dt.id, {
-                          isOpen: checked,
-                          ...(checked && !dt.canRequest ? { canRequest: true } : {}),
-                        })
-                      }
-                      aria-label={t("doc_types_col_window")}
-                      data-testid={`window-switch-mobile-${dt.code.toLowerCase()}`}
-                    />
-                    <span
-                      className={`inline-flex items-center gap-1 type-meta font-medium ${
-                        dt.canRequest && dt.isOpen ? "text-emerald-700" : "text-amber-700"
-                      }`}
-                    >
-                      {dt.canRequest && dt.isOpen ? (
-                        <>
-                          <Unlock className="h-3.5 w-3.5 text-emerald-600" />
-                          {t("doc_types_open")}
-                        </>
-                      ) : (
-                        <>
-                          <Lock className="h-3.5 w-3.5 text-amber-600" />
-                          {t("doc_types_closed")}
-                        </>
-                      )}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <span className="type-meta text-slate-500">{t("doc_types_col_active")}</span>
-                    <Switch
-                      checked={dt.active}
-                      disabled={isPreview}
-                      onCheckedChange={(active) => updateDocumentType(dt.id, { active })}
-                      aria-label={t("doc_types_col_active")}
-                    />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Desktop 5-Column Catalog Table (>= md) */}
-          <div className="hidden md:block px-6">
-            <table className="w-full border-collapse text-start">
-              <thead>
-                <tr className="bg-slate-50/90 text-slate-500">
-                  <th className="py-2.5 ps-4 pe-3 rounded-s-xl font-semibold type-label whitespace-nowrap">
-                    {t("doc_types_col_type")}
-                  </th>
-                  <th className="px-3 py-2.5 font-semibold type-label whitespace-nowrap">
-                    {t("doc_types_col_capabilities")}
-                  </th>
-                  <th className="px-3 py-2.5 font-semibold type-label whitespace-nowrap">
-                    {t("doc_types_col_window")}
-                  </th>
-                  <th className="px-3 py-2.5 font-semibold type-label whitespace-nowrap">
-                    {t("doc_types_col_active")}
-                  </th>
-                  <th className="py-2.5 ps-3 pe-4 rounded-e-xl text-end font-semibold type-label whitespace-nowrap">
-                    {t("actions")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredList.map((dt) => (
-                  <tr key={dt.id} className="transition-colors hover:bg-slate-50/70">
-                    <td className="py-3.5 ps-4 pe-3 align-middle">
-                      <div className="flex items-center gap-2">
-                        <span className="type-body font-semibold text-slate-900">
-                          {ar ? dt.nameAr || dt.nameEn : dt.nameEn}
-                        </span>
-                        {dt.isSystem && (
-                          <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 type-badge font-medium text-slate-600">
-                            {t("doc_types_system_badge")}
+                {section.items.map((dt) => (
+                  <div key={dt.id} className="space-y-3 px-4 py-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="type-body font-semibold text-slate-900">
+                            {ar ? dt.nameAr || dt.nameEn : dt.nameEn}
                           </span>
+                          {dt.isSystem && (
+                            <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 type-badge font-medium text-slate-600">
+                              {t("doc_types_system_badge")}
+                            </span>
+                          )}
+                        </div>
+                        <div className="type-meta text-slate-500 mt-0.5">
+                          {ar ? dt.nameEn : dt.nameAr || dt.code}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        {dt.canRequest && (
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyShortcut(dt)}
+                            title={t("doc_types_copy_shortcut")}
+                            aria-label={t("doc_types_copy_shortcut")}
+                            data-testid={`copy-shortcut-mobile-${dt.code.toLowerCase()}`}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-primary"
+                          >
+                            <Link2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={isPreview}
+                          onClick={() => openEditModal(dt)}
+                          title={t("edit")}
+                          aria-label={t("edit")}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        {!dt.isSystem && isAdmin && (
+                          <button
+                            type="button"
+                            disabled={isPreview}
+                            onClick={() => setTypeToDelete(dt)}
+                            title={t("delete")}
+                            aria-label={t("delete")}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         )}
                       </div>
-                      <div className="type-meta text-slate-500 mt-0.5">
-                        {ar ? dt.nameEn : dt.nameAr || dt.code}
-                      </div>
-                    </td>
+                    </div>
 
-                    <td className="px-3 py-3.5 align-middle">
-                      <CapabilityBadges dt={dt} t={t} />
-                    </td>
+                    <CapabilityBadges dt={dt} t={t} />
 
-                    <td className="px-3 py-3.5 align-middle whitespace-nowrap">
-                      <div className="flex items-center gap-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                      <div className="flex items-center gap-2">
                         <Switch
                           checked={dt.canRequest && dt.isOpen}
                           disabled={isPreview}
@@ -552,7 +561,7 @@ export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
                             })
                           }
                           aria-label={t("doc_types_col_window")}
-                          data-testid={`window-switch-${dt.code.toLowerCase()}`}
+                          data-testid={`window-switch-mobile-${dt.code.toLowerCase()}`}
                         />
                         <span
                           className={`inline-flex items-center gap-1 type-meta font-medium ${
@@ -572,47 +581,169 @@ export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
                           )}
                         </span>
                       </div>
-                    </td>
 
-                    <td className="px-3 py-3.5 align-middle">
-                      <Switch
-                        checked={dt.active}
-                        disabled={isPreview}
-                        onCheckedChange={(active) => updateDocumentType(dt.id, { active })}
-                        aria-label={t("doc_types_col_active")}
-                      />
-                    </td>
-
-                    <td className="py-3.5 ps-3 pe-4 align-middle text-end whitespace-nowrap">
-                      <div className="inline-flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
+                      <div className="flex items-center gap-2">
+                        <span className="type-meta text-slate-500">{t("doc_types_col_active")}</span>
+                        <Switch
+                          checked={dt.active}
                           disabled={isPreview}
-                          onClick={() => openEditModal(dt)}
-                          title={t("edit")}
-                          aria-label={t("edit")}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        {!dt.isSystem && isAdmin && (
-                          <button
-                            type="button"
-                            disabled={isPreview}
-                            onClick={() => setTypeToDelete(dt)}
-                            title={t("delete")}
-                            aria-label={t("delete")}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600 transition-colors hover:bg-rose-100 disabled:opacity-50"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
+                          onCheckedChange={(active) => updateDocumentType(dt.id, { active })}
+                          aria-label={t("doc_types_col_active")}
+                        />
                       </div>
-                    </td>
-                  </tr>
+                    </div>
+                  </div>
                 ))}
-              </tbody>
-            </table>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop 5-Column Catalog Table (>= md), Grouped by Category + Vault-Only */}
+          <div className="hidden md:block px-6 space-y-5 pb-4">
+            {groupedSections.map((section) => (
+              <div key={section.key} className="space-y-2">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <div className="flex items-center gap-2">
+                    <span className="type-label font-bold text-slate-800">{section.label}</span>
+                    <span
+                      dir="ltr"
+                      className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-100 px-2 type-badge font-semibold text-slate-600 tabular-nums"
+                    >
+                      {section.items.length}
+                    </span>
+                  </div>
+                </div>
+
+                <table className="w-full border-collapse text-start">
+                  <thead>
+                    <tr className="bg-slate-50/90 text-slate-500">
+                      <th className="py-2.5 ps-4 pe-3 rounded-s-xl font-semibold type-label whitespace-nowrap">
+                        {t("doc_types_col_type")}
+                      </th>
+                      <th className="px-3 py-2.5 font-semibold type-label whitespace-nowrap">
+                        {t("doc_types_col_capabilities")}
+                      </th>
+                      <th className="px-3 py-2.5 font-semibold type-label whitespace-nowrap">
+                        {t("doc_types_col_window")}
+                      </th>
+                      <th className="px-3 py-2.5 font-semibold type-label whitespace-nowrap">
+                        {t("doc_types_col_active")}
+                      </th>
+                      <th className="py-2.5 ps-3 pe-4 rounded-e-xl text-end font-semibold type-label whitespace-nowrap">
+                        {t("actions")}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {section.items.map((dt) => (
+                      <tr key={dt.id} className="transition-colors hover:bg-slate-50/70">
+                        <td className="py-3.5 ps-4 pe-3 align-middle">
+                          <div className="flex items-center gap-2">
+                            <span className="type-body font-semibold text-slate-900">
+                              {ar ? dt.nameAr || dt.nameEn : dt.nameEn}
+                            </span>
+                            {dt.isSystem && (
+                              <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 type-badge font-medium text-slate-600">
+                                {t("doc_types_system_badge")}
+                              </span>
+                            )}
+                          </div>
+                          <div className="type-meta text-slate-500 mt-0.5">
+                            {ar ? dt.nameEn : dt.nameAr || dt.code}
+                          </div>
+                        </td>
+
+                        <td className="px-3 py-3.5 align-middle">
+                          <CapabilityBadges dt={dt} t={t} />
+                        </td>
+
+                        <td className="px-3 py-3.5 align-middle whitespace-nowrap">
+                          <div className="flex items-center gap-2.5">
+                            <Switch
+                              checked={dt.canRequest && dt.isOpen}
+                              disabled={isPreview}
+                              onCheckedChange={(checked) =>
+                                updateDocumentType(dt.id, {
+                                  isOpen: checked,
+                                  ...(checked && !dt.canRequest ? { canRequest: true } : {}),
+                                })
+                              }
+                              aria-label={t("doc_types_col_window")}
+                              data-testid={`window-switch-${dt.code.toLowerCase()}`}
+                            />
+                            <span
+                              className={`inline-flex items-center gap-1 type-meta font-medium ${
+                                dt.canRequest && dt.isOpen ? "text-emerald-700" : "text-amber-700"
+                              }`}
+                            >
+                              {dt.canRequest && dt.isOpen ? (
+                                <>
+                                  <Unlock className="h-3.5 w-3.5 text-emerald-600" />
+                                  {t("doc_types_open")}
+                                </>
+                              ) : (
+                                <>
+                                  <Lock className="h-3.5 w-3.5 text-amber-600" />
+                                  {t("doc_types_closed")}
+                                </>
+                              )}
+                            </span>
+                          </div>
+                        </td>
+
+                        <td className="px-3 py-3.5 align-middle">
+                          <Switch
+                            checked={dt.active}
+                            disabled={isPreview}
+                            onCheckedChange={(active) => updateDocumentType(dt.id, { active })}
+                            aria-label={t("doc_types_col_active")}
+                          />
+                        </td>
+
+                        <td className="py-3.5 ps-3 pe-4 align-middle text-end whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {dt.canRequest && (
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyShortcut(dt)}
+                                title={t("doc_types_copy_shortcut")}
+                                aria-label={t("doc_types_copy_shortcut")}
+                                data-testid={`copy-shortcut-${dt.code.toLowerCase()}`}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-primary"
+                              >
+                                <Link2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={isPreview}
+                              onClick={() => openEditModal(dt)}
+                              title={t("edit")}
+                              aria-label={t("edit")}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            {!dt.isSystem && isAdmin && (
+                              <button
+                                type="button"
+                                disabled={isPreview}
+                                onClick={() => setTypeToDelete(dt)}
+                                title={t("delete")}
+                                aria-label={t("delete")}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600 transition-colors hover:bg-rose-100 disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ))}
           </div>
 
           <div className="border-t border-slate-100 px-4 py-3.5 sm:px-6">
@@ -664,6 +795,49 @@ export function DocumentTypesTab({ state }: { state: DocumentsPageState }) {
                     value={formModal.nameAr}
                     onChange={(e) => setFormModal({ ...formModal, nameAr: e.target.value })}
                     placeholder={t("doc_types_ar_placeholder")}
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label className="type-label text-slate-700">{t("doc_types_category")}</Label>
+                  <Select
+                    value={formModal.category}
+                    onValueChange={(v) =>
+                      setFormModal({ ...formModal, category: v as ServiceCategory })
+                    }
+                  >
+                    <SelectTrigger data-testid="doc-type-category-select">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SERVICE_CATEGORIES.map((cat) => (
+                        <SelectItem key={cat.key} value={cat.key}>
+                          {t(cat.i18nKey)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="type-label text-slate-700">{t("doc_types_sort_order")}</Label>
+                  <Input
+                    type="number"
+                    dir="ltr"
+                    min={0}
+                    max={10000}
+                    value={formModal.sortOrder}
+                    onChange={(e) =>
+                      setFormModal({
+                        ...formModal,
+                        sortOrder: Number.isNaN(e.target.valueAsNumber)
+                          ? 0
+                          : e.target.valueAsNumber,
+                      })
+                    }
+                    className="text-start tabular-nums"
+                    data-testid="doc-type-sort-order-input"
                   />
                 </div>
               </div>

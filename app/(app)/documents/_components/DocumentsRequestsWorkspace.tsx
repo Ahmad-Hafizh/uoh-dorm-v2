@@ -32,13 +32,28 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { FilterPopover } from "@/components/shared/FilterPopover";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { fileDownloadUrl } from "@/components/shared/FileUpload";
+import {
+  SERVICE_CATEGORIES,
+  formatDynamicDataSummary,
+  getServiceMeta,
+  toCatalogServiceCode,
+} from "@/lib/documents/service-registry";
 import { ALL_TYPES, STATUSES } from "../_lib/constants";
 import { DocumentRequest } from "../_lib/types";
-import { DocumentsPageState } from "../_lib/useDocumentsPage";
+import { DocumentCategoryFilter, DocumentsPageState } from "../_lib/useDocumentsPage";
+import { AttachmentPill } from "./AttachmentPill";
+import { DocumentDynamicDetails } from "./DocumentDynamicDetails";
 
 const PAGE_SIZE = 15;
 
@@ -51,28 +66,46 @@ function formatShortDate(iso: string, lang: string): string {
   });
 }
 
-function getRequestDetailLine(r: DocumentRequest, t: (k: string) => string): string {
+function getRequestTypeLabel(
+  r: DocumentRequest,
+  lang: string,
+  t: (k: string) => string,
+): string {
+  const dtLabel =
+    lang === "ar" ? r.documentType?.nameAr || r.documentType?.nameEn : r.documentType?.nameEn;
+  return dtLabel || t(r.request_type);
+}
+
+function getRequestDetailLine(
+  r: DocumentRequest,
+  t: (k: string) => string,
+  lang: string,
+): string {
   const dyn = r.dynamic_data;
-  if (r.request_type === "return_ticket" && dyn?.destination) {
-    const dest = String(dyn.destination).split(" - ")[0] || dyn.destination;
-    const trip = dyn.trip_type === "one_way" ? t("one_way") : t("round_trip");
-    return `HAS → ${dest} · ${trip}`;
-  }
-  if (r.request_type === "update_passport" && dyn?.new_passport_number) {
-    return `#${dyn.new_passport_number}`;
-  }
-  if (r.request_type === "exit_reentry_visa" && dyn?.visa_validity_type) {
-    if (dyn.visa_validity_type === "return_before") {
-      return `${t("return_to_ksa_before")}: ${dyn.return_to_ksa_before || "—"}`;
+  const canonical = toCatalogServiceCode(r.documentType?.code || r.request_type);
+
+  if ((canonical === "RETURN_TICKET" || canonical === "ONE_WAY_TICKET") && dyn) {
+    const dest =
+      dyn.destination_airport_code ||
+      (dyn.destination ? String(dyn.destination).split(" - ")[0] : "");
+    if (dest) {
+      const trip =
+        canonical === "ONE_WAY_TICKET" || dyn.trip_type === "one_way"
+          ? t("one_way")
+          : t("round_trip");
+      return `HAS → ${dest} · ${trip}`;
     }
-    return `${dyn.duration_days || "—"} ${t("days")}`;
   }
-  if (r.request_type === "letter_of_enrollment" && dyn?.addressed_to) {
-    const target =
-      dyn.addressed_to === "Other" ? dyn.addressed_to_other || t("other") : dyn.addressed_to;
-    const langTag = dyn.letter_language ? ` (${String(dyn.letter_language).toUpperCase()})` : "";
-    return `${target}${langTag}`;
+
+  if (dyn && typeof dyn === "object" && !Array.isArray(dyn)) {
+    const summary = formatDynamicDataSummary(
+      canonical,
+      dyn as Record<string, unknown>,
+      lang === "ar" ? "ar" : "en",
+    );
+    if (summary) return summary;
   }
+
   return r.notes?.trim() || "—";
 }
 
@@ -240,8 +273,11 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
     setSearchQuery,
     filterStatus,
     setFilterStatus,
+    categoryFilter,
+    setCategoryFilter,
     filterType,
     setFilterType,
+    documentTypes,
     requestScope,
     setRequestScope,
     activeRequestsTotal,
@@ -257,7 +293,45 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
     setDocToCancel,
   } = state;
 
-  const filterKey = `${searchQuery}|${filterStatus}|${filterType}|${kpiFilter}|${requestScope}`;
+  const [previewDoc, setPreviewDoc] = useState<DocumentRequest | null>(null);
+
+  const serviceFilterOptions = useMemo(() => {
+    const requestable = documentTypes
+      .filter((dt) => dt.canRequest)
+      .sort(
+        (a, b) =>
+          (a.sortOrder ?? 100) - (b.sortOrder ?? 100) ||
+          a.nameEn.localeCompare(b.nameEn),
+      );
+
+    if (requestable.length > 0) {
+      return requestable
+        .filter((dt) => {
+          if (categoryFilter === "all") return true;
+          const cat = (
+            dt.category ||
+            getServiceMeta(dt.code)?.category ||
+            "GENERAL"
+          ).toUpperCase();
+          return cat === categoryFilter;
+        })
+        .map((dt) => ({
+          value: dt.id,
+          label: lang === "ar" ? dt.nameAr || dt.nameEn : dt.nameEn,
+        }));
+    }
+
+    return ALL_TYPES.filter((code) => {
+      if (categoryFilter === "all") return true;
+      const cat = (getServiceMeta(code)?.category || "GENERAL").toUpperCase();
+      return cat === categoryFilter;
+    }).map((code) => ({
+      value: code,
+      label: t(code),
+    }));
+  }, [documentTypes, categoryFilter, lang, t]);
+
+  const filterKey = `${searchQuery}|${filterStatus}|${categoryFilter}|${filterType}|${kpiFilter}|${requestScope}`;
   const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
   const rawPage = pageState.key === filterKey ? pageState.page : 1;
 
@@ -278,7 +352,8 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
 
   const activeFilterCount =
     (filterStatus !== "ALL" ? 1 : 0) +
-    (filterType !== "ALL" ? 1 : 0) +
+    (categoryFilter !== "all" ? 1 : 0) +
+    (filterType !== "all" && filterType !== "ALL" ? 1 : 0) +
     (kpiFilter === "OPEN" ? 1 : 0);
 
   const startIdx = filteredRows.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
@@ -379,17 +454,39 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
 
             <div className="space-y-1.5">
               <label className="type-label font-medium text-slate-600">
-                {t("filter_by_type")}
+                {t("doc_filter_category")}
+              </label>
+              <Select
+                value={categoryFilter}
+                onValueChange={(v) => setCategoryFilter(v as DocumentCategoryFilter)}
+              >
+                <SelectTrigger data-testid="filter-category-select">
+                  <SelectValue placeholder={t("doc_category_all")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("doc_category_all")}</SelectItem>
+                  {SERVICE_CATEGORIES.map((cat) => (
+                    <SelectItem key={cat.key} value={cat.key}>
+                      {t(cat.i18nKey)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="type-label font-medium text-slate-600">
+                {t("doc_filter_service")}
               </label>
               <Select value={filterType} onValueChange={setFilterType}>
                 <SelectTrigger data-testid="filter-type-select">
                   <SelectValue placeholder={t("all_types")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ALL">{t("all_types")}</SelectItem>
-                  {ALL_TYPES.map((type) => (
-                    <SelectItem key={type} value={type}>
-                      {t(type)}
+                  <SelectItem value="all">{t("all_types")}</SelectItem>
+                  {serviceFilterOptions.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -484,15 +581,18 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
               <tbody className="divide-y divide-slate-100">
                 {pageRows.map((r) => {
                   const student = getStudentForDoc(r);
+                  const snap = r.studentSnapshot;
                   const room = student?.roomNumber || student?.room_number || "—";
-                  const univId = student?.universityId || student?.university_id || "";
+                  const univId =
+                    snap?.universityId || student?.universityId || student?.university_id || "";
                   const studentName =
                     (lang === "ar"
-                      ? student?.arabicName || student?.englishName
-                      : student?.englishName || student?.arabicName) ||
+                      ? snap?.nameAr || snap?.nameEn || student?.arabicName || student?.englishName
+                      : snap?.nameEn || snap?.nameAr || student?.englishName || student?.arabicName) ||
                     student?.full_name ||
                     r.user_name;
-                  const detailLine = getRequestDetailLine(r, t);
+                  const typeLabel = getRequestTypeLabel(r, lang, t);
+                  const detailLine = getRequestDetailLine(r, t, lang);
                   const shortDate = formatShortDate(r.created_at, lang);
                   const attachmentCount = r.attachment_file_ids?.length || 0;
                   const hasPdfReady =
@@ -502,12 +602,13 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
                     return (
                       <tr
                         key={r.id}
+                        onClick={() => setPreviewDoc(r)}
                         data-testid={`doc-row-${r.id}`}
-                        className="transition-colors hover:bg-slate-50/70"
+                        className="cursor-pointer transition-colors hover:bg-slate-50/70"
                       >
                         <td className="w-full max-w-0 md:w-auto md:max-w-none py-3.5 ps-3.5 sm:ps-4 pe-2 align-middle">
                           <div className="type-body font-semibold text-slate-900">
-                            {t(r.request_type)}
+                            {typeLabel}
                           </div>
                           <div className="mt-0.5 type-meta text-slate-500 line-clamp-1 md:hidden">
                             {detailLine !== "—" ? `${detailLine} · ${shortDate}` : shortDate}
@@ -528,7 +629,10 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
                         <td className="hidden sm:table-cell px-3 py-3.5 align-middle type-meta text-slate-500 whitespace-nowrap tabular-nums">
                           {shortDate}
                         </td>
-                        <td className="py-3.5 ps-2 pe-4 align-middle text-end whitespace-nowrap">
+                        <td
+                          className="py-3.5 ps-2 pe-4 align-middle text-end whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <div className="inline-flex items-center justify-end gap-1.5">
                             {hasPdfReady && (
                               <Button
@@ -550,7 +654,7 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
                                 </a>
                               </Button>
                             )}
-                            {r.status.toLowerCase() === "pending" && (
+                            {r.status.toLowerCase() === "pending" ? (
                               <>
                                 <Button
                                   type="button"
@@ -577,6 +681,18 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
                                   <XCircle className="h-3.5 w-3.5" />
                                 </Button>
                               </>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="pillSecondary"
+                                size="icon"
+                                onClick={() => setPreviewDoc(r)}
+                                title={t("doc_action_view_details")}
+                                aria-label={t("doc_action_view_details")}
+                                className="h-8 w-8 text-slate-600 hover:text-primary"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </Button>
                             )}
                           </div>
                         </td>
@@ -609,7 +725,7 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
                           </div>
                           {/* Mobile subtitle: Request Type · Short Date */}
                           <div className="mt-0.5 truncate type-meta text-slate-500 md:hidden">
-                            {t(r.request_type)} · <span className="tabular-nums">{shortDate}</span>
+                            {typeLabel} · <span className="tabular-nums">{shortDate}</span>
                           </div>
                           {/* Desktop subtitle: University ID */}
                           {univId && (
@@ -632,7 +748,7 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
 
                       {/* Desktop Col 3: Request Type */}
                       <td className="hidden md:table-cell px-3 py-3 align-middle type-body font-semibold text-slate-900 whitespace-nowrap">
-                        {t(r.request_type)}
+                        {typeLabel}
                       </td>
 
                       {/* Desktop Col 4: Details */}
@@ -732,6 +848,91 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
             )}
           </div>
         </>
+      )}
+
+      {/* Student Request Read-Only Detail Preview Dialog */}
+      {!isStaff && (
+        <Dialog open={!!previewDoc} onOpenChange={(o) => !o && setPreviewDoc(null)}>
+          <DialogContent size="lg" data-testid="student-request-preview-dialog">
+            {previewDoc && (
+              <>
+                <DialogHeader>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <DialogTitle className="type-section-title font-bold text-slate-900">
+                      {getRequestTypeLabel(previewDoc, lang, t)}
+                    </DialogTitle>
+                    <StatusBadge status={previewDoc.status} />
+                  </div>
+                  <DialogDescription className="type-meta text-slate-500">
+                    {formatShortDate(previewDoc.created_at, lang)}
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="space-y-4">
+                  <DocumentDynamicDetails
+                    doc={previewDoc}
+                    student={getStudentForDoc(previewDoc)}
+                    variant="modal"
+                  />
+
+                  {previewDoc.notes && (
+                    <div className="rounded-2xl border border-border bg-slate-50/70 p-3.5 space-y-1">
+                      <div className="type-meta font-semibold uppercase tracking-wide text-slate-400">
+                        {t("notes")}
+                      </div>
+                      <p className="type-body text-slate-700 leading-relaxed whitespace-pre-wrap">
+                        {previewDoc.notes}
+                      </p>
+                    </div>
+                  )}
+
+                  {previewDoc.admin_note && (
+                    <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-3.5 space-y-1">
+                      <div className="type-meta font-semibold uppercase tracking-wide text-blue-700">
+                        {t("admin_note")}
+                      </div>
+                      <p className="type-body text-slate-800 leading-relaxed whitespace-pre-wrap">
+                        {previewDoc.admin_note}
+                      </p>
+                    </div>
+                  )}
+
+                  {previewDoc.attachment_file_ids?.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="type-meta font-semibold uppercase tracking-wide text-slate-400">
+                        {t("doc_submitted_attachments")}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {previewDoc.attachment_file_ids.map((fid) => (
+                          <AttachmentPill key={fid} fileId={fid} />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {previewDoc.status.toLowerCase() === "completed" &&
+                    previewDoc.result_file_id && (
+                      <Button
+                        variant="pillPrimary"
+                        asChild
+                        className="w-full gap-1.5"
+                      >
+                        <a
+                          href={fileDownloadUrl(previewDoc.result_file_id)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          download
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>{t("doc_pdf_ready")}</span>
+                        </a>
+                      </Button>
+                    )}
+                </div>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );
