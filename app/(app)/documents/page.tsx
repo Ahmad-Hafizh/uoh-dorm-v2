@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,6 +13,7 @@ import {
   CreditCard,
   FolderOpen,
   Layers,
+  Plane,
   Users,
 } from "lucide-react";
 import { getServiceMeta, toCatalogServiceCode } from "@/lib/documents/service-registry";
@@ -29,6 +30,8 @@ import { DocumentsPageSkeleton } from "./_components/DocumentsPageSkeleton";
 import { MyOfficialDocumentsCard } from "./_components/MyOfficialDocumentsCard";
 import { StudentDocumentsDirectory } from "./_components/StudentDocumentsDirectory";
 import { DocumentTypesTab } from "./_components/DocumentTypesTab";
+import { TravelCensusBanner } from "./_components/TravelCensusBanner";
+import { TravelCensusTab } from "./_components/TravelCensusTab";
 
 function DocumentsDeepLinkListener({
   loaded,
@@ -106,7 +109,12 @@ export default function DocumentsPage() {
     studentProfile,
     systemSettings,
     load,
+    kpiFilter,
   } = state;
+
+  const [censusKpiSnapshot, setCensusKpiSnapshot] = useState<string | null>(null);
+  const effectiveStaffTab =
+    censusKpiSnapshot !== null && kpiFilter === censusKpiSnapshot ? "census" : staffTab;
 
   const hubContextValue = useMemo(
     () => ({
@@ -174,8 +182,10 @@ export default function DocumentsPage() {
           className="print:hidden"
         />
       ) : !isStaff ? (
-        /* Student View: Summary KPIs + Two-Tab Layout (My Documents | My Requests) */
+        /* Student View: Seasonal Travel Census Banner + Summary KPIs + Two-Tab Layout (My Documents | My Requests) */
         <div className="space-y-4 print:hidden">
+          <TravelCensusBanner onRequestTicket={() => openNewRequestWithCode("RETURN_TICKET")} />
+
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
             <div className="flex flex-col justify-between rounded-card border border-border bg-white p-4 sm:p-5 shadow-card">
               <div className="flex items-center gap-2 min-w-0">
@@ -295,8 +305,15 @@ export default function DocumentsPage() {
           <DocumentsKpiRow state={state} />
 
           <Tabs
-            value={staffTab}
-            onValueChange={(v) => setStaffTab(v as "requests" | "students" | "types")}
+            value={effectiveStaffTab}
+            onValueChange={(v) => {
+              if (v === "census") {
+                setCensusKpiSnapshot(kpiFilter);
+              } else {
+                setCensusKpiSnapshot(null);
+                setStaffTab(v as "requests" | "students" | "types");
+              }
+            }}
             className="space-y-4 print:hidden"
           >
             <TabsList variant="pill" className="w-full sm:w-auto">
@@ -335,6 +352,14 @@ export default function DocumentsPage() {
                   </span>
                 )}
               </TabsTrigger>
+              <TabsTrigger
+                value="census"
+                data-testid="tab-staff-travel-census"
+                className="flex-1 sm:flex-initial"
+              >
+                <Plane className="h-3.5 w-3.5" />
+                <span>{t("census_tab_label")}</span>
+              </TabsTrigger>
             </TabsList>
 
             <TabsContent value="requests" className="mt-0">
@@ -347,6 +372,10 @@ export default function DocumentsPage() {
 
             <TabsContent value="types" className="mt-0">
               <DocumentTypesTab state={state} />
+            </TabsContent>
+
+            <TabsContent value="census" className="mt-0">
+              <TravelCensusTab />
             </TabsContent>
           </Tabs>
         </>

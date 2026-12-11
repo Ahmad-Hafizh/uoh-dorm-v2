@@ -21,6 +21,7 @@ import { IqomahStatusCard } from "./IqomahStatusCard";
 import { StudentHubCard } from "./StudentHubCard";
 import { TodayClassWidget } from "./TodayClassWidget";
 import { StudentBusBoardCard } from "./StudentBusBoardCard";
+import { TravelCensusBanner } from "@/app/(app)/documents/_components/TravelCensusBanner";
 
 export function StudentDashboard() {
   const state = useStudentDashboard();
@@ -124,7 +125,8 @@ export function StudentDashboard() {
         }
       />
 
-      {/* 2. Slim Contextual Alert Banner(s) */}
+      {/* 2. Slim Contextual Alert Banner(s) & Seasonal Travel Census */}
+      <TravelCensusBanner />
       {hasAnyAlert && (
         <div className="space-y-2.5">
           {todayCampusOverrides.map((ov) => {

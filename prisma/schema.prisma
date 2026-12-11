@@ -58,6 +58,7 @@ model User {
   createdCampusOverrides    CampusDayOverride[]           @relation("CreatedCampusOverrides")
   createdExamMasterEntries  ExamMasterEntry[]             @relation("CreatedExamMasterEntries")
   createdCalendarEvents     AcademicCalendarEvent[]       @relation("CreatedAcademicCalendarEvents")
+  createdTravelCampaigns    TravelCampaign[]              @relation("CreatedTravelCampaigns")
 
   @@unique([email])
   @@map("user")
@@ -105,8 +106,9 @@ model Student {
   complaints       Complaint[]
   permissions      Permission[]
   schedules        StudentSchedule[]
-  busCheckins      StudentBusCheckin[]
-  examOverrides    StudentExamOverride[]
+  busCheckins             StudentBusCheckin[]
+  examOverrides           StudentExamOverride[]
+  travelCampaignResponses TravelCampaignResponse[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -254,6 +256,50 @@ model DocumentRequest {
   @@index([documentTypeId, status])
   @@index([createdAt])
   @@map("document_request")
+}
+
+// ─── Seasonal Travel Census (Musyrif / حصر السفر الموسمي) ────────
+
+enum TravelCampaignResponseStatus {
+  TRAVELING
+  NOT_TRAVELING
+}
+
+model TravelCampaign {
+  id            String                   @id @default(uuid())
+  titleEn       String
+  titleAr       String
+  descriptionEn String?
+  descriptionAr String?
+  deadline      DateTime?
+  isActive      Boolean                  @default(true)
+  createdById   String?
+  createdBy     User?                    @relation("CreatedTravelCampaigns", fields: [createdById], references: [id], onDelete: SetNull)
+  responses     TravelCampaignResponse[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, createdAt])
+  @@map("travel_campaign")
+}
+
+model TravelCampaignResponse {
+  id              String                       @id @default(uuid())
+  campaignId      String
+  campaign        TravelCampaign               @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  studentId       String
+  student         Student                      @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  status          TravelCampaignResponseStatus
+  note            String?
+  linkedRequestId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([campaignId, studentId])
+  @@index([campaignId, status])
+  @@map("travel_campaign_response")
 }
 
 // ─── Dynamic & Geofenced Forms (uoh-form + Student Identity) ─────
