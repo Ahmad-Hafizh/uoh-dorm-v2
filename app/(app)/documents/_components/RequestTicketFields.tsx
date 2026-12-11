@@ -3,25 +3,33 @@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { DatePicker, DateRangePicker } from "@/components/ui/date-picker";
-import { AlertCircle, Plane } from "lucide-react";
+import { AlertCircle, AlertTriangle, Plane } from "lucide-react";
 import { useI18n } from "@/context/I18nContext";
+import { toCatalogServiceCode } from "@/lib/documents/service-registry";
 import { AirportCombobox } from "./AirportCombobox";
+import { buildSuggestedItinerary, findAirportByValue } from "../_lib/requestHelpers";
 
 export interface RequestTicketFieldsProps {
   requestType: string;
   destination: string;
+  destinationCountry?: string;
+  destinationAirportCode?: string;
+  itinerary?: string;
   tripType: "one_way" | "round_trip";
   departureDate: string;
   returnDate: string;
   onDestinationChange: (val: string) => void;
+  onDestinationCountryChange?: (val: string) => void;
+  onDestinationAirportCodeChange?: (val: string) => void;
+  onItineraryChange?: (val: string) => void;
   onTripTypeChange: (val: "one_way" | "round_trip") => void;
   onDepartureDateChange: (val: string) => void;
   onReturnDateChange: (val: string) => void;
   idPrefix: string;
   checkTicketWindow?: boolean;
   isTicketWindowOpen?: boolean;
+  recentCompletedTickets?: number;
   showAutoFileNote?: boolean;
   destinationError?: boolean;
   departureDateError?: boolean;
@@ -30,47 +38,95 @@ export interface RequestTicketFieldsProps {
 export function RequestTicketFields({
   requestType,
   destination,
-  tripType,
+  itinerary = "",
   departureDate,
   returnDate,
   onDestinationChange,
+  onDestinationCountryChange,
+  onDestinationAirportCodeChange,
+  onItineraryChange,
   onTripTypeChange,
   onDepartureDateChange,
   onReturnDateChange,
   idPrefix,
   checkTicketWindow = false,
   isTicketWindowOpen = true,
+  recentCompletedTickets = 0,
   showAutoFileNote = false,
   destinationError = false,
   departureDateError = false,
 }: RequestTicketFieldsProps) {
   const { t } = useI18n();
-  if (requestType !== "return_ticket") return null;
+  const canonical = toCatalogServiceCode(requestType);
+  if (canonical !== "RETURN_TICKET" && canonical !== "ONE_WAY_TICKET") return null;
 
+  const isRoundTrip = canonical === "RETURN_TICKET";
   const todayISO = new Date().toISOString().split("T")[0];
+
+  const handleSelectAirport = (formatted: string) => {
+    onDestinationChange(formatted);
+    const airport = findAirportByValue(formatted);
+    if (airport) {
+      onDestinationCountryChange?.(airport.country);
+      onDestinationAirportCodeChange?.(airport.iata);
+      onTripTypeChange(isRoundTrip ? "round_trip" : "one_way");
+      const suggested = buildSuggestedItinerary(airport, canonical, formatted);
+      if (suggested) {
+        onItineraryChange?.(suggested);
+      }
+    }
+  };
 
   return (
     <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
       {checkTicketWindow && !isTicketWindowOpen ? (
         <Alert
           variant="warning"
-          className="rounded-2xl border-amber-300 bg-amber-50 text-amber-900"
+          size="slim"
+          className="border-amber-300 bg-amber-50 text-amber-900"
           data-testid="ticket-window-alert"
         >
           <AlertCircle className="h-4 w-4 text-amber-600" />
-          <AlertTitle className="font-semibold text-amber-900">
-            {t("ticket_window_status")}
-          </AlertTitle>
-          <AlertDescription className="text-xs leading-relaxed text-amber-800 mt-1">
-            {t("ticket_window_closed")}
-          </AlertDescription>
+          <div>
+            <AlertTitle className="font-semibold text-amber-900">
+              {t("ticket_window_status")}
+            </AlertTitle>
+            <AlertDescription className="type-meta leading-relaxed text-amber-800 mt-1">
+              {t("ticket_window_closed")}
+            </AlertDescription>
+          </div>
         </Alert>
       ) : (
         <>
-          <div className="flex items-center gap-2 text-primary font-semibold text-xs border-b border-slate-200 pb-2">
+          <div className="flex items-center gap-2 text-primary font-semibold type-label border-b border-slate-200 pb-2">
             <Plane className="h-4 w-4" />
-            <span>{t("ticket_flight_details")}</span>
+            <span>
+              {t(isRoundTrip ? "return_ticket" : "one_way_ticket")} · {t("ticket_flight_details")}
+            </span>
           </div>
+
+          {/* Non-blocking 12-month Ticket Eligibility Warning */}
+          {recentCompletedTickets > 0 && (
+            <Alert
+              variant="warning"
+              size="slim"
+              className="border-amber-300 bg-amber-50 text-amber-900"
+              data-testid={`${idPrefix}-recent-tickets-warning`}
+            >
+              <AlertTriangle className="h-4 w-4 text-amber-600" />
+              <div>
+                <AlertTitle className="font-semibold text-amber-900">
+                  {t("doc_ticket_recent_warning_title")}
+                </AlertTitle>
+                <AlertDescription className="type-meta leading-relaxed text-amber-800 mt-0.5">
+                  {t("doc_ticket_recent_warning_desc").replace(
+                    "{count}",
+                    String(recentCompletedTickets),
+                  )}
+                </AlertDescription>
+              </div>
+            </Alert>
+          )}
 
           {/* Origin */}
           <div className="space-y-1.5">
@@ -85,43 +141,39 @@ export function RequestTicketFields({
             />
           </div>
 
-          {/* Destination Combobox */}
+          {/* Destination Airport Combobox */}
           <div className="space-y-1.5">
             <Label>
               {t("destination")} <span className="text-rose-500">*</span>
             </Label>
-            <AirportCombobox value={destination} onChange={onDestinationChange} />
+            <AirportCombobox value={destination} onChange={handleSelectAirport} />
             {destinationError && (
-              <p className="text-xs text-rose-600">{t("select_destination")}</p>
+              <p className="type-meta text-rose-600">{t("select_destination")}</p>
             )}
           </div>
 
-          {/* Trip Type */}
-          <div className="space-y-2">
-            <Label>{t("trip_type")}</Label>
-            <RadioGroup
-              value={tripType}
-              onValueChange={(v) => onTripTypeChange(v as "one_way" | "round_trip")}
-              className="flex flex-wrap items-center gap-6 pt-1"
-              data-testid="trip-type-radio"
-            >
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="round_trip" id={`${idPrefix}-trip-rt`} />
-                <Label htmlFor={`${idPrefix}-trip-rt`} className="cursor-pointer font-normal text-sm">
-                  {t("round_trip")}
-                </Label>
-              </div>
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="one_way" id={`${idPrefix}-trip-ow`} />
-                <Label htmlFor={`${idPrefix}-trip-ow`} className="cursor-pointer font-normal text-sm">
-                  {t("one_way")}
-                </Label>
-              </div>
-            </RadioGroup>
+          {/* Editable Arabic Itinerary */}
+          <div className="space-y-1.5">
+            <Label htmlFor={`${idPrefix}-ticket-itinerary`}>
+              {t("doc_ticket_itinerary")} <span className="text-rose-500">*</span>
+            </Label>
+            <Input
+              id={`${idPrefix}-ticket-itinerary`}
+              dir="rtl"
+              value={itinerary}
+              onChange={(e) => onItineraryChange?.(e.target.value)}
+              placeholder={
+                isRoundTrip
+                  ? "حائل - الرياض - القاهرة (مصر) - الرياض - حائل"
+                  : "حائل - الرياض - القاهرة (مصر)"
+              }
+              data-testid={`${idPrefix}-ticket-itinerary-input`}
+            />
+            <p className="type-meta text-slate-500">{t("doc_ticket_itinerary_hint")}</p>
           </div>
 
-          {/* Conditional Rendering: Real-time Date Picker */}
-          {tripType === "one_way" ? (
+          {/* Date Picker(s) */}
+          {!isRoundTrip ? (
             <div className="space-y-1.5" data-testid="single-date-picker-wrapper">
               <Label>
                 {t("departure_date")} <span className="text-rose-500">*</span>
@@ -133,7 +185,7 @@ export function RequestTicketFields({
                 placeholder={t("departure_date")}
               />
               {departureDateError && (
-                <p className="text-xs text-rose-600">
+                <p className="type-meta text-rose-600">
                   {t("doc_field_required").replace("{field}", t("departure_date"))}
                 </p>
               )}
@@ -154,13 +206,13 @@ export function RequestTicketFields({
                 placeholder={t("departure_and_return_date")}
               />
               {(!departureDate || !returnDate) && (
-                <p className="text-[11px] text-muted-foreground">{t("doc_ticket_range_hint")}</p>
+                <p className="type-meta text-slate-500">{t("doc_ticket_range_hint")}</p>
               )}
             </div>
           )}
 
           {showAutoFileNote && (
-            <p className="text-[11px] text-muted-foreground leading-relaxed pt-1">
+            <p className="type-meta text-slate-500 leading-relaxed pt-1">
               {t("auto_file_reference_note")}
             </p>
           )}

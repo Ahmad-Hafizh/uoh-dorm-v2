@@ -6,9 +6,12 @@ import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 import { useNotifications } from "@/context/NotificationsContext";
+import { toCatalogServiceCode } from "@/lib/documents/service-registry";
 import {
   DocumentRequest,
   DocumentTypeItem,
+  DocumentsContextData,
+  FormDataValues,
   StudentProfile,
   StudentVaultDoc,
   SystemSettingData,
@@ -19,14 +22,6 @@ export type VaultStatusFilter = "all" | "uploaded" | "missing" | "expiring";
 export type RequestScope = "active" | "all";
 
 const RESOLVED_STATUSES = new Set(["completed", "rejected", "cancelled"]);
-
-const REQUEST_TYPE_TO_CODE: Record<string, string> = {
-  return_ticket: "RETURN_TICKET",
-  letter_of_enrollment: "LETTER_OF_ENROLLMENT",
-  exit_reentry_visa: "EXIT_REENTRY_VISA",
-  update_passport: "PASSPORT",
-  iqomah_renewal: "RESIDENCY",
-};
 
 function daysUntilDate(dateStr?: string | null): number | null {
   if (!dateStr) return null;
@@ -93,6 +88,11 @@ export function useDocumentsPage() {
   const [staffTab, setStaffTab] = useState<"requests" | "students" | "types">("requests");
   const [documentTypes, setDocumentTypes] = useState<DocumentTypeItem[]>([]);
   const [customDocuments, setCustomDocuments] = useState<StudentVaultDoc[]>([]);
+  const [documentsContext, setDocumentsContext] = useState<DocumentsContextData | null>(null);
+  const [preselectedServiceCode, setPreselectedServiceCode] = useState<string | null>(null);
+  const [preselectedPrefill, setPreselectedPrefill] = useState<Partial<FormDataValues> | null>(
+    null,
+  );
 
   // Optional contextual CSV exporter registered by StudentDocumentsDirectory when on Vault tab
   const vaultExporterRef = useRef<(() => void) | null>(null);
@@ -154,6 +154,33 @@ export function useDocumentsPage() {
     }
   }, []);
 
+  const loadDocumentsContext = useCallback(async () => {
+    try {
+      const res = await api.get<DocumentsContextData>("/documents/context");
+      setDocumentsContext(res.data);
+    } catch {
+      // Silent error if context unavailable
+    }
+  }, []);
+
+  const reloadContext = useCallback(async () => {
+    await Promise.all([loadDocumentsContext(), loadStudentProfile()]);
+  }, [loadDocumentsContext, loadStudentProfile]);
+
+  const openNewRequestWithCode = useCallback(
+    (code: string, prefill?: Partial<FormDataValues>) => {
+      setPreselectedServiceCode(toCatalogServiceCode(code));
+      setPreselectedPrefill(prefill ?? null);
+      setOpenNew(true);
+    },
+    [],
+  );
+
+  const clearPreselectedService = useCallback(() => {
+    setPreselectedServiceCode(null);
+    setPreselectedPrefill(null);
+  }, []);
+
   const patchStudentDocument = async (
     field:
       | "passport_file_id"
@@ -166,6 +193,7 @@ export function useDocumentsPage() {
     try {
       const res = await api.patch("/students/me", { [field]: value });
       setStudentProfile(res.data);
+      void loadDocumentsContext();
       toast.success(value === null ? t("doc_doc_removed") : t("doc_doc_updated"));
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
@@ -375,6 +403,7 @@ export function useDocumentsPage() {
     } else {
       void loadStudentProfile();
       void loadCustomDocuments();
+      void loadDocumentsContext();
     }
   };
 
@@ -387,6 +416,7 @@ export function useDocumentsPage() {
     } else {
       void loadStudentProfile();
       void loadCustomDocuments();
+      void loadDocumentsContext();
       if (user && user.role === "student") {
         markRead("documents");
       }
@@ -397,13 +427,12 @@ export function useDocumentsPage() {
   // Check whether completing this request requires uploading a result PDF (mirrors backend rule)
   const requiresResultFileForDoc = useCallback(
     (doc: DocumentRequest): boolean => {
+      const canonical = toCatalogServiceCode(doc.documentType?.code || doc.request_type);
       const isSoftcopyLetter =
-        doc.request_type === "letter_of_enrollment" &&
+        canonical === "LETTER_OF_ENROLLMENT" &&
         String(doc.dynamic_data?.delivery_method ?? "").toLowerCase() === "softcopy";
       if (isSoftcopyLetter) return true;
-      const mappedCode =
-        REQUEST_TYPE_TO_CODE[doc.request_type] || doc.request_type.toUpperCase();
-      const dt = documentTypes.find((d) => d.code.toUpperCase() === mappedCode);
+      const dt = documentTypes.find((d) => toCatalogServiceCode(d.code) === canonical);
       return Boolean(dt?.requiresResultFile);
     },
     [documentTypes],
@@ -821,6 +850,12 @@ export function useDocumentsPage() {
     staffTab,
     setStaffTab,
     studentsList,
+    documentsContext,
+    reloadContext,
+    preselectedServiceCode,
+    preselectedPrefill,
+    openNewRequestWithCode,
+    clearPreselectedService,
     documentTypes,
     customDocuments,
     addCustomDocument,

@@ -18,6 +18,11 @@ export function NewDocumentRequest({
   rows: initialRows,
   studentProfile: initialProfile,
   systemSettings: initialSettings,
+  documentTypes,
+  documentsContext,
+  preselectedServiceCode,
+  preselectedPrefill,
+  onReloadContext,
   onSuccess,
   trigger,
 }: NewDocumentRequestProps) {
@@ -27,16 +32,26 @@ export function NewDocumentRequest({
     rows: initialRows,
     studentProfile: initialProfile,
     systemSettings: initialSettings,
+    documentTypes,
+    documentsContext,
+    preselectedServiceCode,
+    preselectedPrefill,
+    onReloadContext,
     onSuccess,
     trigger,
   });
-  const { t } = state;
+  const { t, step, postTicketSuccess } = state;
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={state.onOpenChange}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-      <DialogContent size="lg">
+      <DialogContent size={step === "PICKER" && !postTicketSuccess ? "xl" : "lg"}>
         <DialogHeader>
-          <DialogTitle>{t("new_document_request")}</DialogTitle>
+          <DialogTitle>
+            {step === "PICKER" && !postTicketSuccess
+              ? t("doc_hub_select_service")
+              : t("new_document_request")}
+          </DialogTitle>
           <DialogDescription className="sr-only">
             {t("doc_new_request_dialog_desc")}
           </DialogDescription>

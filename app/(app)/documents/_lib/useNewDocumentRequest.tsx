@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import axios from "axios";
 import { toast } from "sonner";
@@ -6,13 +6,25 @@ import { useI18n } from "@/context/I18nContext";
 import { api, formatApiError } from "@/lib/api";
 import { parseISODate } from "@/components/ui/date-picker";
 import {
-  ALL_TYPES,
+  getServiceMeta,
+  type ServiceCategory,
+  toCatalogServiceCode,
+} from "@/lib/documents/service-registry";
+import {
+  createEmptyNewRequestDefaults,
   FormDataValues,
   DocumentRequestItem,
   StudentProfileData,
   NewDocumentRequestProps,
 } from "./newDocumentRequest";
-import type { DynamicData } from "./types";
+import type { DocumentTypeItem, DocumentsContextData } from "./types";
+import { useDocumentsHubContext } from "./documentsHubContext";
+import {
+  buildAndValidateServicePayload,
+  buildCatalogServices,
+  getServiceSoftBlockReason,
+  resolveEffectiveResidencyType,
+} from "./requestHelpers";
 
 export function useNewDocumentRequest({
   open,
@@ -20,75 +32,123 @@ export function useNewDocumentRequest({
   rows: initialRows,
   studentProfile: initialProfile,
   systemSettings: initialSettings,
+  documentTypes: propDocumentTypes,
+  documentsContext: propDocumentsContext,
+  preselectedServiceCode: propPreselectedCode,
+  preselectedPrefill: propPreselectedPrefill,
+  onReloadContext,
   onSuccess,
   trigger,
 }: NewDocumentRequestProps) {
   const { t, lang } = useI18n();
+  const hubCtx = useDocumentsHubContext();
+
   const [saving, setSaving] = useState(false);
   const [internalRows, setInternalRows] = useState<DocumentRequestItem[]>([]);
   const [internalProfile, setInternalProfile] = useState<StudentProfileData | null>(null);
   const [internalSettings, setInternalSettings] = useState<{ is_ticket_window_open: boolean }>({
     is_ticket_window_open: false,
   });
-  // Effective state: props take precedence, fallback to internally fetched data
+  const [internalDocTypes, setInternalDocTypes] = useState<DocumentTypeItem[]>([]);
+  const [internalContext, setInternalContext] = useState<DocumentsContextData | null>(null);
+
+  // Hub Picker UI state
+  const [step, setStep] = useState<"PICKER" | "FORM">("PICKER");
+  const [selectedCategory, setSelectedCategory] = useState<"ALL" | ServiceCategory>("ALL");
+  const [serviceSearch, setServiceSearch] = useState("");
+  const [postTicketSuccess, setPostTicketSuccess] = useState<{
+    exit_date: string;
+    return_date: string;
+  } | null>(null);
+
   const currentRows = initialRows ?? internalRows;
   const currentProfile = initialProfile ?? internalProfile;
   const currentSettings = initialSettings ?? internalSettings;
-  // Fetch missing data if not provided via props
-  useEffect(() => {
-    if (open) {
-      if (!initialRows) {
-        api
-          .get("/documents")
-          .then((res) => setInternalRows(res.data))
-          .catch(() => {});
-      }
-      if (!initialProfile) {
-        api
-          .get("/students/me")
-          .then((res) => setInternalProfile(res.data))
-          .catch(() => {});
-      }
-      if (!initialSettings) {
-        api
-          .get("/settings/system")
-          .then((res) => setInternalSettings(res.data))
-          .catch(() => {});
-      }
+  const currentDocTypes =
+    propDocumentTypes ?? (hubCtx?.documentTypes?.length ? hubCtx.documentTypes : internalDocTypes);
+  const currentContext = propDocumentsContext ?? hubCtx?.documentsContext ?? internalContext;
+  const effectivePreselectedCode = propPreselectedCode ?? hubCtx?.preselectedServiceCode ?? null;
+  const effectivePreselectedPrefill = propPreselectedPrefill ?? hubCtx?.preselectedPrefill ?? null;
+
+  const reloadContext = useCallback(async () => {
+    if (onReloadContext) {
+      await onReloadContext();
+      return;
     }
-  }, [open, initialRows, initialProfile, initialSettings]);
-  // React Hook Form
+    if (hubCtx?.reloadContext) {
+      await hubCtx.reloadContext();
+      return;
+    }
+    try {
+      const [ctxRes, profRes] = await Promise.all([
+        api.get<DocumentsContextData>("/documents/context"),
+        api.get<StudentProfileData>("/students/me"),
+      ]);
+      setInternalContext(ctxRes.data);
+      setInternalProfile(profRes.data);
+    } catch {
+      // Silent catch
+    }
+  }, [onReloadContext, hubCtx]);
+
+  // Fetch missing data if not provided via props or hub context
+  useEffect(() => {
+    if (!open) return;
+    if (!initialRows) {
+      api
+        .get("/documents")
+        .then((res) => setInternalRows(res.data))
+        .catch(() => {});
+    }
+    if (!initialProfile) {
+      api
+        .get("/students/me")
+        .then((res) => setInternalProfile(res.data))
+        .catch(() => {});
+    }
+    if (!initialSettings) {
+      api
+        .get("/settings/system")
+        .then((res) => setInternalSettings(res.data))
+        .catch(() => {});
+    }
+    if (!propDocumentTypes && !hubCtx?.documentTypes?.length) {
+      api
+        .get<DocumentTypeItem[]>("/document-types")
+        .then((res) => {
+          if (Array.isArray(res.data)) setInternalDocTypes(res.data);
+        })
+        .catch(() => {});
+    }
+    if (!propDocumentsContext && !hubCtx?.documentsContext) {
+      api
+        .get<DocumentsContextData>("/documents/context")
+        .then((res) => setInternalContext(res.data))
+        .catch(() => {});
+    }
+  }, [
+    open,
+    initialRows,
+    initialProfile,
+    initialSettings,
+    propDocumentTypes,
+    propDocumentsContext,
+    hubCtx?.documentTypes?.length,
+    hubCtx?.documentsContext,
+  ]);
+
   const {
     register,
     handleSubmit,
     watch,
+    getValues,
     setValue,
     reset,
     formState: { errors },
   } = useForm<FormDataValues>({
-    defaultValues: {
-      request_type: "iqomah_renewal",
-      notes: "",
-      attachment_file_ids: [],
-      origin: "Hail (HAS)",
-      destination: "",
-      trip_type: "round_trip",
-      departure_date: "",
-      return_date: "",
-      new_passport_number: "",
-      date_of_issue: "",
-      date_of_expiry: "",
-      issuing_office: "",
-      passport_file: null,
-      visa_validity_type: "return_before",
-      return_to_ksa_before: "",
-      duration_days: "",
-      addressed_to: "Bank",
-      addressed_to_other: "",
-      letter_language: "ar",
-      delivery_method: "softcopy",
-    },
+    defaultValues: createEmptyNewRequestDefaults(""),
   });
+
   const watchedRequestType = watch("request_type");
   const watchedDestination = watch("destination");
   const watchedTripType = watch("trip_type");
@@ -103,26 +163,51 @@ export function useNewDocumentRequest({
   const watchedAddressedToOther = watch("addressed_to_other");
   const watchedLetterLanguage = watch("letter_language");
   const watchedDeliveryMethod = watch("delivery_method");
-  // Determine student residency type
-  const studentResidencyType = useMemo(() => {
-    const raw =
-      currentProfile?.residency_type ||
-      currentProfile?.residencyType ||
-      (currentProfile?.residency_number?.startsWith("3") ||
-      currentProfile?.residency_number?.startsWith("4")
-        ? "STUDENT_VISA"
-        : "IQOMAH");
-    return raw === "STUDENT_VISA" ? "STUDENT_VISA" : "IQOMAH";
-  }, [currentProfile]);
+
+  const canonicalCode = useMemo(
+    () => (watchedRequestType ? toCatalogServiceCode(watchedRequestType) : ""),
+    [watchedRequestType],
+  );
+
+  // Merge DB documentTypes with service registry metadata
+  const catalogServices = useMemo(
+    () => buildCatalogServices(currentDocTypes),
+    [currentDocTypes],
+  );
+
+  const selectedService = useMemo(
+    () => catalogServices.find((s) => s.code === canonicalCode) ?? null,
+    [catalogServices, canonicalCode],
+  );
+
+  const selectedServiceMeta = useMemo(
+    () => selectedService?.meta ?? (canonicalCode ? getServiceMeta(canonicalCode) : undefined),
+    [selectedService, canonicalCode],
+  );
+
+  const residencyType = useMemo(
+    () => resolveEffectiveResidencyType(currentContext, currentProfile),
+    [currentContext, currentProfile],
+  );
+
   const studentResidencyExpiry = useMemo(() => {
-    return currentProfile?.residency_expiry || currentProfile?.residencyExpiry || "—";
-  }, [currentProfile]);
-  // Iqomah expiry date and validity calculations
+    return (
+      currentContext?.residencyExpiresAt ||
+      currentProfile?.residency_expiry ||
+      currentProfile?.residencyExpiry ||
+      "—"
+    );
+  }, [currentContext, currentProfile]);
+
   const iqomahExpiryDate = useMemo(() => {
-    const raw = currentProfile?.residency_expiry || currentProfile?.residencyExpiry;
+    const raw =
+      currentContext?.residencyExpiresAt ||
+      currentProfile?.residency_expiry ||
+      currentProfile?.residencyExpiry;
     if (!raw || raw === "—") return null;
     return raw;
-  }, [currentProfile]);
+  }, [currentContext, currentProfile]);
+
   const daysRemainingInIqomah = useMemo(() => {
     if (!iqomahExpiryDate) return null;
     const now = new Date();
@@ -131,9 +216,9 @@ export function useNewDocumentRequest({
     if (!expDate) return null;
     return Math.max(0, Math.ceil((expDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
   }, [iqomahExpiryDate]);
-  // Check if visa validity exceeds Iqomah expiry
+
   const visaValidityExceeded = useMemo(() => {
-    if (watchedRequestType !== "exit_reentry_visa" || !iqomahExpiryDate) {
+    if (canonicalCode !== "EXIT_REENTRY_VISA" || !iqomahExpiryDate) {
       return false;
     }
 
@@ -145,7 +230,7 @@ export function useNewDocumentRequest({
     if (watchedVisaValidityType === "duration_days") {
       if (!watchedDurationDays) return false;
       const days = Number(watchedDurationDays);
-      if (isNaN(days) || days <= 0) return false;
+      if (Number.isNaN(days) || days <= 0) return false;
       if (daysRemainingInIqomah !== null) {
         return days > daysRemainingInIqomah;
       }
@@ -153,227 +238,216 @@ export function useNewDocumentRequest({
 
     return false;
   }, [
-    watchedRequestType,
+    canonicalCode,
     iqomahExpiryDate,
     watchedVisaValidityType,
     watchedReturnToKsaBefore,
     watchedDurationDays,
     daysRemainingInIqomah,
   ]);
-  // Available document types based on student residency:
-  // Exit/Re-entry Visa ONLY available if student residency is IQOMAH
-  const availableDocumentTypes = useMemo(() => {
-    if (studentResidencyType !== "IQOMAH") {
-      return ALL_TYPES.filter((type) => type !== "exit_reentry_visa");
+
+  const activeRequestCodes = useMemo(() => {
+    const set = new Set<string>();
+    for (const doc of currentRows || []) {
+      const st = (doc.status || "").toLowerCase();
+      if (st === "pending" || st === "in_progress" || st === "approved") {
+        set.add(toCatalogServiceCode(doc.documentType?.code || doc.request_type));
+      }
     }
-    return ALL_TYPES;
-  }, [studentResidencyType]);
-  // Synchronous client-side duplicate check:
-  // Check if student currently has a request of the selected type with status pending or in_progress
-  const activeDuplicateRequest = useMemo(() => {
-    if (!currentRows || currentRows.length === 0) return null;
-    return currentRows.find(
-      (doc) =>
-        doc.request_type === watchedRequestType &&
-        ["pending", "in_progress"].includes((doc.status || "").toLowerCase()),
-    );
-  }, [currentRows, watchedRequestType]);
-  const hasActiveRequest = Boolean(activeDuplicateRequest);
-  // Localized document type name
+    return set;
+  }, [currentRows]);
+
+  const hasActiveRequest = useMemo(
+    () => Boolean(canonicalCode && activeRequestCodes.has(canonicalCode)),
+    [canonicalCode, activeRequestCodes],
+  );
+
+  const softBlockReason = useMemo(() => {
+    if (!selectedService) return null;
+    return getServiceSoftBlockReason(selectedService, residencyType, hasActiveRequest);
+  }, [selectedService, residencyType, hasActiveRequest]);
+
+  const hasPassportVaultFile = Boolean(
+    currentContext?.vault.passport?.fileId || currentProfile?.passport_file_id,
+  );
+  const hasResidencyVaultFile = Boolean(
+    currentContext?.vault.residency?.fileId ||
+      currentProfile?.residency_file_id ||
+      currentProfile?.iqomah_file_id,
+  );
+  const missingIdentityVaultDocs = Boolean(
+    selectedServiceMeta?.requiresIdentityVaultDocs &&
+      (!hasPassportVaultFile || !hasResidencyVaultFile),
+  );
+
   const selectedDocTypeName = useMemo(() => {
-    if (watchedRequestType === "iqomah_renewal" && studentResidencyType === "STUDENT_VISA") {
-      return t("doc_student_visa_renewal");
+    if (selectedService) {
+      return lang === "ar"
+        ? selectedService.nameAr || selectedService.nameEn
+        : selectedService.nameEn;
     }
-    return t(watchedRequestType);
-  }, [watchedRequestType, studentResidencyType, t]);
+    if (!watchedRequestType) return "";
+    return t(selectedServiceMeta?.legacyCode ?? watchedRequestType);
+  }, [selectedService, selectedServiceMeta, watchedRequestType, lang, t]);
+
+  const selectService = useCallback(
+    (code: string, prefill?: Partial<FormDataValues> | null) => {
+      const targetCode = toCatalogServiceCode(code);
+      const defaults = createEmptyNewRequestDefaults(targetCode);
+
+      // Context-aware smart auto-prefills
+      if (currentContext?.vault.bankIban) {
+        if (currentContext.vault.bankIban.number) {
+          defaults.iban = currentContext.vault.bankIban.number;
+        }
+        if (currentContext.vault.bankIban.fileId) {
+          defaults.iban_file_id = currentContext.vault.bankIban.fileId;
+        }
+      }
+
+      if (iqomahExpiryDate) {
+        defaults.current_expiry_date = iqomahExpiryDate;
+      }
+
+      if (currentContext?.profile?.program) {
+        const prog = currentContext.profile.program;
+        defaults.current_major = lang === "ar" ? prog.nameAr || prog.nameEn : prog.nameEn;
+      }
+
+      if (targetCode === "ONE_WAY_TICKET") {
+        defaults.trip_type = "one_way";
+      } else if (targetCode === "RETURN_TICKET") {
+        defaults.trip_type = "round_trip";
+      }
+
+      if (prefill) {
+        Object.assign(defaults, prefill);
+        defaults.request_type = targetCode;
+      }
+
+      setPostTicketSuccess(null);
+      reset(defaults);
+      setStep("FORM");
+    },
+    [currentContext, iqomahExpiryDate, lang, reset],
+  );
+
+  // Sync preselected service code when modal opens
+  useEffect(() => {
+    if (!open) {
+      setPostTicketSuccess(null);
+      setStep("PICKER");
+      setSelectedCategory("ALL");
+      setServiceSearch("");
+      reset(createEmptyNewRequestDefaults(""));
+      return;
+    }
+    if (effectivePreselectedCode) {
+      selectService(effectivePreselectedCode, effectivePreselectedPrefill);
+    }
+  }, [
+    open,
+    effectivePreselectedCode,
+    effectivePreselectedPrefill,
+    selectService,
+    reset,
+  ]);
+
+  // If context arrives after preselection, ensure IBAN / expiry / current_major get populated when still blank
+  useEffect(() => {
+    if (!open || step !== "FORM" || !currentContext) return;
+    const bankIban = currentContext.vault.bankIban;
+    if (bankIban?.number && !getValues("iban")) {
+      setValue("iban", bankIban.number);
+    }
+    if (bankIban?.fileId && !getValues("iban_file_id")) {
+      setValue("iban_file_id", bankIban.fileId);
+    }
+    if (currentContext.residencyExpiresAt && !getValues("current_expiry_date")) {
+      setValue("current_expiry_date", currentContext.residencyExpiresAt);
+    }
+    if (currentContext.profile?.program && !getValues("current_major")) {
+      const prog = currentContext.profile.program;
+      setValue("current_major", lang === "ar" ? prog.nameAr || prog.nameEn : prog.nameEn);
+    }
+  }, [open, step, currentContext, lang, setValue, getValues]);
+
+  const handleClose = useCallback(
+    (nextOpen: boolean) => {
+      if (!nextOpen) {
+        setPostTicketSuccess(null);
+        hubCtx?.clearPreselectedService();
+      }
+      onOpenChange(nextOpen);
+    },
+    [onOpenChange, hubCtx],
+  );
+
+  const applyForVisaFromTicket = useCallback(() => {
+    if (!postTicketSuccess) return;
+    selectService("EXIT_REENTRY_VISA", {
+      exit_date: postTicketSuccess.exit_date,
+      return_date: postTicketSuccess.return_date,
+      visa_validity_type: "return_before",
+      return_to_ksa_before: postTicketSuccess.return_date,
+    });
+  }, [postTicketSuccess, selectService]);
+
   const onSubmit = async (values: FormDataValues) => {
-    // 0. Client-side duplicate check guard
+    if (!canonicalCode) return;
+
     if (hasActiveRequest) {
       toast.error(t("active_request_exists"));
       return;
     }
 
+    if (softBlockReason) {
+      if (softBlockReason === "CLOSED") toast.error(t("doc_softblock_closed"));
+      else if (softBlockReason === "IQOMAH_ONLY") toast.error(t("doc_softblock_iqomah_only"));
+      else if (softBlockReason === "VISITOR_ONLY") toast.error(t("doc_softblock_visitor_only"));
+      else if (softBlockReason === "NO_RESIDENCY") toast.error(t("doc_softblock_no_residency"));
+      return;
+    }
+
+    if (missingIdentityVaultDocs) {
+      toast.error(t("doc_preflight_missing_title"));
+      return;
+    }
+
+    const built = buildAndValidateServicePayload(canonicalCode, values, {
+      isEdit: false,
+      studentResidencyExpiry,
+      visaValidityExceeded,
+      t,
+    });
+    if (!built.ok) {
+      toast.error(built.errorMessage);
+      return;
+    }
+
     setSaving(true);
     try {
-      // 1. Validation for return_ticket
-      if (values.request_type === "return_ticket") {
-        if (!currentSettings.is_ticket_window_open) {
-          toast.error(t("ticket_window_closed"));
-          setSaving(false);
-          return;
-        }
-        if (!values.destination) {
-          toast.error(t("select_destination"));
-          setSaving(false);
-          return;
-        }
-        if (!values.departure_date) {
-          toast.error(t("departure_date"));
-          setSaving(false);
-          return;
-        }
-        if (values.trip_type === "round_trip" && !values.return_date) {
-          toast.error(t("return_date"));
-          setSaving(false);
-          return;
-        }
-      }
-
-      // 2. Validation for update_passport
-      if (values.request_type === "update_passport") {
-        if (!values.new_passport_number) {
-          toast.error(t("new_passport_number"));
-          setSaving(false);
-          return;
-        }
-        if (!values.date_of_issue) {
-          toast.error(t("date_of_issue"));
-          setSaving(false);
-          return;
-        }
-        if (!values.date_of_expiry) {
-          toast.error(t("date_of_expiry"));
-          setSaving(false);
-          return;
-        }
-        if (!values.issuing_office) {
-          toast.error(t("issuing_office"));
-          setSaving(false);
-          return;
-        }
-        if (!values.passport_file) {
-          toast.error(t("new_passport_file"));
-          setSaving(false);
-          return;
-        }
-      }
-
-      // 3. Validation for exit_reentry_visa
-      if (values.request_type === "exit_reentry_visa") {
-        if (studentResidencyType !== "IQOMAH") {
-          toast.error(t("doc_exit_reentry_iqomah_only"));
-          setSaving(false);
-          return;
-        }
-        if (values.visa_validity_type === "return_before" && !values.return_to_ksa_before) {
-          toast.error(t("return_to_ksa_before"));
-          setSaving(false);
-          return;
-        }
-        if (values.visa_validity_type === "duration_days" && !values.duration_days) {
-          toast.error(t("duration_in_days"));
-          setSaving(false);
-          return;
-        }
-        if (visaValidityExceeded) {
-          toast.error(t("visa_validity_exceeded_desc"));
-          setSaving(false);
-          return;
-        }
-      }
-
-      // 4. Validation for letter_of_enrollment
-      if (values.request_type === "letter_of_enrollment") {
-        if (!values.addressed_to) {
-          toast.error(t("addressed_to"));
-          setSaving(false);
-          return;
-        }
-        if (values.addressed_to === "Other" && !values.addressed_to_other?.trim()) {
-          toast.error(t("specify_institution"));
-          setSaving(false);
-          return;
-        }
-        if (!values.letter_language) {
-          toast.error(t("letter_language"));
-          setSaving(false);
-          return;
-        }
-        if (!values.delivery_method) {
-          toast.error(t("delivery_method"));
-          setSaving(false);
-          return;
-        }
-      }
-
-      let dynamicDataPayload: DynamicData | null = null;
-      let attachmentsPayload: string[] = values.attachment_file_ids;
-
-      if (values.request_type === "return_ticket") {
-        dynamicDataPayload = {
-          origin: "Hail (HAS)",
-          destination: values.destination,
-          trip_type: values.trip_type,
-          departure_date: values.departure_date,
-          return_date: values.trip_type === "round_trip" ? values.return_date : null,
-        };
-        attachmentsPayload = [];
-      } else if (values.request_type === "update_passport") {
-        dynamicDataPayload = {
-          new_passport_number: values.new_passport_number,
-          date_of_issue: values.date_of_issue,
-          date_of_expiry: values.date_of_expiry,
-          issuing_office: values.issuing_office,
-          passport_file: values.passport_file,
-          passport_file_id: values.passport_file,
-        };
-        attachmentsPayload = values.passport_file ? [values.passport_file] : [];
-      } else if (values.request_type === "exit_reentry_visa") {
-        dynamicDataPayload = {
-          visa_validity_type: values.visa_validity_type,
-          return_to_ksa_before:
-            values.visa_validity_type === "return_before" ? values.return_to_ksa_before : null,
-          duration_days:
-            values.visa_validity_type === "duration_days" ? Number(values.duration_days) : null,
-          resident_id_expiry: studentResidencyExpiry,
-        };
-      } else if (values.request_type === "letter_of_enrollment") {
-        dynamicDataPayload = {
-          addressed_to: values.addressed_to,
-          addressed_to_other:
-            values.addressed_to === "Other" ? values.addressed_to_other.trim() : null,
-          letter_language: values.letter_language,
-          delivery_method: values.delivery_method,
-        };
-        attachmentsPayload = [];
-      } else if (values.request_type === "iqomah_renewal") {
-        dynamicDataPayload = null;
-        attachmentsPayload = [];
-      }
-
       const payload = {
-        request_type: values.request_type,
+        ...(selectedService?.id ? { documentTypeId: selectedService.id } : {}),
+        request_type: canonicalCode,
         notes: values.notes,
-        attachment_file_ids: attachmentsPayload,
-        dynamic_data: dynamicDataPayload,
+        attachment_file_ids: built.attachmentFileIds,
+        dynamic_data: built.dynamicData,
       };
 
       await api.post("/documents", payload);
       toast.success(t("doc_request_submitted_success"));
-      onOpenChange(false);
-      reset({
-        request_type: "iqomah_renewal",
-        notes: "",
-        attachment_file_ids: [],
-        origin: "Hail (HAS)",
-        destination: "",
-        trip_type: "round_trip",
-        departure_date: "",
-        return_date: "",
-        new_passport_number: "",
-        date_of_issue: "",
-        date_of_expiry: "",
-        issuing_office: "",
-        passport_file: null,
-        visa_validity_type: "return_before",
-        return_to_ksa_before: "",
-        duration_days: "",
-        addressed_to: "Bank",
-        addressed_to_other: "",
-        letter_language: "ar",
-        delivery_method: "softcopy",
-      });
       onSuccess?.();
+      void reloadContext();
+
+      if (canonicalCode === "RETURN_TICKET" && residencyType === "IQOMAH") {
+        setPostTicketSuccess({
+          exit_date: values.departure_date,
+          return_date: values.return_date,
+        });
+      } else {
+        handleClose(false);
+      }
     } catch (e) {
       const errMsg = axios.isAxiosError(e)
         ? e.response?.data?.message || e.response?.data?.detail
@@ -386,7 +460,7 @@ export function useNewDocumentRequest({
 
   return {
     open,
-    onOpenChange,
+    onOpenChange: handleClose,
     initialRows,
     initialProfile,
     initialSettings,
@@ -396,15 +470,25 @@ export function useNewDocumentRequest({
     lang,
     saving,
     setSaving,
-    internalRows,
-    setInternalRows,
-    internalProfile,
-    setInternalProfile,
-    internalSettings,
-    setInternalSettings,
     currentRows,
     currentProfile,
     currentSettings,
+    currentDocTypes,
+    currentContext,
+    reloadContext,
+    catalogServices,
+    selectedService,
+    selectedServiceMeta,
+    canonicalCode,
+    step,
+    setStep,
+    selectedCategory,
+    setSelectedCategory,
+    serviceSearch,
+    setServiceSearch,
+    selectService,
+    postTicketSuccess,
+    applyForVisaFromTicket,
     register,
     handleSubmit,
     watch,
@@ -425,16 +509,21 @@ export function useNewDocumentRequest({
     watchedAddressedToOther,
     watchedLetterLanguage,
     watchedDeliveryMethod,
-    studentResidencyType,
+    residencyType,
+    studentResidencyType: residencyType === "IQOMAH" ? "IQOMAH" : "STUDENT_VISA",
     studentResidencyExpiry,
     iqomahExpiryDate,
     daysRemainingInIqomah,
     visaValidityExceeded,
-    availableDocumentTypes,
-    activeDuplicateRequest,
+    activeRequestCodes,
     hasActiveRequest,
+    softBlockReason,
+    hasPassportVaultFile,
+    hasResidencyVaultFile,
+    missingIdentityVaultDocs,
     selectedDocTypeName,
     onSubmit,
+    setAddStudentDocOpen: hubCtx?.setAddStudentDocOpen,
   };
 }
 

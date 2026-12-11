@@ -1,5 +1,7 @@
 "use client";
 
+import { Suspense, useEffect, useMemo, useRef } from "react";
+import { useSearchParams } from "next/navigation";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PrintSettingsDialog } from "@/components/shared/PrintSettingsDialog";
@@ -13,7 +15,10 @@ import {
   Layers,
   Users,
 } from "lucide-react";
+import { getServiceMeta, toCatalogServiceCode } from "@/lib/documents/service-registry";
+import { DocumentsHubProvider } from "./_lib/documentsHubContext";
 import { useDocumentsPage } from "./_lib/useDocumentsPage";
+import type { DocumentTypeItem } from "./_lib/types";
 import { DocumentsHeader } from "./_components/DocumentsHeader";
 import { DocumentsKpiRow } from "./_components/DocumentsKpiRow";
 import { DocumentsRequestsWorkspace } from "./_components/DocumentsRequestsWorkspace";
@@ -25,11 +30,48 @@ import { MyOfficialDocumentsCard } from "./_components/MyOfficialDocumentsCard";
 import { StudentDocumentsDirectory } from "./_components/StudentDocumentsDirectory";
 import { DocumentTypesTab } from "./_components/DocumentTypesTab";
 
+function DocumentsDeepLinkListener({
+  loaded,
+  isStaff,
+  documentTypes,
+  openNewRequestWithCode,
+}: {
+  loaded: boolean;
+  isStaff: boolean;
+  documentTypes: DocumentTypeItem[];
+  openNewRequestWithCode: (code: string) => void;
+}) {
+  const searchParams = useSearchParams();
+  const triggeredParamRef = useRef<string | null>(null);
+  const requestParam = searchParams.get("request")?.trim() || "";
+
+  useEffect(() => {
+    if (!loaded || isStaff || !requestParam) return;
+    if (triggeredParamRef.current === requestParam) return;
+
+    const canonical = toCatalogServiceCode(requestParam);
+    const matchedInCatalog = documentTypes.find(
+      (dt) =>
+        dt.active &&
+        dt.canRequest &&
+        (toCatalogServiceCode(dt.code) === canonical ||
+          dt.code.toLowerCase() === requestParam.toLowerCase()),
+    );
+    const meta = getServiceMeta(requestParam);
+
+    if (matchedInCatalog || meta) {
+      triggeredParamRef.current = requestParam;
+      openNewRequestWithCode(matchedInCatalog?.code ?? canonical);
+    }
+  }, [loaded, isStaff, requestParam, documentTypes, openNewRequestWithCode]);
+
+  return null;
+}
+
 export default function DocumentsPage() {
   const state = useDocumentsPage();
-  if (!state.loaded) return <DocumentsPageSkeleton />;
-
   const {
+    loaded,
     isStaff,
     loadError,
     retrying,
@@ -40,6 +82,13 @@ export default function DocumentsPage() {
     setStaffTab,
     studentsList,
     documentTypes,
+    documentsContext,
+    reloadContext,
+    preselectedServiceCode,
+    preselectedPrefill,
+    clearPreselectedService,
+    openNewRequestWithCode,
+    setAddStudentDocOpen,
     studentStats,
     hasCompletedIqomahRenewal,
     t,
@@ -59,8 +108,42 @@ export default function DocumentsPage() {
     load,
   } = state;
 
+  const hubContextValue = useMemo(
+    () => ({
+      documentTypes,
+      documentsContext,
+      reloadContext,
+      preselectedServiceCode,
+      preselectedPrefill,
+      clearPreselectedService,
+      openNewRequestWithCode,
+      setAddStudentDocOpen,
+    }),
+    [
+      documentTypes,
+      documentsContext,
+      reloadContext,
+      preselectedServiceCode,
+      preselectedPrefill,
+      clearPreselectedService,
+      openNewRequestWithCode,
+      setAddStudentDocOpen,
+    ],
+  );
+
+  if (!loaded) return <DocumentsPageSkeleton />;
+
   return (
-    <div className="w-full space-y-5" data-testid="documents-page">
+    <DocumentsHubProvider value={hubContextValue}>
+      <Suspense fallback={null}>
+        <DocumentsDeepLinkListener
+          loaded={loaded}
+          isStaff={isStaff}
+          documentTypes={documentTypes}
+          openNewRequestWithCode={openNewRequestWithCode}
+        />
+      </Suspense>
+      <div className="w-full space-y-5" data-testid="documents-page">
       {/* Page Header & Action Controls */}
       <DocumentsHeader state={state} />
 
@@ -288,6 +371,7 @@ export default function DocumentsPage() {
         onOpenChange={(open) => !open && setDocToEdit(null)}
         document={docToEdit}
         studentProfile={studentProfile}
+        documentsContext={documentsContext}
         systemSettings={systemSettings}
         onSuccess={() => void load()}
       />
@@ -326,5 +410,6 @@ export default function DocumentsPage() {
       {/* Official A4 Printable Dossier Layout (@media print - Admin & Staff only) */}
       <PrintableDossier state={state} />
     </div>
+    </DocumentsHubProvider>
   );
 }
