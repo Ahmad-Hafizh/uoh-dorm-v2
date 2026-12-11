@@ -4,17 +4,22 @@ import type { Prisma } from "@/prisma/generated/prisma/client";
 import { badRequest, handle, readJson, requireRole, requireSession } from "@/lib/server/http";
 import {
   assertFilesOwnedBy,
+  buildStudentSnapshotAndVerifyVault,
   createDocumentRequestSchema,
   documentRequestInclude,
+  maybeSaveIbanToVault,
+  prepareRequestDynamicData,
   resolveDocumentType,
   toDocumentRequestDto,
   validateNewRequest,
 } from "@/lib/server/documents";
+import { canManageDocuments } from "@/lib/server/documents-rbac";
+import { extractDynamicFileIds } from "@/lib/documents/service-registry";
 
 /** GET /api/documents — Student sees own requests only; Staff/Admin sees all. */
 export const GET = handle(async () => {
   const session = await requireSession();
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const isStaff = canManageDocuments(session.user);
 
   const rows = await prisma.documentRequest.findMany({
     where: isStaff ? undefined : { studentId: session.user.id },
@@ -34,19 +39,26 @@ export const POST = handle(async (req: Request) => {
   if (!typeRef) throw badRequest("request_type or documentTypeId is required");
 
   const docType = await resolveDocumentType(typeRef);
+  const validatedDynamicData = prepareRequestDynamicData(docType.code, parsed.dynamic_data);
+
+  const dynamicFileIds = extractDynamicFileIds(validatedDynamicData);
+  const combinedAttachmentIds = [...new Set([...parsed.attachment_file_ids, ...dynamicFileIds])];
+
   await validateNewRequest(
     session.user.id,
     docType,
-    parsed.dynamic_data,
-    parsed.attachment_file_ids,
+    validatedDynamicData,
+    combinedAttachmentIds,
   );
 
-  // Verify student owns all attached FileRecord IDs (prevents IDOR file theft)
-  const fileIdsToCheck = [...parsed.attachment_file_ids];
-  if (typeof parsed.dynamic_data?.passport_file === "string" && parsed.dynamic_data.passport_file.trim()) {
-    fileIdsToCheck.push(parsed.dynamic_data.passport_file.trim());
-  }
-  await assertFilesOwnedBy(fileIdsToCheck, session.user.id, false);
+  // Verify student owns all attached FileRecord IDs (including Vault files linked to StudentDocument)
+  await assertFilesOwnedBy(combinedAttachmentIds, session.user.id, false);
+
+  // Enforce required Passport/Residency Vault scans & capture point-in-time snapshot
+  const studentSnapshot = await buildStudentSnapshotAndVerifyVault(
+    session.user.id,
+    docType.code,
+  );
 
   const created = await prisma.documentRequest.create({
     data: {
@@ -54,11 +66,15 @@ export const POST = handle(async (req: Request) => {
       documentTypeId: docType.id,
       status: "PENDING",
       notes: parsed.notes ?? null,
-      dynamicData: (parsed.dynamic_data ?? undefined) as Prisma.InputJsonValue | undefined,
-      attachmentFileIds: parsed.attachment_file_ids,
+      dynamicData: validatedDynamicData as Prisma.InputJsonValue,
+      studentSnapshot: studentSnapshot as unknown as Prisma.InputJsonValue,
+      attachmentFileIds: combinedAttachmentIds,
     },
     include: documentRequestInclude,
   });
+
+  // Best-effort IBAN Vault upsert (ignores P2002 collisions silently)
+  await maybeSaveIbanToVault(session.user.id, docType.code, validatedDynamicData);
 
   return NextResponse.json(toDocumentRequestDto(created), { status: 201 });
 });

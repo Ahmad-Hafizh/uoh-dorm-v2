@@ -1,24 +1,23 @@
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/server/http";
-import type {
-  DocumentRequest,
-  DocumentRequestStatus,
-  DocumentType,
+import {
+  extractDynamicFileIds,
+  FINAL_EXIT_PLEDGE_TEXT_AR,
+  getServiceMeta,
+  normalizeSaudiIban,
+  toCatalogServiceCode,
+  validateServiceDynamicData,
+} from "@/lib/documents/service-registry";
+import {
   Prisma,
-  StudentDocument,
+  type DocumentRequest,
+  type DocumentRequestStatus,
+  type DocumentType,
+  type StudentDocument,
 } from "@/prisma/generated/prisma/client";
 
 // ─── Legacy request_type ↔ Unified DocumentType.code mapping ────────────────
-
-const LEGACY_TO_CATALOG_CODE: Record<string, string> = {
-  iqomah_renewal: "RESIDENCY",
-  update_passport: "PASSPORT",
-  exit_reentry_visa: "EXIT_REENTRY_VISA",
-  return_ticket: "RETURN_TICKET",
-  letter_of_enrollment: "LETTER_OF_ENROLLMENT",
-  other: "OTHER",
-};
 
 const CATALOG_TO_LEGACY_CODE: Record<string, string> = {
   RESIDENCY: "iqomah_renewal",
@@ -29,8 +28,15 @@ const CATALOG_TO_LEGACY_CODE: Record<string, string> = {
   OTHER: "other",
 };
 
+const IBAN_VAULT_SERVICES = new Set([
+  "TICKET_REIMBURSEMENT",
+  "ARRIVAL_ALLOWANCE",
+  "GRADUATION_ALLOWANCE",
+  "STUDENT_AID",
+]);
+
 export function toLegacyRequestTypeCode(code: string): string {
-  return CATALOG_TO_LEGACY_CODE[code] ?? code.toLowerCase();
+  return getServiceMeta(code)?.legacyCode ?? CATALOG_TO_LEGACY_CODE[code] ?? code.toLowerCase();
 }
 
 export function slugifyCode(name: string): string {
@@ -45,7 +51,7 @@ export function slugifyCode(name: string): string {
 /** Resolves a DocumentType by ID, exact catalog code, or legacy request_type alias. */
 export async function resolveDocumentType(ref: string): Promise<DocumentType> {
   const trimmed = ref.trim();
-  const mappedCode = LEGACY_TO_CATALOG_CODE[trimmed.toLowerCase()] ?? trimmed.toUpperCase();
+  const mappedCode = toCatalogServiceCode(trimmed);
   const found = await prisma.documentType.findFirst({
     where: {
       OR: [{ id: trimmed }, { code: mappedCode }, { code: trimmed }],
@@ -71,7 +77,32 @@ export async function assertFilesOwnedBy(
   if (files.length !== unique.length) {
     throw badRequest("One or more referenced files do not exist");
   }
-  if (!allowStaff && files.some((f) => f.uploadedById !== userId)) {
+  if (allowStaff) return;
+
+  const notUploadedByStudent = files
+    .filter((f) => f.uploadedById !== userId)
+    .map((f) => f.id);
+
+  if (notUploadedByStudent.length === 0) return;
+
+  const linkedVaultDocs = await prisma.studentDocument.findMany({
+    where: {
+      studentId: userId,
+      OR: [
+        { fileId: { in: notUploadedByStudent } },
+        { fileUrl: { in: notUploadedByStudent } },
+      ],
+    },
+    select: { fileId: true, fileUrl: true },
+  });
+
+  const ownedViaVault = new Set<string>();
+  for (const doc of linkedVaultDocs) {
+    if (doc.fileId) ownedViaVault.add(doc.fileId);
+    if (doc.fileUrl) ownedViaVault.add(doc.fileUrl);
+  }
+
+  if (notUploadedByStudent.some((id) => !ownedViaVault.has(id))) {
     throw forbidden("You can only attach files you uploaded");
   }
 }
@@ -84,11 +115,19 @@ const optDate = z
   .transform((s) => new Date(`${s.slice(0, 10)}T00:00:00.000Z`))
   .nullish();
 
+const serviceCategorySchema = z
+  .string()
+  .trim()
+  .transform((s) => s.toUpperCase())
+  .pipe(z.enum(["TRAVEL", "FINANCIAL", "IMMIGRATION", "ACADEMIC", "GENERAL"]));
+
 const documentTypeBaseFields = {
   nameEn: z.string().trim().min(1, "required").max(120),
   nameAr: z.string().trim().max(120).nullish(),
   descriptionEn: z.string().trim().max(500).nullish(),
   descriptionAr: z.string().trim().max(500).nullish(),
+  category: serviceCategorySchema,
+  sortOrder: z.number().int().min(0).max(10_000),
   active: z.boolean(),
   canSelfUpload: z.boolean(),
   canRequest: z.boolean(),
@@ -108,6 +147,8 @@ const documentTypeBaseFields = {
 export const createDocumentTypeSchema = z.object({
   ...documentTypeBaseFields,
   code: z.string().trim().max(64).optional(),
+  category: serviceCategorySchema.default("GENERAL"),
+  sortOrder: z.number().int().min(0).max(10_000).default(100),
   active: z.boolean().default(true),
   canSelfUpload: z.boolean().default(true),
   canRequest: z.boolean().default(false),
@@ -185,25 +226,59 @@ export function parseStatus(raw: string): DocumentRequestStatus {
   return s;
 }
 
-// ─── Domain validation for requests ─────────────────────────────────────────
+// ─── Domain validation & helpers for requests ───────────────────────────────
+
+export function prepareRequestDynamicData(
+  docCode: string,
+  rawDynamicData: unknown,
+): Record<string, unknown> {
+  const validated = validateServiceDynamicData(docCode, rawDynamicData);
+  if (toCatalogServiceCode(docCode) === "FINAL_EXIT_VISA") {
+    return {
+      ...validated,
+      pledge_accepted_at: new Date().toISOString(),
+      pledge_text_ar: FINAL_EXIT_PLEDGE_TEXT_AR,
+    };
+  }
+  return validated;
+}
 
 export async function validateIqomahConstraint(
   studentId: string,
   docType: DocumentType,
   dynamicData: Record<string, unknown> | null | undefined,
 ) {
-  if (!docType.iqomahOnly) return;
+  const serviceMeta = getServiceMeta(docType.code);
+  const eligibility = serviceMeta?.eligibility ?? (docType.iqomahOnly ? "IQOMAH_ONLY" : "ALL");
+  const isIqomahOnly = eligibility === "IQOMAH_ONLY" || docType.iqomahOnly;
+  const isVisitorOnly = eligibility === "VISITOR_ONLY";
+
+  if (!isIqomahOnly && !isVisitorOnly) return;
+
   const residency = await prisma.studentDocument.findFirst({
     where: {
       studentId,
       isCurrent: true,
       documentType: { code: "RESIDENCY" },
     },
+    orderBy: { updatedAt: "desc" },
   });
-  if (!residency?.number || !residency.number.startsWith("2")) {
-    throw forbidden("This request is only available to Iqomah holders");
+
+  if (isIqomahOnly) {
+    if (!residency?.number || !residency.number.startsWith("2")) {
+      throw forbidden("This request is only available to Iqomah holders");
+    }
+  } else if (isVisitorOnly) {
+    if (!residency?.number || residency.number.startsWith("2")) {
+      throw forbidden("This request is only available to Visitor ID holders");
+    }
   }
-  if (docType.code === "EXIT_REENTRY_VISA" && residency.expiresAt && dynamicData) {
+
+  if (
+    toCatalogServiceCode(docType.code) === "EXIT_REENTRY_VISA" &&
+    residency?.expiresAt &&
+    dynamicData
+  ) {
     const candidateDates: Date[] = [];
     for (const key of ["return_to_ksa_before", "return_date", "date_of_expiry"] as const) {
       const parsed = parseOptIsoDate(dynamicData[key]);
@@ -233,13 +308,14 @@ export async function validateNewRequest(
   if (!docType.isOpen) {
     throw badRequest("Requests for this document type are currently closed");
   }
-  if (docType.requiresAttachment && attachmentFileIds.length === 0) {
-    // update_passport may pass its scan inside dynamic_data.passport_file
-    const dynFile =
-      typeof dynamicData?.passport_file === "string" && dynamicData.passport_file.trim();
-    if (!dynFile) {
-      throw badRequest("An attachment is required for this request");
-    }
+
+  const dynamicFileIds = extractDynamicFileIds(dynamicData);
+  if (
+    docType.requiresAttachment &&
+    attachmentFileIds.length === 0 &&
+    dynamicFileIds.length === 0
+  ) {
+    throw badRequest("An attachment is required for this request");
   }
 
   // Anti-spam: block duplicate active request of the same type
@@ -258,9 +334,165 @@ export async function validateNewRequest(
   await validateIqomahConstraint(studentId, docType, dynamicData);
 }
 
+export interface StudentRequestSnapshot {
+  nameEn: string | null;
+  nameAr: string | null;
+  universityId: string | null;
+  residencyNumber: string | null;
+  residencyType: "IQOMAH" | "VISITOR" | "NONE";
+  residencyExpiresAt: string | null;
+  nationality: string | null;
+  phone: string | null;
+  programName: string | null;
+  programNameAr: string | null;
+  passportFileId: string | null;
+  residencyFileId: string | null;
+  capturedAt: string;
+}
+
+/**
+ * Enforces identity vault prerequisites (`PASSPORT` + `RESIDENCY` scans) when required by the service
+ * and captures a point-in-time student snapshot for auditability and export.
+ */
+export async function buildStudentSnapshotAndVerifyVault(
+  studentId: string,
+  docCode: string,
+): Promise<StudentRequestSnapshot> {
+  const [student, vaultDocs] = await Promise.all([
+    prisma.student.findUnique({
+      where: { userId: studentId },
+      select: {
+        arabicName: true,
+        nationality: true,
+        phone: true,
+        user: { select: { name: true, universityId: true } },
+        program: { select: { nameEn: true, nameAr: true } },
+      },
+    }),
+    prisma.studentDocument.findMany({
+      where: {
+        studentId,
+        isCurrent: true,
+        documentType: { code: { in: ["PASSPORT", "RESIDENCY"] } },
+      },
+      include: {
+        documentType: { select: { code: true } },
+      },
+      orderBy: { updatedAt: "desc" },
+    }),
+  ]);
+
+  const passportDoc = vaultDocs.find((d) => d.documentType?.code === "PASSPORT") ?? null;
+  const residencyDoc = vaultDocs.find((d) => d.documentType?.code === "RESIDENCY") ?? null;
+
+  const passportFileId = passportDoc?.fileId ?? passportDoc?.fileUrl ?? null;
+  const residencyFileId = residencyDoc?.fileId ?? residencyDoc?.fileUrl ?? null;
+
+  const serviceMeta = getServiceMeta(docCode);
+  if (serviceMeta?.requiresIdentityVaultDocs && (!passportFileId || !residencyFileId)) {
+    throw badRequest("Passport and Residency scans must be uploaded to your Vault first");
+  }
+
+  const residencyNumber = residencyDoc?.number ?? null;
+  const residencyType: "IQOMAH" | "VISITOR" | "NONE" = residencyNumber?.startsWith("2")
+    ? "IQOMAH"
+    : residencyNumber
+      ? "VISITOR"
+      : "NONE";
+
+  return {
+    nameEn: student?.user.name ?? null,
+    nameAr: student?.arabicName ?? null,
+    universityId: student?.user.universityId ?? null,
+    residencyNumber,
+    residencyType,
+    residencyExpiresAt: residencyDoc?.expiresAt
+      ? residencyDoc.expiresAt.toISOString().slice(0, 10)
+      : null,
+    nationality: student?.nationality ?? null,
+    phone: student?.phone ?? null,
+    programName: student?.program?.nameEn ?? null,
+    programNameAr: student?.program?.nameAr ?? null,
+    passportFileId,
+    residencyFileId,
+    capturedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Best-effort upsert of the student's `BANK_IBAN_LETTER` Vault document when requested.
+ * Silently ignores `P2002` unique collisions so one student cannot probe another's IBAN.
+ */
+export async function maybeSaveIbanToVault(
+  studentId: string,
+  docCode: string,
+  dynamicData: Record<string, unknown> | null | undefined,
+) {
+  if (!dynamicData) return;
+  if (!IBAN_VAULT_SERVICES.has(toCatalogServiceCode(docCode))) return;
+  if (dynamicData.save_iban_to_vault !== true) return;
+  if (typeof dynamicData.iban_file_id !== "string" || !dynamicData.iban_file_id.trim()) return;
+
+  const ibanFileId = dynamicData.iban_file_id.trim();
+  const bankDocType = await prisma.documentType.findUnique({
+    where: { code: "BANK_IBAN_LETTER" },
+    select: { id: true },
+  });
+  if (!bankDocType) return;
+
+  const normalizedIban =
+    typeof dynamicData.iban === "string" && dynamicData.iban.trim()
+      ? normalizeSaudiIban(dynamicData.iban)
+      : null;
+
+  try {
+    const existing = await prisma.studentDocument.findFirst({
+      where: {
+        studentId,
+        documentTypeId: bankDocType.id,
+        isCurrent: true,
+      },
+      orderBy: { updatedAt: "desc" },
+    });
+
+    if (existing) {
+      await prisma.studentDocument.update({
+        where: { id: existing.id },
+        data: {
+          source: "SELF_UPLOAD",
+          isCurrent: true,
+          fileId: ibanFileId,
+          fileUrl: ibanFileId,
+          number: normalizedIban,
+        },
+      });
+    } else {
+      await prisma.studentDocument.create({
+        data: {
+          studentId,
+          documentTypeId: bankDocType.id,
+          source: "SELF_UPLOAD",
+          isCurrent: true,
+          fileId: ibanFileId,
+          fileUrl: ibanFileId,
+          number: normalizedIban,
+        },
+      });
+    }
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return;
+    }
+    throw err;
+  }
+}
+
 // ─── Fulfillment: Auto-deliver completed request into Student Vault ─────────
 
-function parseOptIsoDate(val: unknown): Date | null {
+export function parseOptIsoDate(val: unknown): Date | null {
+  if (val instanceof Date) {
+    return Number.isNaN(val.getTime()) ? null : val;
+  }
   if (typeof val !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(val)) return null;
   const d = new Date(`${val.slice(0, 10)}T00:00:00.000Z`);
   return Number.isNaN(d.getTime()) ? null : d;
@@ -270,14 +502,74 @@ export async function deliverRequestToVault(
   tx: Prisma.TransactionClient,
   req: DocumentRequest & { documentType: DocumentType },
   resultFileId: string | null,
+  newExpiryDate?: Date | string | null,
 ) {
   const dt = req.documentType;
   if (!dt.savesToVault) return;
+
+  const parsedNewExpiry = parseOptIsoDate(newExpiryDate);
 
   const dyn =
     req.dynamicData && typeof req.dynamicData === "object" && !Array.isArray(req.dynamicData)
       ? (req.dynamicData as Record<string, unknown>)
       : {};
+
+  // Residency / Visitor ID Renewal: update (or create) the current RESIDENCY doc in place, preserving number
+  if (dt.code === "RESIDENCY" || dt.code === "VISITOR_ID_RENEWAL") {
+    if (!parsedNewExpiry && !resultFileId) return;
+
+    const residencyType =
+      dt.code === "RESIDENCY"
+        ? dt
+        : await tx.documentType.findUnique({ where: { code: "RESIDENCY" } });
+    if (!residencyType) return;
+
+    const alreadyDelivered = await tx.studentDocument.findUnique({
+      where: { sourceRequestId: req.id },
+    });
+    if (alreadyDelivered) {
+      await tx.studentDocument.update({
+        where: { id: alreadyDelivered.id },
+        data: {
+          ...(parsedNewExpiry ? { expiresAt: parsedNewExpiry } : {}),
+          ...(resultFileId ? { fileId: resultFileId, fileUrl: resultFileId } : {}),
+        },
+      });
+      return;
+    }
+
+    const existingResidency = await tx.studentDocument.findFirst({
+      where: { studentId: req.studentId, documentTypeId: residencyType.id, isCurrent: true },
+      orderBy: { updatedAt: "desc" },
+    });
+
+    if (existingResidency) {
+      await tx.studentDocument.update({
+        where: { id: existingResidency.id },
+        data: {
+          ...(parsedNewExpiry ? { expiresAt: parsedNewExpiry } : {}),
+          ...(resultFileId ? { fileId: resultFileId, fileUrl: resultFileId } : {}),
+          source: "REQUEST_FULFILLED",
+          sourceRequestId: req.id,
+        },
+      });
+    } else {
+      await tx.studentDocument.create({
+        data: {
+          studentId: req.studentId,
+          documentTypeId: residencyType.id,
+          source: "REQUEST_FULFILLED",
+          sourceRequestId: req.id,
+          isCurrent: true,
+          fileId: resultFileId,
+          fileUrl: resultFileId,
+          issuedAt: new Date(),
+          expiresAt: parsedNewExpiry,
+        },
+      });
+    }
+    return;
+  }
 
   // Special case: Passport Update syncs new passport fields into the student's active PASSPORT doc
   if (dt.code === "PASSPORT") {
@@ -289,16 +581,16 @@ export async function deliverRequestToVault(
         ? dyn.new_passport_number.trim().slice(0, 64)
         : undefined;
     const issuedAt = parseOptIsoDate(dyn.date_of_issue) ?? undefined;
-    const expiresAt = parseOptIsoDate(dyn.date_of_expiry) ?? undefined;
+    const expiresAt = parsedNewExpiry ?? parseOptIsoDate(dyn.date_of_expiry) ?? undefined;
     const issuedBy =
       typeof dyn.issuing_office === "string" && dyn.issuing_office.trim()
         ? dyn.issuing_office.trim().slice(0, 120)
         : undefined;
-    const fileRef =
-      resultFileId ??
-      (typeof dyn.passport_file === "string" && dyn.passport_file.trim()
-        ? dyn.passport_file.trim()
-        : undefined);
+    const dynPassportFile =
+      (typeof dyn.passport_file_id === "string" && dyn.passport_file_id.trim()) ||
+      (typeof dyn.passport_file === "string" && dyn.passport_file.trim()) ||
+      undefined;
+    const fileRef = resultFileId ?? dynPassportFile;
 
     if (existing) {
       await tx.studentDocument.update({
@@ -332,8 +624,9 @@ export async function deliverRequestToVault(
     return;
   }
 
-  // Only deliver to vault if there is a result file or expiry metadata (e.g. Iqomah Renewal may have no file)
+  // Only deliver to vault if there is a result file or expiry metadata
   const inferredExpiry =
+    parsedNewExpiry ??
     parseOptIsoDate(dyn.return_to_ksa_before) ??
     parseOptIsoDate(dyn.return_date) ??
     parseOptIsoDate(dyn.date_of_expiry) ??
@@ -413,11 +706,17 @@ export function toStudentVaultDocDto(
 
 export const documentRequestInclude = {
   documentType: true,
+  handledBy: {
+    select: { id: true, name: true },
+  },
   student: {
     select: {
       userId: true,
       arabicName: true,
+      nationality: true,
+      phone: true,
       user: { select: { name: true, universityId: true } },
+      program: { select: { id: true, nameEn: true, nameAr: true } },
     },
   },
 } satisfies Prisma.DocumentRequestInclude;
@@ -438,6 +737,7 @@ export function toDocumentRequestDto(r: DocumentRequestWithRelations) {
     notes: r.notes ?? "",
     attachment_file_ids: r.attachmentFileIds,
     dynamic_data: r.dynamicData ?? null,
+    studentSnapshot: r.studentSnapshot ?? null,
     result_file_id: r.resultFileId ?? null,
     status: r.status.toLowerCase(),
     statusCode: r.status,

@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { forbidden, handle, notFound, readJson, requireRole } from "@/lib/server/http";
+import { forbidden, handle, notFound, readJson, requireSession } from "@/lib/server/http";
 import { updateDocumentTypeSchema } from "@/lib/server/documents";
+import { canManageDocumentTypes } from "@/lib/server/documents-rbac";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 /** PATCH /api/document-types/[id] — edit any type (including System flags & labels) (ADMIN, STAFF). */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN", "STAFF");
+  const session = await requireSession();
+  if (!canManageDocumentTypes(session.user, "update")) {
+    throw forbidden();
+  }
   const { id } = await params;
   const existing = await prisma.documentType.findUnique({ where: { id } });
   if (!existing) throw notFound("Document type not found");
@@ -19,7 +23,10 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
 
 /** DELETE /api/document-types/[id] — delete a custom document type (ADMIN only; system types protected). */
 export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN");
+  const session = await requireSession();
+  if (!canManageDocumentTypes(session.user, "delete")) {
+    throw forbidden();
+  }
   const { id } = await params;
   const existing = await prisma.documentType.findUnique({ where: { id } });
   if (!existing) throw notFound("Document type not found");

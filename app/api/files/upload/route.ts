@@ -5,6 +5,7 @@ import { getStorage } from "@/lib/server/storage";
 import {
   detectAllowedMime,
   MAX_FILE_BYTES,
+  MAX_PDF_FILE_BYTES,
   MAX_SCHEDULE_FILE_BYTES,
   MAX_STUDENT_FILES,
   MAX_STUDENT_STORAGE_BYTES,
@@ -63,7 +64,10 @@ export const POST = handle(async (req: Request) => {
   // Only staff/admin can tag uploads as public letterhead/logo or official request results.
   if (
     session.user.role === "STUDENT" &&
-    (kind === "letterhead" || kind === "logo" || kind === "request_result")
+    (kind === "letterhead" ||
+      kind === "logo" ||
+      kind === "request_result" ||
+      kind === "result-letter")
   ) {
     kind = "document";
   }
@@ -75,6 +79,8 @@ export const POST = handle(async (req: Request) => {
     if (buffer.length > MAX_SCHEDULE_FILE_BYTES) {
       throw badRequest("file: schedule PDF exceeds 2 MB maximum size");
     }
+  } else if (contentType === "application/pdf" && buffer.length > MAX_PDF_FILE_BYTES) {
+    throw badRequest("file: PDF exceeds 4.5 MB maximum size");
   }
 
   const originalFilename = sanitizeFilename(entry.name || "upload");
