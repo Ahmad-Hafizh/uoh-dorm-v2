@@ -63,6 +63,16 @@ export default function FileUpload({
   const onSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     let file = e.target.files?.[0];
     if (!file) return;
+    const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    if (isPdf) {
+      const maxPdfBytes =
+        kind === "schedule" ? 2 * 1024 * 1024 : Math.floor(4.5 * 1024 * 1024);
+      if (file.size > maxPdfBytes) {
+        toast.error(t("file_too_large"));
+        e.target.value = "";
+        return;
+      }
+    }
     if (file.size > 10 * 1024 * 1024) {
       toast.error(t("file_too_large"));
       e.target.value = "";

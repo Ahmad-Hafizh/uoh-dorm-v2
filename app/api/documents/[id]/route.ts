@@ -2,19 +2,43 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import type { Prisma } from "@/prisma/generated/prisma/client";
-import { badRequest, conflict, forbidden, handle, notFound, readJson, requireSession } from "@/lib/server/http";
+import {
+  badRequest,
+  conflict,
+  forbidden,
+  handle,
+  notFound,
+  readJson,
+  requireSession,
+} from "@/lib/server/http";
 import {
   assertFilesOwnedBy,
   boundedDynamicDataSchema,
   deliverRequestToVault,
   documentRequestInclude,
+  maybeSaveIbanToVault,
   parseStatus,
+  prepareRequestDynamicData,
   toDocumentRequestDto,
   validateIqomahConstraint,
 } from "@/lib/server/documents";
+import { canDeleteDocumentRequest, canManageDocuments } from "@/lib/server/documents-rbac";
+import { extractDynamicFileIds } from "@/lib/documents/service-registry";
 import { removeFileIfUnreferenced } from "@/lib/server/files";
 
 type Ctx = { params: Promise<{ id: string }> };
+
+const optIsoDay = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "must be YYYY-MM-DD")
+  .refine((s) => {
+    const [y, m, d] = s.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  }, "Invalid calendar date")
+  .nullish()
+  .or(z.literal("").transform(() => null));
 
 const patchSchema = z.object({
   status: z.string().trim().min(1).optional(),
@@ -23,6 +47,7 @@ const patchSchema = z.object({
   attachment_file_ids: z.array(z.string().trim().min(1).max(128)).max(10).optional(),
   dynamic_data: boundedDynamicDataSchema.nullish(),
   result_file_id: z.string().trim().min(1).max(128).nullish(),
+  new_expiry_date: optIsoDay,
 });
 
 async function loadRequest(id: string) {
@@ -37,7 +62,7 @@ async function loadRequest(id: string) {
 /** GET /api/documents/[id] — IDOR-protected request detail. */
 export const GET = handle(async (_req: Request, { params }: Ctx) => {
   const session = await requireSession();
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const isStaff = canManageDocuments(session.user);
   const row = await loadRequest((await params).id);
   if (!isStaff && row.studentId !== session.user.id) {
     throw forbidden("You do not have access to this document request");
@@ -49,11 +74,11 @@ export const GET = handle(async (_req: Request, { params }: Ctx) => {
  * PATCH /api/documents/[id]:
  * - STUDENT: edit notes/attachments/dynamic_data or set status=cancelled ONLY on own PENDING requests.
  * - STAFF/ADMIN: update status (PENDING → APPROVED → IN_PROGRESS → COMPLETED / REJECTED),
- *   set admin_note, attach result_file_id, and auto-deliver to student vault on COMPLETED.
+ *   set admin_note, attach result_file_id, optional new_expiry_date, and auto-deliver to student vault on COMPLETED.
  */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   const session = await requireSession();
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const isStaff = canManageDocuments(session.user);
   const existing = await loadRequest((await params).id);
 
   if (!isStaff && existing.studentId !== session.user.id) {
@@ -63,8 +88,12 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   const body = patchSchema.parse(await readJson(req));
 
   if (!isStaff) {
-    if (body.admin_note !== undefined || body.result_file_id !== undefined) {
-      throw forbidden("Students cannot set admin notes or result files");
+    if (
+      body.admin_note !== undefined ||
+      body.result_file_id !== undefined ||
+      body.new_expiry_date !== undefined
+    ) {
+      throw forbidden("Students cannot set admin notes, result files, or expiry dates");
     }
     if (existing.status !== "PENDING") {
       throw badRequest("Only pending requests can be modified or cancelled");
@@ -74,34 +103,50 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
       throw forbidden("Students can only cancel pending requests");
     }
 
+    const existingDynObj =
+      existing.dynamicData &&
+      typeof existing.dynamicData === "object" &&
+      !Array.isArray(existing.dynamicData)
+        ? (existing.dynamicData as Record<string, unknown>)
+        : null;
+
+    let validatedDynamicData: Record<string, unknown> | undefined;
     if (body.dynamic_data !== undefined) {
-      await validateIqomahConstraint(session.user.id, existing.documentType, body.dynamic_data);
-    }
-
-    const nextAttachments = body.attachment_file_ids ?? existing.attachmentFileIds;
-    const nextDyn =
-      body.dynamic_data !== undefined
-        ? (body.dynamic_data ?? null)
-        : existing.dynamicData && typeof existing.dynamicData === "object"
-          ? (existing.dynamicData as Record<string, unknown>)
-          : null;
-
-    if (nextStatus !== "CANCELLED" && existing.documentType.requiresAttachment && nextAttachments.length === 0) {
-      const dynFile =
-        typeof nextDyn?.passport_file === "string" && nextDyn.passport_file.trim();
-      if (!dynFile) {
-        throw badRequest("An attachment is required for this request");
+      validatedDynamicData = prepareRequestDynamicData(
+        existing.documentType.code,
+        body.dynamic_data,
+      );
+      if (nextStatus !== "CANCELLED") {
+        await validateIqomahConstraint(
+          session.user.id,
+          existing.documentType,
+          validatedDynamicData,
+        );
       }
     }
 
-    const fileIdsToCheck = [...(body.attachment_file_ids ?? [])];
+    const nextDyn = validatedDynamicData !== undefined ? validatedDynamicData : existingDynObj;
+    const oldDynFileIds = new Set(extractDynamicFileIds(existingDynObj));
+    const nextDynFileIds = extractDynamicFileIds(nextDyn);
+    const baseManualAttachments =
+      body.attachment_file_ids !== undefined
+        ? body.attachment_file_ids
+        : existing.attachmentFileIds.filter((id) => !oldDynFileIds.has(id));
+    const nextAttachments = [...new Set([...baseManualAttachments, ...nextDynFileIds])];
+
     if (
-      typeof body.dynamic_data?.passport_file === "string" &&
-      body.dynamic_data.passport_file.trim()
+      nextStatus !== "CANCELLED" &&
+      existing.documentType.requiresAttachment &&
+      nextAttachments.length === 0
     ) {
-      fileIdsToCheck.push(body.dynamic_data.passport_file.trim());
+      throw badRequest("An attachment is required for this request");
     }
-    await assertFilesOwnedBy(fileIdsToCheck, session.user.id, false);
+
+    const shouldUpdateAttachments =
+      body.attachment_file_ids !== undefined || body.dynamic_data !== undefined;
+    if (shouldUpdateAttachments) {
+      await assertFilesOwnedBy(nextAttachments, session.user.id, false);
+    }
 
     // Atomic status guard prevents TOCTOU race against concurrent staff approval/completion.
     const { count } = await prisma.documentRequest.updateMany({
@@ -109,17 +154,24 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
       data: {
         ...(nextStatus ? { status: nextStatus } : {}),
         ...(body.notes !== undefined ? { notes: body.notes } : {}),
-        ...(body.attachment_file_ids !== undefined
-          ? { attachmentFileIds: body.attachment_file_ids }
-          : {}),
-        ...(body.dynamic_data !== undefined
-          ? { dynamicData: (body.dynamic_data ?? undefined) as Prisma.InputJsonValue | undefined }
+        ...(shouldUpdateAttachments ? { attachmentFileIds: nextAttachments } : {}),
+        ...(validatedDynamicData !== undefined
+          ? { dynamicData: validatedDynamicData as Prisma.InputJsonValue }
           : {}),
       },
     });
     if (count === 0) {
       throw conflict("Request is no longer pending");
     }
+
+    if (validatedDynamicData !== undefined && nextStatus !== "CANCELLED") {
+      await maybeSaveIbanToVault(
+        session.user.id,
+        existing.documentType.code,
+        validatedDynamicData,
+      );
+    }
+
     const updated = await loadRequest(existing.id);
     return NextResponse.json(toDocumentRequestDto(updated));
   }
@@ -164,7 +216,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
     });
 
     if (nextStatus === "COMPLETED") {
-      await deliverRequestToVault(tx, row, finalResultFileId);
+      await deliverRequestToVault(tx, row, finalResultFileId, body.new_expiry_date ?? null);
     }
     return row;
   });
@@ -175,19 +227,24 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
 /** DELETE /api/documents/[id] — Admin deletes any; student can delete own PENDING request. */
 export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
   const session = await requireSession();
-  const isAdmin = session.user.role === "ADMIN";
   const existing = await loadRequest((await params).id);
 
-  if (!isAdmin) {
-    if (existing.studentId !== session.user.id) throw forbidden();
+  if (!canDeleteDocumentRequest(session.user, existing)) {
+    if (session.user.role !== "ADMIN" && existing.studentId !== session.user.id) {
+      throw forbidden();
+    }
+    throw conflict("Only pending requests can be deleted");
+  }
+
+  if (session.user.role === "ADMIN") {
+    await prisma.documentRequest.delete({ where: { id: existing.id } });
+  } else {
     const { count } = await prisma.documentRequest.deleteMany({
       where: { id: existing.id, status: "PENDING" },
     });
     if (count === 0) {
       throw conflict("Only pending requests can be deleted");
     }
-  } else {
-    await prisma.documentRequest.delete({ where: { id: existing.id } });
   }
 
   const cleanupIds = [

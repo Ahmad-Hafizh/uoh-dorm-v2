@@ -7,8 +7,15 @@ import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 import { useNotifications } from "@/context/NotificationsContext";
 import {
+  getServiceMeta,
+  toCatalogServiceCode,
+  type ServiceCategory,
+} from "@/lib/documents/service-registry";
+import {
   DocumentRequest,
   DocumentTypeItem,
+  DocumentsContextData,
+  FormDataValues,
   StudentProfile,
   StudentVaultDoc,
   SystemSettingData,
@@ -17,16 +24,12 @@ import {
 export type DocumentsKpiFilter = "NONE" | "OPEN" | "EXPIRING" | "MISSING" | "COMPLETED";
 export type VaultStatusFilter = "all" | "uploaded" | "missing" | "expiring";
 export type RequestScope = "active" | "all";
+export type DocumentCategoryFilter = "all" | ServiceCategory;
+export type EditDocumentRequestState = DocumentRequest & {
+  new_expiry_date?: string | null;
+};
 
 const RESOLVED_STATUSES = new Set(["completed", "rejected", "cancelled"]);
-
-const REQUEST_TYPE_TO_CODE: Record<string, string> = {
-  return_ticket: "RETURN_TICKET",
-  letter_of_enrollment: "LETTER_OF_ENROLLMENT",
-  exit_reentry_visa: "EXIT_REENTRY_VISA",
-  update_passport: "PASSPORT",
-  iqomah_renewal: "RESIDENCY",
-};
 
 function daysUntilDate(dateStr?: string | null): number | null {
   if (!dateStr) return null;
@@ -57,14 +60,16 @@ export function useDocumentsPage() {
   // Dialogs & modals
   const [openNew, setOpenNew] = useState(false);
   const [addStudentDocOpen, setAddStudentDocOpen] = useState(false);
-  const [edit, setEdit] = useState<DocumentRequest | null>(null);
+  const [edit, setEdit] = useState<EditDocumentRequestState | null>(null);
   const [saving, setSaving] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
   const [updatingDocId, setUpdatingDocId] = useState<string | null>(null);
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState("");
   const [filterStatus, setFilterStatus] = useState("ALL");
-  const [filterType, setFilterType] = useState("ALL");
+  const [categoryFilter, setCategoryFilterState] = useState<DocumentCategoryFilter>("all");
+  const [filterType, setFilterType] = useState("all");
   const [requestScope, setRequestScope] = useState<RequestScope>("active");
   const [kpiFilter, setKpiFilter] = useState<DocumentsKpiFilter>("NONE");
   const [vaultStatusFilter, setVaultStatusFilter] = useState<VaultStatusFilter>("all");
@@ -93,6 +98,11 @@ export function useDocumentsPage() {
   const [staffTab, setStaffTab] = useState<"requests" | "students" | "types">("requests");
   const [documentTypes, setDocumentTypes] = useState<DocumentTypeItem[]>([]);
   const [customDocuments, setCustomDocuments] = useState<StudentVaultDoc[]>([]);
+  const [documentsContext, setDocumentsContext] = useState<DocumentsContextData | null>(null);
+  const [preselectedServiceCode, setPreselectedServiceCode] = useState<string | null>(null);
+  const [preselectedPrefill, setPreselectedPrefill] = useState<Partial<FormDataValues> | null>(
+    null,
+  );
 
   // Optional contextual CSV exporter registered by StudentDocumentsDirectory when on Vault tab
   const vaultExporterRef = useRef<(() => void) | null>(null);
@@ -154,6 +164,33 @@ export function useDocumentsPage() {
     }
   }, []);
 
+  const loadDocumentsContext = useCallback(async () => {
+    try {
+      const res = await api.get<DocumentsContextData>("/documents/context");
+      setDocumentsContext(res.data);
+    } catch {
+      // Silent error if context unavailable
+    }
+  }, []);
+
+  const reloadContext = useCallback(async () => {
+    await Promise.all([loadDocumentsContext(), loadStudentProfile()]);
+  }, [loadDocumentsContext, loadStudentProfile]);
+
+  const openNewRequestWithCode = useCallback(
+    (code: string, prefill?: Partial<FormDataValues>) => {
+      setPreselectedServiceCode(toCatalogServiceCode(code));
+      setPreselectedPrefill(prefill ?? null);
+      setOpenNew(true);
+    },
+    [],
+  );
+
+  const clearPreselectedService = useCallback(() => {
+    setPreselectedServiceCode(null);
+    setPreselectedPrefill(null);
+  }, []);
+
   const patchStudentDocument = async (
     field:
       | "passport_file_id"
@@ -166,6 +203,7 @@ export function useDocumentsPage() {
     try {
       const res = await api.patch("/students/me", { [field]: value });
       setStudentProfile(res.data);
+      void loadDocumentsContext();
       toast.success(value === null ? t("doc_doc_removed") : t("doc_doc_updated"));
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
@@ -232,6 +270,8 @@ export function useDocumentsPage() {
   const createDocumentType = async (payload: {
     nameEn: string;
     nameAr: string | null;
+    category?: ServiceCategory;
+    sortOrder?: number;
     canSelfUpload: boolean;
     canRequest: boolean;
     allowMultiple: boolean;
@@ -263,6 +303,8 @@ export function useDocumentsPage() {
         DocumentTypeItem,
         | "nameEn"
         | "nameAr"
+        | "category"
+        | "sortOrder"
         | "active"
         | "isOpen"
         | "canSelfUpload"
@@ -375,6 +417,7 @@ export function useDocumentsPage() {
     } else {
       void loadStudentProfile();
       void loadCustomDocuments();
+      void loadDocumentsContext();
     }
   };
 
@@ -387,6 +430,7 @@ export function useDocumentsPage() {
     } else {
       void loadStudentProfile();
       void loadCustomDocuments();
+      void loadDocumentsContext();
       if (user && user.role === "student") {
         markRead("documents");
       }
@@ -397,13 +441,13 @@ export function useDocumentsPage() {
   // Check whether completing this request requires uploading a result PDF (mirrors backend rule)
   const requiresResultFileForDoc = useCallback(
     (doc: DocumentRequest): boolean => {
+      const canonical = toCatalogServiceCode(doc.documentType?.code || doc.request_type);
       const isSoftcopyLetter =
-        doc.request_type === "letter_of_enrollment" &&
+        canonical === "LETTER_OF_ENROLLMENT" &&
         String(doc.dynamic_data?.delivery_method ?? "").toLowerCase() === "softcopy";
       if (isSoftcopyLetter) return true;
-      const mappedCode =
-        REQUEST_TYPE_TO_CODE[doc.request_type] || doc.request_type.toUpperCase();
-      const dt = documentTypes.find((d) => d.code.toUpperCase() === mappedCode);
+      if (doc.documentType?.requiresResultFile === true) return true;
+      const dt = documentTypes.find((d) => toCatalogServiceCode(d.code) === canonical);
       return Boolean(dt?.requiresResultFile);
     },
     [documentTypes],
@@ -458,15 +502,27 @@ export function useDocumentsPage() {
 
     setSaving(true);
     try {
-      await api.patch(`/documents/${edit.id}`, {
+      const payload: Record<string, unknown> = {
         status: edit.status,
         admin_note: edit.admin_note,
         result_file_id: edit.result_file_id || null,
-      });
+      };
+      if (
+        (edit.status || "").toLowerCase() === "completed" &&
+        edit.new_expiry_date &&
+        edit.new_expiry_date.trim()
+      ) {
+        payload.new_expiry_date = edit.new_expiry_date.trim();
+      }
+      await api.patch(`/documents/${edit.id}`, payload);
       toast.success(t("doc_request_updated_toast"));
       setEdit(null);
       void load();
-      if (isStaff) void loadAllStudentsForStaff();
+      if (isStaff) {
+        void loadAllStudentsForStaff();
+      } else {
+        void loadCustomDocuments();
+      }
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
     } finally {
@@ -489,7 +545,7 @@ export function useDocumentsPage() {
     toast.info(t("doc_preparing_dossier_print"));
     setTimeout(() => {
       window.print();
-    }, 150);
+    }, 350);
   };
 
   // Staff KPI metrics (Requests + Vault compliance)
@@ -596,10 +652,33 @@ export function useDocumentsPage() {
     }
   };
 
+  const setCategoryFilter = useCallback(
+    (next: DocumentCategoryFilter) => {
+      setCategoryFilterState(next);
+      if (next !== "all" && filterType !== "all" && filterType !== "ALL") {
+        const matched = documentTypes.find(
+          (dt) =>
+            dt.id === filterType ||
+            toCatalogServiceCode(dt.code) === toCatalogServiceCode(filterType),
+        );
+        const dtCat = (
+          matched?.category ||
+          getServiceMeta(matched?.code || filterType)?.category ||
+          "GENERAL"
+        ).toUpperCase();
+        if (dtCat !== next) {
+          setFilterType("all");
+        }
+      }
+    },
+    [documentTypes, filterType],
+  );
+
   const resetRequestFilters = () => {
     setSearchQuery("");
     setFilterStatus("ALL");
-    setFilterType("ALL");
+    setCategoryFilterState("all");
+    setFilterType("all");
     setRequestScope("active");
     if (kpiFilter === "OPEN" || kpiFilter === "COMPLETED") {
       setKpiFilter("NONE");
@@ -616,6 +695,12 @@ export function useDocumentsPage() {
       if (!isStaff && user && r.user_id !== user.id) return false;
 
       const st = r.status.toLowerCase();
+      const canonical = toCatalogServiceCode(r.documentType?.code || r.request_type);
+      const rowCategory = (
+        r.documentType?.category ||
+        getServiceMeta(canonical)?.category ||
+        "GENERAL"
+      ).toUpperCase();
 
       // Staff active queue hides completed/rejected/cancelled unless viewing All or explicitly filtering them
       if (isStaff && requestScope === "active" && filterStatus === "ALL") {
@@ -631,23 +716,44 @@ export function useDocumentsPage() {
         return false;
       }
 
-      if (filterType !== "ALL" && r.request_type !== filterType) {
+      if (categoryFilter !== "all" && rowCategory !== categoryFilter) {
         return false;
+      }
+
+      if (filterType !== "all" && filterType !== "ALL") {
+        const targetCanonical = toCatalogServiceCode(filterType);
+        const matchesId = r.documentTypeId === filterType;
+        const matchesCode =
+          canonical === targetCanonical ||
+          r.request_type.toLowerCase() === filterType.toLowerCase() ||
+          (r.documentType?.code ?? "").toUpperCase() === filterType.toUpperCase();
+        if (!matchesId && !matchesCode) {
+          return false;
+        }
       }
 
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const student = getStudentForDoc(r);
+        const snap = r.studentSnapshot;
         const studentName = (
+          snap?.nameAr ||
+          snap?.nameEn ||
           student?.arabicName ||
           student?.englishName ||
           student?.full_name ||
           r.user_name ||
           ""
         ).toLowerCase();
-        const univId = (student?.universityId || student?.university_id || "").toLowerCase();
+        const univId = (
+          snap?.universityId ||
+          student?.universityId ||
+          student?.university_id ||
+          ""
+        ).toLowerCase();
         const room = (student?.roomNumber || student?.room_number || "").toLowerCase();
         const residencyNum = (
+          snap?.residencyNumber ||
           student?.residency_number ||
           student?.residencyNumber ||
           ""
@@ -659,7 +765,14 @@ export function useDocumentsPage() {
         ).toLowerCase();
         const newPassportNum = (r.dynamic_data?.new_passport_number || "").toLowerCase();
         const notes = (r.notes || "").toLowerCase();
-        const typeLabel = t(r.request_type).toLowerCase();
+        const typeLabel = [
+          r.documentType?.nameEn,
+          r.documentType?.nameAr,
+          t(r.request_type),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
         const dynData = JSON.stringify(r.dynamic_data || "").toLowerCase();
 
         const matches =
@@ -681,6 +794,7 @@ export function useDocumentsPage() {
   }, [
     rows,
     filterStatus,
+    categoryFilter,
     filterType,
     searchQuery,
     isStaff,
@@ -691,7 +805,57 @@ export function useDocumentsPage() {
     t,
   ]);
 
-  const exportRequestsCsv = () => {
+  const exportRequestsCsv = async () => {
+    if (isStaff) {
+      setExportingCsv(true);
+      try {
+        const params: Record<string, string> = {
+          lang: lang === "ar" ? "ar" : "en",
+        };
+        if (filterStatus !== "ALL") {
+          params.status = filterStatus.toUpperCase();
+        } else if (kpiFilter === "OPEN") {
+          params.status = "PENDING,IN_PROGRESS";
+        } else if (requestScope === "active") {
+          params.status = "PENDING,APPROVED,IN_PROGRESS";
+        }
+        if (categoryFilter !== "all") {
+          params.category = categoryFilter;
+        }
+        if (filterType !== "all" && filterType !== "ALL") {
+          const isDocTypeId = documentTypes.some((dt) => dt.id === filterType);
+          if (isDocTypeId) {
+            params.documentTypeId = filterType;
+          } else {
+            params.code = filterType;
+          }
+        }
+        if (searchQuery.trim()) {
+          params.search = searchQuery.trim();
+        }
+
+        const res = await api.get("/documents/export", {
+          params,
+          responseType: "blob",
+        });
+        const blob = new Blob([res.data], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `student-services-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        toast.success(t("doc_export_success"));
+      } catch (e) {
+        toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
+      } finally {
+        setExportingCsv(false);
+      }
+      return;
+    }
+
     if (filteredRows.length === 0) {
       toast.error(t("doc_dir_no_rows_export"));
       return;
@@ -748,7 +912,7 @@ export function useDocumentsPage() {
       vaultExporterRef.current();
       return;
     }
-    exportRequestsCsv();
+    void exportRequestsCsv();
   };
 
   return {
@@ -771,6 +935,7 @@ export function useDocumentsPage() {
     setEdit,
     saving,
     setSaving,
+    exportingCsv,
     updatingDocId,
     quickUpdateStatus,
     requiresResultFileForDoc,
@@ -778,8 +943,12 @@ export function useDocumentsPage() {
     setSearchQuery,
     filterStatus,
     setFilterStatus,
+    categoryFilter,
+    setCategoryFilter,
     filterType,
     setFilterType,
+    typeFilter: filterType,
+    setTypeFilter: setFilterType,
     requestScope,
     setRequestScope,
     activeRequestsTotal,
@@ -821,6 +990,12 @@ export function useDocumentsPage() {
     staffTab,
     setStaffTab,
     studentsList,
+    documentsContext,
+    reloadContext,
+    preselectedServiceCode,
+    preselectedPrefill,
+    openNewRequestWithCode,
+    clearPreselectedService,
     documentTypes,
     customDocuments,
     addCustomDocument,

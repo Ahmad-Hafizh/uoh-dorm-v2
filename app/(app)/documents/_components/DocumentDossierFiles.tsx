@@ -1,6 +1,7 @@
 "use client";
 
 import { CreditCard } from "lucide-react";
+import { toCatalogServiceCode } from "@/lib/documents/service-registry";
 import { DocumentRequest, StudentProfile } from "../_lib/types";
 import { DocumentsPageState } from "../_lib/useDocumentsPage";
 import { DocumentPreviewCard } from "./DocumentPreviewCard";
@@ -15,14 +16,23 @@ export function DocumentDossierFiles({
   student: StudentProfile | null;
 }) {
   const { t } = state;
-  const isStudentVisa = (student?.residency_type || student?.residencyType) === "STUDENT_VISA";
-  const hasNewPassportFile =
-    r.request_type === "update_passport" && Boolean(r.dynamic_data?.passport_file);
+  const snap = r.studentSnapshot ?? null;
+  const canonical = toCatalogServiceCode(r.documentType?.code || r.request_type);
+  const rawResidencyType =
+    snap?.residencyType ?? student?.residency_type ?? student?.residencyType ?? "";
+  const isStudentVisa =
+    rawResidencyType === "VISITOR" || rawResidencyType === "STUDENT_VISA";
+  const newPassportFileId =
+    canonical === "PASSPORT"
+      ? r.dynamic_data?.passport_file_id || r.dynamic_data?.passport_file || null
+      : null;
+  const hasNewPassportFile = Boolean(newPassportFileId);
   const passportNo =
-    r.request_type === "update_passport" && r.dynamic_data?.new_passport_number
+    canonical === "PASSPORT" && r.dynamic_data?.new_passport_number
       ? r.dynamic_data.new_passport_number
       : student?.passport_number || student?.passportNumber || "—";
-  const residencyNo = student?.residency_number || student?.residencyNumber || "—";
+  const residencyNo =
+    snap?.residencyNumber || student?.residency_number || student?.residencyNumber || "—";
 
   return (
     <div className="space-y-2">
@@ -35,7 +45,9 @@ export function DocumentDossierFiles({
         {/* 1. Passport Preview Card */}
         <DocumentPreviewCard
           fileId={
-            hasNewPassportFile ? r.dynamic_data!.passport_file! : student?.passport_file_id || null
+            hasNewPassportFile
+              ? newPassportFileId
+              : snap?.passportFileId || student?.passport_file_id || null
           }
           title={hasNewPassportFile ? t("doc_new_passport_scan") : t("passport_scan")}
           subtitle={`${t("doc_no_prefix")} ${passportNo}`}
@@ -44,7 +56,7 @@ export function DocumentDossierFiles({
 
         {/* 2. Residency Document Preview Card */}
         <DocumentPreviewCard
-          fileId={student?.residency_file_id || student?.iqomah_file_id || null}
+          fileId={snap?.residencyFileId || student?.residency_file_id || student?.iqomah_file_id || null}
           title={isStudentVisa ? t("doc_student_visa_scan") : t("residency_scan")}
           subtitle={`${t("doc_no_prefix")} ${residencyNo}`}
           subtitleLtrValue={residencyNo}

@@ -1,20 +1,31 @@
 import React from "react";
-import type { DynamicData } from "./types";
+import type {
+  DocumentTypeItem,
+  DocumentsContextData,
+  DynamicData,
+  FormDataValues,
+  StudentRequestSnapshotDto,
+} from "./types";
 
 export interface DocumentRequestItem {
   id: string;
   user_id: string;
   user_name: string;
   request_type: string;
+  documentTypeId?: string;
+  documentType?: DocumentTypeItem | null;
   notes?: string | null;
   attachment_file_ids?: string[] | null;
   status: string;
+  statusCode?: string;
   admin_note?: string | null;
   dynamic_data?: DynamicData | null;
+  studentSnapshot?: StudentRequestSnapshotDto | null;
   result_file_id?: string | null;
   created_at: string;
   updated_at?: string | null;
 }
+
 export interface StudentProfileData {
   id?: string | null;
   user_id?: string | null;
@@ -42,44 +53,74 @@ export interface StudentProfileData {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- free-form JSON payload of v1 student profile responses
   [key: string]: any;
 }
+
 export interface NewDocumentRequestProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   rows?: DocumentRequestItem[];
   studentProfile?: StudentProfileData | null;
   systemSettings?: { is_ticket_window_open: boolean };
+  documentTypes?: DocumentTypeItem[];
+  documentsContext?: DocumentsContextData | null;
+  preselectedServiceCode?: string | null;
+  preselectedPrefill?: Partial<FormDataValues> | null;
+  onReloadContext?: () => void | Promise<void>;
   onSuccess?: () => void;
   trigger?: React.ReactNode;
 }
-export interface FormDataValues {
-  request_type: string;
-  notes: string;
-  attachment_file_ids: string[];
-  origin: string;
-  destination: string;
-  trip_type: "one_way" | "round_trip";
-  departure_date: string;
-  return_date: string;
-  new_passport_number: string;
-  date_of_issue: string;
-  date_of_expiry: string;
-  issuing_office: string;
-  passport_file: string | null;
-  // Dynamic fields for exit_reentry_visa
-  visa_validity_type: "return_before" | "duration_days";
-  return_to_ksa_before: string;
-  duration_days: number | string;
-  // Dynamic fields for letter_of_enrollment
-  addressed_to: string;
-  addressed_to_other: string;
-  letter_language: "ar" | "en";
-  delivery_method: "softcopy" | "hardcopy";
+
+export type { FormDataValues };
+
+export function createEmptyNewRequestDefaults(
+  requestType = "",
+): FormDataValues {
+  return {
+    request_type: requestType,
+    notes: "",
+    attachment_file_ids: [],
+    destination_country: "",
+    destination_airport_code: "",
+    itinerary: "",
+    origin: "Hail (HAS)",
+    destination: "",
+    trip_type: "round_trip",
+    departure_date: "",
+    return_date: "",
+    travel_date: "",
+    paid_amount: "",
+    paid_currency: "USD",
+    sar_amount: "",
+    ticket_file_id: null,
+    iban: "",
+    iban_file_id: null,
+    save_iban_to_vault: true,
+    graduation_certificate_file_id: null,
+    stipend_reason: "NEW_STUDENT_MONTHLY",
+    aid_reason: "",
+    current_expiry_date: "",
+    exit_date: "",
+    visa_validity_type: "return_before",
+    return_to_ksa_before: "",
+    duration_days: "",
+    pledge_accepted: false,
+    educational_visa_file_ids: [],
+    semester: "FIRST",
+    reason: "",
+    target_university: "",
+    target_university_other: "",
+    current_major: "",
+    target_major: "",
+    has_international_license: false,
+    international_license_file_id: null,
+    new_passport_number: "",
+    date_of_issue: "",
+    date_of_expiry: "",
+    issuing_office: "",
+    passport_file: null,
+    addressed_to: "Bank",
+    addressed_to_other: "",
+    letter_language: "ar",
+    delivery_method: "softcopy",
+    purpose: "",
+  };
 }
-export const ALL_TYPES = [
-  "iqomah_renewal",
-  "return_ticket",
-  "letter_of_enrollment",
-  "exit_reentry_visa",
-  "update_passport",
-  "other",
-];

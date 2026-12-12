@@ -5,6 +5,7 @@ import { getStorage } from "@/lib/server/storage";
 import type { FileRecord } from "@/prisma/generated/prisma/client";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_PDF_FILE_BYTES = Math.floor(4.5 * 1024 * 1024); // 4.5 MB Netlify-safe PDF cap
 export const MAX_SCHEDULE_FILE_BYTES = 2 * 1024 * 1024; // 2 MB for schedule PDFs
 export const MAX_UPLOAD_BODY_BYTES = MAX_FILE_BYTES + 256 * 1024; // 10 MB + multipart overhead
 export const MAX_STUDENT_FILES = 100;
@@ -17,6 +18,7 @@ const ALLOWED_KINDS = new Set([
   "general",
   "request_attachment",
   "request_result",
+  "result-letter",
   "letterhead",
   "logo",
   "announcement",

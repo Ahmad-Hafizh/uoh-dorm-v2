@@ -7,6 +7,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import FileUpload from "@/components/shared/FileUpload";
 import { CreditCard, Paperclip } from "lucide-react";
 import { useI18n } from "@/context/I18nContext";
+import { toCatalogServiceCode } from "@/lib/documents/service-registry";
 
 export interface RequestPassportFieldsProps {
   requestType: string;
@@ -34,11 +35,11 @@ export function RequestPassportFields({
   fileRequired = true,
 }: RequestPassportFieldsProps) {
   const { t } = useI18n();
-  if (requestType !== "update_passport") return null;
+  if (toCatalogServiceCode(requestType) !== "PASSPORT") return null;
 
   return (
     <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-      <div className="flex items-center gap-2 text-primary font-semibold text-xs border-b border-slate-200 pb-2">
+      <div className="flex items-center gap-2 text-primary font-semibold type-label border-b border-slate-200 pb-2">
         <CreditCard className="h-4 w-4" />
         <span>{t("update_passport")}</span>
       </div>
@@ -88,7 +89,7 @@ export function RequestPassportFields({
           {t("issuing_office")} <span className="text-rose-500">*</span>
         </Label>
         <Input
-          placeholder="e.g. Jakarta, Riyadh, Cairo..."
+          placeholder={t("issuing_office_placeholder")}
           required
           {...issuingOfficeField}
           data-testid="passport-issuing-office-input"
@@ -108,6 +109,7 @@ export function RequestPassportFields({
           onChange={onPassportFileChange}
           label={t("new_passport_file")}
         />
+        <p className="type-meta text-slate-500">{t("doc_max_pdf_hint")}</p>
       </div>
     </div>
   );

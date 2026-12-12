@@ -1,16 +1,34 @@
 "use client";
 
+import {
+  SERVICE_CATEGORIES,
+  getServiceMeta,
+  toCatalogServiceCode,
+} from "@/lib/documents/service-registry";
 import { DocumentsPageState } from "../_lib/useDocumentsPage";
+import { DocumentDynamicDetails } from "./DocumentDynamicDetails";
 import { DossierHeader } from "./DossierHeader";
 import { DossierStudentTable } from "./DossierStudentTable";
 import { DossierAttachments } from "./DossierAttachments";
 import { DossierSignatures } from "./DossierSignatures";
 
 export function PrintableDossier({ state }: { state: DocumentsPageState }) {
-  const { printableDoc, isStaff, t, systemSettings } = state;
+  const { printableDoc, isStaff, t, lang, systemSettings } = state;
   if (!printableDoc || !isStaff) return null;
 
-  const statusKey = (printableDoc.doc.status || "").toLowerCase();
+  const { doc, student } = printableDoc;
+  const statusKey = (doc.status || "").toLowerCase();
+  const canonical = toCatalogServiceCode(doc.documentType?.code || doc.request_type);
+  const category = (
+    doc.documentType?.category ||
+    getServiceMeta(canonical)?.category ||
+    "GENERAL"
+  ).toUpperCase();
+  const catMeta = SERVICE_CATEGORIES.find((c) => c.key === category);
+  const categoryLabel = catMeta ? t(catMeta.i18nKey) : category;
+  const requestLabel =
+    (lang === "ar" ? doc.documentType?.nameAr || doc.documentType?.nameEn : doc.documentType?.nameEn) ||
+    t(doc.request_type);
 
   return (
     <div
@@ -25,17 +43,23 @@ export function PrintableDossier({ state }: { state: DocumentsPageState }) {
         <div>
           <span className="font-semibold">{t("dossier_doc_ref")}:</span>{" "}
           <span dir="ltr" className="inline-block font-mono tabular-nums">
-            REQ-{printableDoc.doc.id.slice(0, 8).toUpperCase()}
+            REQ-{doc.id.slice(0, 8).toUpperCase()}
           </span>
         </div>
         <div>
+          <span className="font-semibold">{t("dossier_category")}:</span>{" "}
+          <span className="font-semibold">{categoryLabel}</span>
+        </div>
+        <div>
           <span className="font-semibold">{t("dossier_request_type")}:</span>{" "}
-          <span className="font-bold">{t(printableDoc.doc.request_type)}</span>
+          <span className="font-bold">{requestLabel}</span>
         </div>
         <div>
           <span className="font-semibold">{t("dossier_date")}:</span>{" "}
           <span dir="ltr" className="inline-block tabular-nums">
-            {new Date(printableDoc.doc.created_at).toLocaleDateString()}
+            {new Date(doc.created_at).toLocaleDateString(
+              lang === "ar" ? "ar-SA-u-ca-gregory" : "en-US",
+            )}
           </span>
         </div>
         <div>
@@ -44,7 +68,7 @@ export function PrintableDossier({ state }: { state: DocumentsPageState }) {
         </div>
       </div>
 
-      {/* Student Identity Data Table (with repeating thead across pages) */}
+      {/* 1. Student Identity Data Table (with repeating thead across pages) */}
       <div className="mb-6">
         <table className="w-full text-xs border border-slate-400 border-collapse">
           <thead>
@@ -61,10 +85,13 @@ export function PrintableDossier({ state }: { state: DocumentsPageState }) {
         </table>
       </div>
 
-      {/* Attached Official Document Scans */}
+      {/* 2. Service Request Details (All 19 Services + Notes) */}
+      <DocumentDynamicDetails doc={doc} student={student} variant="print" />
+
+      {/* 3. Attached Official Identity & Request Attachments */}
       <DossierAttachments state={state} printableDoc={printableDoc} />
 
-      {/* Official Signature Area */}
+      {/* 4. Official Arabic Ta'ahhud (for Final Exit) & Signatures */}
       <DossierSignatures state={state} printableDoc={printableDoc} />
 
       {/* Optional Footer Text */}

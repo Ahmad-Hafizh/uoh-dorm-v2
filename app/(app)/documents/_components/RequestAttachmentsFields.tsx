@@ -4,6 +4,7 @@ import { Label } from "@/components/ui/label";
 import FileUpload from "@/components/shared/FileUpload";
 import { Paperclip } from "lucide-react";
 import { useI18n } from "@/context/I18nContext";
+import { toCatalogServiceCode } from "@/lib/documents/service-registry";
 
 export interface RequestAttachmentsFieldsProps {
   requestType: string;
@@ -12,6 +13,22 @@ export interface RequestAttachmentsFieldsProps {
   kindPrefix: string;
 }
 
+const DEDICATED_ATTACHMENT_SERVICES = new Set([
+  "RETURN_TICKET",
+  "ONE_WAY_TICKET",
+  "TICKET_REIMBURSEMENT",
+  "ARRIVAL_ALLOWANCE",
+  "GRADUATION_ALLOWANCE",
+  "STIPEND_DISBURSEMENT",
+  "STUDENT_AID",
+  "RESIDENCY",
+  "FINAL_EXIT_VISA",
+  "VISITOR_ID_RENEWAL",
+  "CAR_PURCHASE_LETTER",
+  "PASSPORT",
+  "LETTER_OF_ENROLLMENT",
+]);
+
 export function RequestAttachmentsFields({
   requestType,
   attachments,
@@ -19,12 +36,8 @@ export function RequestAttachmentsFields({
   kindPrefix,
 }: RequestAttachmentsFieldsProps) {
   const { t } = useI18n();
-  if (
-    requestType === "return_ticket" ||
-    requestType === "update_passport" ||
-    requestType === "iqomah_renewal" ||
-    requestType === "letter_of_enrollment"
-  ) {
+  const canonical = toCatalogServiceCode(requestType);
+  if (!canonical || DEDICATED_ATTACHMENT_SERVICES.has(canonical)) {
     return null;
   }
 
@@ -57,6 +70,7 @@ export function RequestAttachmentsFields({
           label={t("add_attachment")}
         />
       </div>
+      <p className="type-meta text-slate-500">{t("doc_max_pdf_hint")}</p>
     </div>
   );
 }
