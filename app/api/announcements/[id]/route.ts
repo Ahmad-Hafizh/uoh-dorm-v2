@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { badRequest, handle, notFound, readJson, requireRole } from "@/lib/server/http";
+import { badRequest, handle, notFound, readJson } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import { removeFileIfUnreferenced } from "@/lib/server/files";
 import {
   assertAttachmentFilesExist,
@@ -27,7 +28,7 @@ const announcementInclude = {
 
 /** PATCH /api/announcements/[id] — ADMIN / STAFF only. */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
-  const session = await requireRole("ADMIN", "STAFF");
+  const session = await requireScope("announcements:manage");
   const { id } = await params;
 
   const existing = await prisma.announcement.findUnique({ where: { id } });
@@ -86,7 +87,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
 
 /** DELETE /api/announcements/[id] — ADMIN / STAFF only. */
 export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireScope("announcements:manage");
   const { id } = await params;
 
   const existing = await prisma.announcement.findUnique({

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { badRequest, handle, notFound, readJson, requireRole } from "@/lib/server/http";
+import { badRequest, handle, notFound, readJson } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import {
   formatCourseCodeDisplay,
@@ -13,7 +14,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 /** PATCH /api/exams/master/[id] — Update a single ExamMasterEntry (ADMIN & STAFF). */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireScope("transport:manage");
   const { id } = await params;
   const input = updateExamMasterEntrySchema.parse(await readJson(req));
 
@@ -71,7 +72,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
 
 /** DELETE /api/exams/master/[id] — Delete a single ExamMasterEntry (ADMIN & STAFF). */
 export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireScope("transport:manage");
   const { id } = await params;
 
   const existing = await prisma.examMasterEntry.findUnique({

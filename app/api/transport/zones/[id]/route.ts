@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { conflict, handle, notFound, readJson, requireRole } from "@/lib/server/http";
+import { conflict, handle, notFound, readJson } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import { updateTransportZoneSchema } from "@/lib/schedule/transport-config-validation";
 import { toTransportZoneDto } from "@/lib/server/transport-config";
 
@@ -11,7 +12,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * `isDefaultFallback` switch). ADMIN only.
  */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN");
+  await requireScope("transport:manage");
   const { id } = await params;
   const input = updateTransportZoneSchema.parse(await readJson(req));
 
@@ -59,7 +60,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
  * Rejects 409 if only 1 zone remains or if the target is the sole default fallback zone. ADMIN only.
  */
 export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN");
+  await requireScope("transport:manage");
   const { id } = await params;
 
   await prisma.$transaction(async (tx) => {

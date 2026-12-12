@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { badRequest, handle, HttpError, requireSession } from "@/lib/server/http";
+import { hasAnyStaffAccess, hasScope } from "@/lib/rbac-shared";
 import { getStorage } from "@/lib/server/storage";
 import {
   detectAllowedMime,
@@ -39,7 +40,36 @@ export const POST = handle(async (req: Request) => {
     throw badRequest("file: exceeds 10 MB maximum size");
   }
 
-  if (session.user.role === "STUDENT") {
+  const rawKind = typeof form.get("kind") === "string" ? String(form.get("kind")) : "general";
+  let kind = sanitizeKind(rawKind);
+
+  // Scope-based authorization for privileged upload kinds (supports Hybrid Student staff).
+  if ((kind === "letterhead" || kind === "logo") && !hasScope(session.user, "settings:dorm_manage")) {
+    kind = "document";
+  } else if (
+    (kind === "request_result" || kind === "result-letter") &&
+    !hasScope(session.user, "documents:process")
+  ) {
+    kind = "document";
+  } else if (
+    (kind === "announcement" || kind === "announcements") &&
+    !hasScope(session.user, "announcements:manage")
+  ) {
+    kind = "document";
+  }
+
+  const isOperationalUpload =
+    hasAnyStaffAccess(session.user) &&
+    (kind === "letterhead" ||
+      kind === "logo" ||
+      kind === "request_result" ||
+      kind === "result-letter" ||
+      kind === "announcement" ||
+      kind === "announcements" ||
+      kind === "complaint" ||
+      kind === "permission_ticket");
+
+  if (session.user.role === "STUDENT" && !isOperationalUpload) {
     const usage = await prisma.fileRecord.aggregate({
       where: { uploadedById: session.user.id },
       _count: { id: true },
@@ -57,21 +87,6 @@ export const POST = handle(async (req: Request) => {
   const contentType = detectAllowedMime(buffer);
   if (!contentType) {
     throw badRequest("file: only JPEG, PNG, GIF, WebP, and PDF files are allowed");
-  }
-
-  const rawKind = typeof form.get("kind") === "string" ? String(form.get("kind")) : "general";
-  let kind = sanitizeKind(rawKind);
-  // Only staff/admin can tag uploads as public assets (letterhead/logo/announcements) or official request results.
-  if (
-    session.user.role === "STUDENT" &&
-    (kind === "letterhead" ||
-      kind === "logo" ||
-      kind === "request_result" ||
-      kind === "result-letter" ||
-      kind === "announcement" ||
-      kind === "announcements")
-  ) {
-    kind = "document";
   }
 
   if (kind === "schedule") {

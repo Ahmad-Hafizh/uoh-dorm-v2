@@ -1,18 +1,21 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireRole, handle } from "@/lib/server/http";
+import { handle } from "@/lib/server/http";
+import { requireAnyScope } from "@/lib/server/rbac";
 
 /**
- * GET /api/complaints/assignees — least-privilege list of active ADMIN/STAFF
- * eligible to be assigned to helpdesk tickets (accessible to both ADMIN and STAFF).
+ * GET /api/complaints/assignees — least-privilege list of active users eligible to be assigned
+ * to helpdesk tickets (ADMIN or any active user holding `complaints:manage`).
  */
 export const GET = handle(async () => {
-  await requireRole("ADMIN", "STAFF");
+  await requireAnyScope("complaints:read", "complaints:manage");
 
   const staff = await prisma.user.findMany({
     where: {
-      role: { in: ["ADMIN", "STAFF"] },
-      OR: [{ banned: false }, { banned: null }],
+      AND: [
+        { OR: [{ role: "ADMIN" }, { staffScopes: { has: "complaints:manage" } }] },
+        { OR: [{ banned: false }, { banned: null }] },
+      ],
     },
     select: { id: true, name: true, role: true },
     orderBy: [{ name: "asc" }],

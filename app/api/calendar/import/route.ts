@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
-import { badRequest, handle, readJson, requireRole } from "@/lib/server/http";
+import { badRequest, handle, readJson } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import {
   buildCalendarDedupKey,
@@ -39,7 +40,7 @@ function emptyCategoryCounts(): Record<AcademicCalendarCategoryValue, number> {
  * 2. `application/json`: `{ rows: [...], previewOnly?: boolean }` (used by UoH Fetch Preview Confirm Import)
  */
 export const POST = handle(async (req: Request) => {
-  const session = await requireRole("ADMIN", "STAFF");
+  const session = await requireScope("calendar:manage");
   const ct = (req.headers.get("content-type") ?? "").toLowerCase();
 
   const terms = await prisma.academicTerm.findMany({

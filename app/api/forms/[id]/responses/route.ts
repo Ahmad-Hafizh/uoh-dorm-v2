@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { handle, notFound, requireRole } from "@/lib/server/http";
+import { handle, notFound } from "@/lib/server/http";
+import { requireAnyScope } from "@/lib/server/rbac";
 import { toSubmissionDto } from "@/lib/server/forms";
 
 
 type Ctx = { params: Promise<{ id: string }> };
 
 export const GET = handle(async (_req: Request, ctx: Ctx) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireAnyScope("forms:read", "forms:manage");
   const { id } = await ctx.params;
 
   const form = await prisma.form.findUnique({ where: { id }, select: { id: true } });

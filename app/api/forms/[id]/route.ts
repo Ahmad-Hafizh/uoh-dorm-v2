@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { badRequest, conflict, handle, notFound, readJson, requireRole } from "@/lib/server/http";
+import { requireAnyScope, requireScope } from "@/lib/server/rbac";
 import { cleanFieldConfig } from "@/lib/forms/fields";
 import { cleanRadius } from "@/lib/forms/geo";
 import { cleanSchedule } from "@/lib/forms/schedule";
@@ -12,7 +13,7 @@ import type { AnnouncementCategory, Prisma } from "@/prisma/generated/prisma/cli
 type Ctx = { params: Promise<{ id: string }> };
 
 export const GET = handle(async (_req: Request, ctx: Ctx) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireAnyScope("forms:read", "forms:manage");
   const { id } = await ctx.params;
 
   const form = await prisma.form.findUnique({
@@ -25,7 +26,7 @@ export const GET = handle(async (_req: Request, ctx: Ctx) => {
 });
 
 export const PATCH = handle(async (req: Request, ctx: Ctx) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireScope("forms:manage");
   const { id } = await ctx.params;
   const body = await readJson(req);
 

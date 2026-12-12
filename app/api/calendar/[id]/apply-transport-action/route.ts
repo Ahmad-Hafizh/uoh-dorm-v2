@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
-import { badRequest, handle, notFound, requireRole } from "@/lib/server/http";
+import { badRequest, handle, notFound } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import { formatDateOnlyUtc } from "@/lib/server/schedules";
 import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import {
@@ -30,7 +31,7 @@ const applyTransportActionSchema = z.object({
  * ADMIN only (403 for STAFF/STUDENT).
  */
 export const POST = handle(async (req: Request, { params }: Ctx) => {
-  const session = await requireRole("ADMIN");
+  const session = await requireScope("transport:manage");
   const { id } = await params;
 
   let bodyInput: z.infer<typeof applyTransportActionSchema> = { autoFillNotice: true };

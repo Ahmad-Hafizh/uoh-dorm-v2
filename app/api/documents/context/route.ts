@@ -1,19 +1,35 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { forbidden, handle, notFound, requireSession } from "@/lib/server/http";
-import { canManageDocuments } from "@/lib/server/documents-rbac";
+import { canReadDocuments } from "@/lib/server/documents-rbac";
+import { isStaffViewRequested } from "@/lib/server/rbac";
 import { toStudentVaultDocDto } from "@/lib/server/documents";
 
 /**
  * GET /api/documents/context — Returns student identity/vault context, residency classification,
  * 12-month completed ticket count, and active academic programs for the Syu'un Thullab service hub.
- * Students always get their own context; STAFF/ADMIN may pass `?studentId=...`.
+ * Students always get their own context; STAFF/ADMIN (or Hybrid in `?view=staff`) with `documents:read` may pass `?studentId=...`.
  */
 export const GET = handle(async (req: Request) => {
   const session = await requireSession();
-  const isStaff = canManageDocuments(session.user);
   const url = new URL(req.url);
   const requestedStudentId = url.searchParams.get("studentId")?.trim() || null;
+  const wantsStaff =
+    session.user.role !== "STUDENT" ||
+    (url.searchParams.get("view") ?? "").toLowerCase() === "staff" ||
+    Boolean(requestedStudentId && requestedStudentId !== session.user.id);
+
+  const isStaff = wantsStaff
+    ? isStaffViewRequested(req, session.user, [
+        "documents:read",
+        "documents:process",
+        "documents:export",
+      ]) || canReadDocuments(session.user)
+    : false;
+
+  if (wantsStaff && !canReadDocuments(session.user)) {
+    throw forbidden("You do not have access to this student's context");
+  }
 
   if (!isStaff && requestedStudentId && requestedStudentId !== session.user.id) {
     throw forbidden("You do not have access to this student's context");

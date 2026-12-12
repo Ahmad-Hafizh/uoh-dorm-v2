@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/prisma/generated/prisma/client";
-import { badRequest, handle, requireRole } from "@/lib/server/http";
+import { badRequest, handle } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import { ensureDefaultTransportSetup } from "@/lib/server/transport-config";
 import { resolveTargetTerm } from "@/lib/server/exams";
@@ -20,7 +21,7 @@ import {
  * ADMIN & STAFF only.
  */
 export const POST = handle(async (req: Request) => {
-  const session = await requireRole("ADMIN", "STAFF");
+  const session = await requireScope("transport:manage");
 
   const ct = (req.headers.get("content-type") ?? "").toLowerCase();
   if (!ct.includes("multipart/form-data")) {

@@ -7,6 +7,8 @@ import {
   toStudentVaultDocDto,
 } from "@/lib/server/documents";
 import { getProfileEditPolicy } from "@/lib/server/profile-edit-policy";
+import { hasAnyScope } from "@/lib/rbac-shared";
+import { assertNotSelfAction, isStaffViewRequested } from "@/lib/server/rbac";
 
 const CORE_MANAGED_CODES = new Set(["PASSPORT", "RESIDENCY", "UNIVERSITY_CARD"]);
 
@@ -17,7 +19,10 @@ const CORE_MANAGED_CODES = new Set(["PASSPORT", "RESIDENCY", "UNIVERSITY_CARD"])
  */
 export const GET = handle(async (req: Request) => {
   const session = await requireSession();
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const isStaff = isStaffViewRequested(req, session.user, [
+    "documents:read",
+    "students:read_sensitive",
+  ]);
   const url = new URL(req.url);
   const requestedStudentId = isStaff ? url.searchParams.get("studentId")?.trim() || null : null;
   if (requestedStudentId && requestedStudentId !== session.user.id) {
@@ -51,25 +56,41 @@ export const GET = handle(async (req: Request) => {
 /** POST /api/student-documents — add a custom or catalog document to the student's vault. */
 export const POST = handle(async (req: Request) => {
   const session = await requireSession();
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
-  if (!isStaff && !(await getProfileEditPolicy()).allowDocumentsUpload) {
+  const body = await readJson(req);
+  const parsed = createStudentDocSchema.parse(body);
+  const bodyStudentId =
+    typeof body.studentId === "string" && body.studentId.trim() ? body.studentId.trim() : null;
+  const viewStaff = (new URL(req.url).searchParams.get("view") ?? "").toLowerCase() === "staff";
+  const isStaffAction =
+    session.user.role !== "STUDENT" ||
+    viewStaff ||
+    Boolean(bodyStudentId && bodyStudentId !== session.user.id);
+
+  if (isStaffAction && !hasAnyScope(session.user, ["documents:process", "students:manage"])) {
+    throw forbidden("Insufficient permissions");
+  }
+
+  if (!isStaffAction && !(await getProfileEditPolicy()).allowDocumentsUpload) {
     throw forbidden("Document uploads are currently locked by administration");
   }
 
-  const body = await readJson(req);
-  const parsed = createStudentDocSchema.parse(body);
   const targetStudentId =
-    isStaff && typeof body.studentId === "string" && body.studentId.trim()
-      ? body.studentId.trim()
-      : session.user.id;
+    isStaffAction && bodyStudentId ? bodyStudentId : session.user.id;
 
-  if (isStaff && targetStudentId !== session.user.id) {
+  if (isStaffAction) {
+    const selfBlocked = assertNotSelfAction(session.user, targetStudentId);
+    if (selfBlocked) return selfBlocked;
+  }
+
+  if (isStaffAction && targetStudentId !== session.user.id) {
     const targetStudent = await prisma.student.findFirst({
       where: { userId: targetStudentId, user: { role: "STUDENT" } },
       select: { userId: true },
     });
     if (!targetStudent) throw notFound("Student not found");
   }
+
+  const isStaff = isStaffAction;
 
   let allowMultiple = true;
   if (parsed.documentTypeId) {

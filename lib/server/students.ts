@@ -706,7 +706,17 @@ export async function parseUpdateStudent(
 // ─── Output ─────────────────────────────────────────────────────────────────
 
 export const studentInclude = {
-  user: { select: { id: true, email: true, name: true, universityId: true } },
+  user: {
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      universityId: true,
+      staffScopes: true,
+      staffPreset: true,
+      staffTitle: true,
+    },
+  },
   program: { select: { id: true, nameEn: true, nameAr: true } },
   documents: {
     where: { isCurrent: true },
@@ -721,7 +731,10 @@ type StudentDocumentWithType = StudentDocument & {
 };
 
 type StudentWithRelations = Student & {
-  user: Pick<User, "id" | "email" | "name" | "universityId">;
+  user: Pick<
+    User,
+    "id" | "email" | "name" | "universityId" | "staffScopes" | "staffPreset" | "staffTitle"
+  >;
   program: Pick<Program, "id" | "nameEn" | "nameAr"> | null;
   documents: StudentDocumentWithType[];
 };
@@ -729,9 +742,15 @@ type StudentWithRelations = Student & {
 const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
 
 /** Response shape: camelCase plus the snake_case / legacy names the pages read. */
-export function toStudentDto(s: StudentWithRelations) {
+export function toStudentDto(
+  s: StudentWithRelations,
+  opts: { includeSensitive?: boolean } = {},
+) {
+  const includeSensitive = opts.includeSensitive ?? true;
   const doc = (code: CoreDocumentCode) =>
-    s.documents.find((d) => d.isCurrent && d.documentType?.code === code);
+    includeSensitive
+      ? s.documents.find((d) => d.isCurrent && d.documentType?.code === code)
+      : undefined;
   const passport = doc("PASSPORT");
   const residency = doc("RESIDENCY");
   const photo = doc("PHOTO")?.fileUrl ?? null;
@@ -741,6 +760,7 @@ export function toStudentDto(s: StudentWithRelations) {
   const residencyNumber = residency?.number ?? null;
   const residencyType = residencyNumber ? residencyTypeOf(residencyNumber) : null;
   const programName = s.program?.nameEn ?? null;
+  const staffScopes = s.user.staffScopes ?? [];
 
   return {
     id: s.userId,
@@ -792,22 +812,24 @@ export function toStudentDto(s: StudentWithRelations) {
     residencyType,
     residency_type: residencyType,
 
-    documents: s.documents.map((d) => ({
-      id: d.id,
-      type: d.documentType?.code ?? null,
-      documentTypeId: d.documentTypeId,
-      nameEn: d.documentType?.nameEn ?? d.customName,
-      nameAr: d.documentType?.nameAr ?? d.customName,
-      customName: d.customName,
-      source: d.source,
-      fileId: d.fileId,
-      fileUrl: d.fileUrl,
-      number: d.number,
-      issuedAt: day(d.issuedAt),
-      expiresAt: day(d.expiresAt),
-      issuedBy: d.issuedBy,
-      updatedAt: d.updatedAt.toISOString(),
-    })),
+    documents: includeSensitive
+      ? s.documents.map((d) => ({
+          id: d.id,
+          type: d.documentType?.code ?? null,
+          documentTypeId: d.documentTypeId,
+          nameEn: d.documentType?.nameEn ?? d.customName,
+          nameAr: d.documentType?.nameAr ?? d.customName,
+          customName: d.customName,
+          source: d.source,
+          fileId: d.fileId,
+          fileUrl: d.fileUrl,
+          number: d.number,
+          issuedAt: day(d.issuedAt),
+          expiresAt: day(d.expiresAt),
+          issuedBy: d.issuedBy,
+          updatedAt: d.updatedAt.toISOString(),
+        }))
+      : [],
     // File URLs. The *_file_id names are legacy aliases the pages still read; they hold the URL.
     passportFileUrl: passport?.fileUrl ?? null,
     passport_file_url: passport?.fileUrl ?? null,
@@ -828,7 +850,10 @@ export function toStudentDto(s: StudentWithRelations) {
     university_card_issue_date: day(universityCard?.issuedAt),
     universityCardExpiry: day(universityCard?.expiresAt),
     university_card_expiry: day(universityCard?.expiresAt),
-    adminNotes: s.adminNotes,
+    adminNotes: includeSensitive ? s.adminNotes : null,
+    isStaffAssistant: staffScopes.length > 0,
+    staffPreset: s.user.staffPreset ?? null,
+    staffTitle: s.user.staffTitle ?? null,
 
     created_at: s.createdAt.toISOString(),
     updated_at: s.updatedAt.toISOString(),

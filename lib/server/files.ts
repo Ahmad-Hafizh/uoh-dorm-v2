@@ -1,8 +1,9 @@
 import prisma from "@/lib/prisma";
 import type { Session } from "@/lib/auth";
-import { notFound } from "@/lib/server/http";
+import { forbidden, notFound } from "@/lib/server/http";
 import { getStorage } from "@/lib/server/storage";
 import type { FileRecord } from "@/prisma/generated/prisma/client";
+import { hasAnyScope, hasAnyStaffAccess, isAdminRole } from "@/lib/rbac-shared";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 export const MAX_PDF_FILE_BYTES = Math.floor(4.5 * 1024 * 1024); // 4.5 MB Netlify-safe PDF cap
@@ -94,16 +95,19 @@ export function detectAllowedMime(buf: Buffer): string | null {
 }
 
 /**
- * Loads a FileRecord and enforces IDOR access control:
- * - ADMIN / STAFF can access all files.
- * - STUDENT can access only files they uploaded, files linked to their own StudentDocument or
- *   DocumentRequest (including official result PDFs), or public letterhead/logo assets.
+ * Loads a FileRecord and enforces strict scope-aware IDOR access control:
+ * - ADMIN can access all files.
+ * - Any user can access files they uploaded, public letterhead/logo assets, or announcement attachments.
+ * - Students can access files linked to their own StudentDocument, DocumentRequest, Complaint,
+ *   non-internal ComplaintMessage, Permission, StudentSchedule, or FormSubmission.
+ * - Staff / Hybrid Students can ONLY access another user's file if it is linked to a module
+ *   covered by their granted `staffScopes`. Orphan/unlinked files are denied (403) for non-owners.
  */
 export async function requireAccessibleFile(id: string, session: Session): Promise<FileRecord> {
   const file = await prisma.fileRecord.findUnique({ where: { id } });
   if (!file) throw notFound("File not found");
 
-  if (session.user.role === "ADMIN" || session.user.role === "STAFF") {
+  if (isAdminRole(session.user)) {
     return file;
   }
   if (file.uploadedById === session.user.id) {
@@ -113,74 +117,136 @@ export async function requireAccessibleFile(id: string, session: Session): Promi
     return file;
   }
 
+  const announcementFile = await prisma.announcement.findFirst({
+    where: { attachmentFileIds: { has: file.id } },
+    select: { id: true },
+  });
+  if (announcementFile) {
+    return file;
+  }
+
+  const canReadDocFiles = hasAnyScope(session.user, [
+    "documents:read",
+    "documents:process",
+    "documents:export",
+    "students:read_sensitive",
+  ]);
+  const canReadComplaintFiles = hasAnyScope(session.user, [
+    "complaints:read",
+    "complaints:manage",
+  ]);
+  const canReadPermissionFiles = hasAnyScope(session.user, [
+    "permissions:read",
+    "permissions:approve",
+  ]);
+  const canReadFormFiles = hasAnyScope(session.user, ["forms:read", "forms:manage"]);
+  const canReadTransportFiles = hasAnyScope(session.user, [
+    "transport:read",
+    "transport:manage",
+  ]);
+
   const [
-    ownedDoc,
-    ownedRequest,
-    announcementFile,
-    ownedComplaint,
-    ownedComplaintMsg,
-    ownedPerm,
-    ownedSchedule,
+    docMatch,
+    requestMatch,
+    dynamicReqMatch,
+    complaintMatch,
+    complaintMsgMatch,
+    permMatch,
+    scheduleMatch,
+    formMatch,
   ] = await Promise.all([
     prisma.studentDocument.findFirst({
       where: {
-        studentId: session.user.id,
+        ...(canReadDocFiles ? {} : { studentId: session.user.id }),
         OR: [{ fileId: file.id }, { fileUrl: file.id }],
       },
       select: { id: true },
     }),
     prisma.documentRequest.findFirst({
       where: {
-        studentId: session.user.id,
+        ...(canReadDocFiles ? {} : { studentId: session.user.id }),
         OR: [{ resultFileId: file.id }, { attachmentFileIds: { has: file.id } }],
       },
       select: { id: true },
     }),
-    prisma.announcement.findFirst({
-      where: { attachmentFileIds: { has: file.id } },
-      select: { id: true },
-    }),
+    canReadDocFiles
+      ? prisma.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "document_request"
+          WHERE "dynamicData"::text LIKE ${`%${file.id}%`}
+          LIMIT 1
+        `
+      : prisma.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "document_request"
+          WHERE "studentId" = ${session.user.id}
+            AND "dynamicData"::text LIKE ${`%${file.id}%`}
+          LIMIT 1
+        `,
     prisma.complaint.findFirst({
       where: {
-        studentId: session.user.id,
+        ...(canReadComplaintFiles ? {} : { studentId: session.user.id }),
         attachments: { has: file.id },
       },
       select: { id: true },
     }),
     prisma.complaintMessage.findFirst({
       where: {
-        isInternalNote: false,
         attachments: { has: file.id },
-        complaint: { studentId: session.user.id },
+        ...(canReadComplaintFiles
+          ? {
+              OR: [
+                { isInternalNote: false },
+                { complaint: { studentId: { not: session.user.id } } },
+              ],
+            }
+          : {
+              isInternalNote: false,
+              complaint: { studentId: session.user.id },
+            }),
       },
       select: { id: true },
     }),
     prisma.permission.findFirst({
       where: {
-        studentId: session.user.id,
+        ...(canReadPermissionFiles ? {} : { studentId: session.user.id }),
         ticketAttachmentId: file.id,
       },
       select: { id: true },
     }),
     prisma.studentSchedule.findFirst({
       where: {
-        studentId: session.user.id,
+        ...(canReadTransportFiles ? {} : { studentId: session.user.id }),
         sourceFileId: file.id,
       },
       select: { id: true },
     }),
+    canReadFormFiles
+      ? prisma.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "form_submission"
+          WHERE "answers"::text LIKE ${`%${file.id}%`}
+          LIMIT 1
+        `
+      : prisma.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "form_submission"
+          WHERE "studentId" = ${session.user.id}
+            AND "answers"::text LIKE ${`%${file.id}%`}
+          LIMIT 1
+        `,
   ]);
 
   if (
-    !ownedDoc &&
-    !ownedRequest &&
-    !announcementFile &&
-    !ownedComplaint &&
-    !ownedComplaintMsg &&
-    !ownedPerm &&
-    !ownedSchedule
+    !docMatch &&
+    !requestMatch &&
+    dynamicReqMatch.length === 0 &&
+    !complaintMatch &&
+    !complaintMsgMatch &&
+    !permMatch &&
+    !scheduleMatch &&
+    formMatch.length === 0
   ) {
-    // Return uniform 404 to avoid leaking whether an arbitrary FileRecord ID exists.
+    if (hasAnyStaffAccess(session.user)) {
+      throw forbidden("Forbidden");
+    }
+    // Return uniform 404 to avoid leaking whether an arbitrary FileRecord ID exists to students.
     throw notFound("File not found");
   }
   return file;

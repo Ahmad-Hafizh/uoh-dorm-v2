@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { handle, readJson, requireRole, requireSession } from "@/lib/server/http";
+import { hasAnyScope } from "@/lib/rbac-shared";
 import { createCategorySchema, toCategoryDto } from "@/lib/server/complaints";
 
 /** GET /api/complaint-categories — Staff/Admin see all; Students see active only. */
 export const GET = handle(async () => {
   const session = await requireSession();
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const isStaff = hasAnyScope(session.user, ["complaints:read", "complaints:manage"]);
 
   const categories = await prisma.complaintCategory.findMany({
     where: isStaff ? undefined : { isActive: true },

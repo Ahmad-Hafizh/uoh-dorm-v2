@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { badRequest, forbidden, handle, notFound, readJson, requireSession } from "@/lib/server/http";
+import { hasAnyScope, hasScope } from "@/lib/rbac-shared";
+import { assertNotSelfAction } from "@/lib/server/rbac";
 import { removeFileIfUnreferenced } from "@/lib/server/files";
 import {
   assertTicketAttachmentAllowed,
@@ -25,14 +27,14 @@ const permissionInclude = {
 /** GET /api/permissions/[id] — Single leave permission (IDOR-protected). */
 export const GET = handle(async (_req: Request, { params }: Ctx) => {
   const session = await requireSession();
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const canRead = hasAnyScope(session.user, ["permissions:read", "permissions:approve"]);
   const { id } = await params;
 
   const perm = await prisma.permission.findUnique({
     where: { id },
     include: permissionInclude,
   });
-  if (!perm || (!isStaff && perm.studentId !== session.user.id)) {
+  if (!perm || (!canRead && perm.studentId !== session.user.id)) {
     throw notFound("Permission not found");
   }
 
@@ -53,18 +55,33 @@ export const GET = handle(async (_req: Request, { params }: Ctx) => {
  */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   const session = await requireSession();
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const canApprove = hasScope(session.user, "permissions:approve");
   const { id } = await params;
 
   const existing = await prisma.permission.findUnique({ where: { id } });
+  const isOwner = existing?.studentId === session.user.id;
   // Uniform 404 prevents cross-student permission ID enumeration.
-  if (!existing || (!isStaff && existing.studentId !== session.user.id)) {
+  if (!existing || (!canApprove && !isOwner)) {
     throw notFound("Permission not found");
   }
 
   const rawBody = await readJson(req);
+  const viewStaff = (new URL(req.url).searchParams.get("view") ?? "").toLowerCase() === "staff";
+  const rawStatus = typeof rawBody.status === "string" ? rawBody.status.toUpperCase() : "";
+  const isStaffOnlyField =
+    "admin_note" in rawBody || "require_geofence" in rawBody || "student_id" in rawBody;
+  const isStaffOnlyStatus = rawStatus === "APPROVED" || rawStatus === "REJECTED";
+  const isStaffAction = !isOwner || viewStaff || isStaffOnlyField || isStaffOnlyStatus;
 
-  if (isStaff) {
+  if (isStaffAction) {
+    if (!canApprove) {
+      throw forbidden("Insufficient permissions to approve or modify permissions");
+    }
+    const selfBlocked = assertNotSelfAction(session.user, existing.studentId);
+    if (selfBlocked) return selfBlocked;
+  }
+
+  if (isStaffAction) {
     const parsed = staffUpdatePermissionSchema.parse(rawBody);
     const now = new Date();
     const updated = await prisma.permission.update({

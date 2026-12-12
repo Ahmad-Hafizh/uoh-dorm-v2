@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { handle, requireRole } from "@/lib/server/http";
+import { handle } from "@/lib/server/http";
+import { requireAnyScope } from "@/lib/server/rbac";
 import { parseTransportAnalyticsQuery } from "@/lib/schedule/analytics-validation";
 import { getTransportAnalytics } from "@/lib/server/transport-analytics";
 
@@ -8,7 +9,7 @@ import { getTransportAnalytics } from "@/lib/server/transport-analytics";
  * permission exclusions (DATE mode), weekly matrix, and compliance roster (ADMIN & STAFF only).
  */
 export const GET = handle(async (req: Request) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireAnyScope("transport:read", "transport:manage");
   const { searchParams } = new URL(req.url);
   const query = parseTransportAnalyticsQuery(searchParams);
   const data = await getTransportAnalytics(query);
