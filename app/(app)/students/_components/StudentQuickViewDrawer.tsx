@@ -23,6 +23,7 @@ import {
   Phone,
   ShieldAlert,
   StickyNote,
+  UserCheck,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { formatMinuteTo24h, type DailyScheduleSummary } from "@/lib/schedule/time";
@@ -324,6 +325,26 @@ export function StudentQuickViewDrawer({
           }
           dot
         />
+
+        {student.isStaffAssistant &&
+          (isAdmin ? (
+            <Link
+              href="/staff"
+              title={student.staffTitle || t("staff_assistant_badge")}
+              className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 type-badge font-semibold text-teal-800 hover:bg-teal-100 transition-colors"
+            >
+              <UserCheck className="h-3 w-3 shrink-0" />
+              <span>{student.staffTitle || t("staff_assistant_badge")}</span>
+            </Link>
+          ) : (
+            <span
+              title={student.staffTitle || t("staff_assistant_badge")}
+              className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 type-badge font-semibold text-teal-800"
+            >
+              <UserCheck className="h-3 w-3 shrink-0" />
+              <span>{student.staffTitle || t("staff_assistant_badge")}</span>
+            </span>
+          ))}
       </div>
     </>
   );

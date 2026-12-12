@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   ArrowDown,
   ArrowUp,
@@ -15,6 +16,7 @@ import {
   Plus,
   Search,
   Trash2,
+  UserCheck,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -533,12 +535,32 @@ export function StudentsWorkspace({ state }: { state: StudentsPageState }) {
                       <td className="w-full max-w-0 md:w-auto md:max-w-none ps-4 md:ps-3 pe-2 md:pe-3 py-3 align-middle">
                         <div className="min-w-0">
                           <div
-                            className={`font-semibold text-slate-900 leading-snug truncate ${
+                            className={`flex items-center gap-1.5 font-semibold text-slate-900 leading-snug ${
                               lang === "ar" ? "text-base sm:text-[15.5px]" : "type-body"
                             }`}
                             data-testid={`quick-view-trigger-${r.id}`}
                           >
-                            {primaryName}
+                            <span className="truncate">{primaryName}</span>
+                            {r.isStaffAssistant &&
+                              (isAdmin ? (
+                                <Link
+                                  href="/staff"
+                                  onClick={(e) => e.stopPropagation()}
+                                  title={r.staffTitle || t("staff_assistant_badge")}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-semibold leading-none text-teal-800 hover:bg-teal-100 transition-colors"
+                                >
+                                  <UserCheck className="h-2.5 w-2.5 shrink-0" />
+                                  <span>{t("staff_assistant_badge")}</span>
+                                </Link>
+                              ) : (
+                                <span
+                                  title={r.staffTitle || t("staff_assistant_badge")}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-semibold leading-none text-teal-800"
+                                >
+                                  <UserCheck className="h-2.5 w-2.5 shrink-0" />
+                                  <span>{t("staff_assistant_badge")}</span>
+                                </span>
+                              ))}
                           </div>
 
                           {/* Desktop sub-line: secondary bilingual name */}
