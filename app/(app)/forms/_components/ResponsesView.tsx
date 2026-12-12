@@ -17,10 +17,16 @@ import { FileThumb } from "@/components/shared/FilePreview";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
+import { FilterPopover } from "@/components/shared/FilterPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -41,6 +47,9 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   BarChart3,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Download,
   ExternalLink,
@@ -55,9 +64,15 @@ import {
 } from "lucide-react";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
+const PAGE_SIZE = 15;
 const emptySubscribe = () => () => {};
 const getIsClient = () => true;
 const getServerIsClient = () => false;
+
+const DATE_LOCALE: Record<string, string> = {
+  ar: "ar-SA-u-ca-gregory",
+  en: "en-US",
+};
 
 function truncateLabel(value: string, maxLen = 14) {
   if (!value) return "";
@@ -65,7 +80,8 @@ function truncateLabel(value: string, maxLen = 14) {
 }
 
 export function ResponsesView({ form }: { form: AdminFormDto }) {
-  const { t, lang } = useI18n();
+  const { t, lang, dir } = useI18n();
+  const isRtl = dir === "rtl";
   const { user } = useAuth();
   const isClient = useSyncExternalStore(emptySubscribe, getIsClient, getServerIsClient);
   const [rows, setRows] = useState<SubmissionDto[]>([]);
@@ -80,6 +96,12 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
   const [manualOpen, setManualOpen] = useState(false);
   const [resetTarget, setResetTarget] = useState<SubmissionDto | null>(null);
   const [resetting, setResetting] = useState(false);
+
+  const filterKey = `${query}|${filterFieldId}|${filterOption}`;
+  const [pagination, setPagination] = useState<{ key: string; page: number }>({
+    key: filterKey,
+    page: 1,
+  });
 
   const triggerReload = useCallback(() => {
     setLoading(true);
@@ -156,9 +178,23 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
     });
   }, [rows, query, filterFieldId, filterOption]);
 
-  const hasActiveFilters = Boolean(
-    query.trim() || (filterFieldId !== "ALL" && filterOption !== "ALL"),
-  );
+  const activePopoverFilterCount = filterFieldId !== "ALL" && filterOption !== "ALL" ? 1 : 0;
+  const hasActiveFilters = Boolean(query.trim() || activePopoverFilterCount > 0);
+
+  const currentPage = pagination.key === filterKey ? pagination.page : 1;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIdx = filtered.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
+  const endIdx = Math.min(safePage * PAGE_SIZE, filtered.length);
+  const pageRows = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  const setPage = (updater: number | ((prev: number) => number)) => {
+    setPagination((prev) => {
+      const base = prev.key === filterKey ? prev.page : 1;
+      const next = typeof updater === "function" ? updater(base) : updater;
+      return { key: filterKey, page: next };
+    });
+  };
 
   const summaries = useMemo(() => {
     return form.fields.map((f) => {
@@ -222,14 +258,15 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
     }
   };
 
+  const locale = DATE_LOCALE[lang] ?? "en-US";
   const printedOn = useMemo(() => {
     if (!isClient) return "";
-    return new Date().toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US", {
+    return new Date().toLocaleDateString(locale, {
       year: "numeric",
       month: "short",
       day: "numeric",
     });
-  }, [isClient, lang]);
+  }, [isClient, locale]);
 
   useEffect(() => {
     const styleEl = document.createElement("style");
@@ -255,7 +292,11 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
       : resetTarget.studentName
     : "";
 
-  const totalColumns = 7 + form.fields.length + (form.useLocation ? 2 : 0);
+  const totalColumns = 6 + form.fields.length + (form.useLocation ? 1 : 0);
+  const countBadgeLabel =
+    form.maxResponses != null
+      ? `${rows.length} / ${form.maxResponses} ${t("responses_count")}`
+      : `${rows.length} ${t("responses_count")}`;
 
   return (
     <>
@@ -273,52 +314,73 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
         />
       </div>
 
-      <div className="mx-auto max-w-[1400px] space-y-5 print:hidden">
+      <div className="w-full space-y-5 print:hidden">
         <PageHeader
           backHref="/forms"
           backLabel={t("form_back_to_forms")}
           title={form.title}
-          subtitle={
-            <span className="tabular-nums">
-              <span dir="ltr">{rows.length}</span> {t("responses_count")}
-            </span>
-          }
+          meta={<StatusBadge tone="success" label={countBadgeLabel} dot />}
           actions={
             <>
-              <Button type="button" variant="pillPrimary" onClick={() => setManualOpen(true)}>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="pillSecondary"
+                    className="gap-1.5"
+                    data-testid="form-export-menu-btn"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>{t("form_export")}</span>
+                    <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align={isRtl ? "start" : "end"} className="w-48">
+                  <DropdownMenuItem
+                    onClick={handlePrintReport}
+                    className="gap-2 cursor-pointer type-action"
+                    data-testid="print-form-report-btn"
+                  >
+                    <Printer className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                    <span>{t("print_save_pdf")}</span>
+                  </DropdownMenuItem>
+                  {rows.length > 0 && (
+                    <>
+                      <DropdownMenuItem asChild className="cursor-pointer">
+                        <a
+                          href={exportXlsxUrl}
+                          download
+                          className="flex items-center gap-2 type-action text-emerald-700"
+                          data-testid="export-form-xlsx-btn"
+                        >
+                          <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+                          <span>{t("export_xlsx")}</span>
+                        </a>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild className="cursor-pointer">
+                        <a
+                          href={exportCsvUrl}
+                          download
+                          className="flex items-center gap-2 type-action"
+                        >
+                          <Download className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                          <span>{t("export_csv")}</span>
+                        </a>
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              <Button
+                type="button"
+                variant="pillPrimary"
+                onClick={() => setManualOpen(true)}
+                className="gap-1.5"
+              >
                 <Plus className="h-3.5 w-3.5" />
                 <span>{t("form_manual_entry")}</span>
               </Button>
-              <Button
-                type="button"
-                variant="pillSecondary"
-                onClick={handlePrintReport}
-                data-testid="print-form-report-btn"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                <span>{t("print_save_pdf")}</span>
-              </Button>
-              {rows.length > 0 && (
-                <>
-                  <Button
-                    asChild
-                    variant="pillSecondary"
-                    className="border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
-                    data-testid="export-form-xlsx-btn"
-                  >
-                    <a href={exportXlsxUrl} download>
-                      <FileSpreadsheet className="h-3.5 w-3.5" />
-                      <span>{t("export_xlsx")}</span>
-                    </a>
-                  </Button>
-                  <Button asChild variant="pillSecondary">
-                    <a href={exportCsvUrl} download>
-                      <Download className="h-3.5 w-3.5" />
-                      <span>{t("export_csv")}</span>
-                    </a>
-                  </Button>
-                </>
-              )}
             </>
           }
         />
@@ -328,7 +390,7 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
         ) : (
           <Tabs defaultValue="table" className="space-y-4">
             <TabsList variant="pill">
-              <TabsTrigger value="table">
+              <TabsTrigger value="table" className="gap-1.5">
                 <ListFilter className="h-3.5 w-3.5" />
                 <span>
                   {t("responses_table")} (
@@ -339,12 +401,12 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
                 </span>
               </TabsTrigger>
               {form.fields.length > 0 && (
-                <TabsTrigger value="summary">
+                <TabsTrigger value="summary" className="gap-1.5">
                   <BarChart3 className="h-3.5 w-3.5" />
                   <span>{t("responses_summary")}</span>
                 </TabsTrigger>
               )}
-              <TabsTrigger value="not_responded" data-testid="tab-not-responded">
+              <TabsTrigger value="not_responded" className="gap-1.5" data-testid="tab-not-responded">
                 <UserX className="h-3.5 w-3.5" />
                 <span>
                   {t("not_responded")} (
@@ -357,122 +419,125 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
             </TabsList>
 
             <TabsContent value="table" className="space-y-4">
-              {/* Search & Question/Option Filter Toolbar */}
-              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-                <div className="relative w-full sm:w-64 sm:flex-1 sm:max-w-md">
-                  <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <Input
-                    type="search"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder={t("search_responses")}
-                    className="rounded-full border-slate-200 bg-white ps-9 shadow-control"
-                  />
+              {/* Unified v2.1 Workspace Card: Toolbar + Table + Pagination */}
+              <div className="rounded-card border border-border bg-white shadow-card overflow-hidden">
+                {/* Single-row Toolbar inside card */}
+                <div className="flex items-center gap-2.5 sm:gap-3 border-b border-slate-100 p-4 sm:px-5 sm:py-4">
+                  <div className="relative flex-1 min-w-0 sm:max-w-sm">
+                    <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <Input
+                      type="search"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder={t("search_responses")}
+                      className="w-full rounded-full border-transparent bg-slate-100/80 ps-9 pe-9 shadow-none focus-visible:border-slate-200 focus-visible:bg-white"
+                    />
+                    {query && (
+                      <button
+                        type="button"
+                        onClick={() => setQuery("")}
+                        aria-label={t("clear_filters")}
+                        className="absolute end-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {choiceFields.length > 0 && (
+                    <div className="shrink-0 sm:ms-auto">
+                      <FilterPopover
+                        activeCount={activePopoverFilterCount}
+                        onReset={() => {
+                          setFilterFieldId("ALL");
+                          setFilterOption("ALL");
+                        }}
+                        testId="responses-filter-popover"
+                      >
+                        <div className="space-y-1.5">
+                          <label className="type-label font-medium text-slate-600 block">
+                            {t("filter_by_question")}
+                          </label>
+                          <Select
+                            value={filterFieldId}
+                            onValueChange={(val) => {
+                              setFilterFieldId(val);
+                              setFilterOption("ALL");
+                            }}
+                          >
+                            <SelectTrigger className="w-full">
+                              <SelectValue placeholder={t("filter_by_question")} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="ALL">{t("all_questions")}</SelectItem>
+                              {choiceFields.map((f) => (
+                                <SelectItem key={f.id} value={f.id}>
+                                  {f.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        {activeFilterField && (
+                          <div className="space-y-1.5">
+                            <label className="type-label font-medium text-slate-600 block">
+                              {t("filter_by_option")}
+                            </label>
+                            <Select value={filterOption} onValueChange={setFilterOption}>
+                              <SelectTrigger className="w-full">
+                                <SelectValue placeholder={t("filter_by_option")} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="ALL">{t("all_options")}</SelectItem>
+                                {(activeFilterField.options ?? []).map((opt) => (
+                                  <SelectItem key={opt} value={opt}>
+                                    {opt}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        )}
+                      </FilterPopover>
+                    </div>
+                  )}
                 </div>
 
-                {choiceFields.length > 0 && (
-                  <>
-                    <Select
-                      value={filterFieldId}
-                      onValueChange={(val) => {
-                        setFilterFieldId(val);
-                        setFilterOption("ALL");
-                      }}
-                    >
-                      <SelectTrigger className="w-full rounded-full border-slate-200 bg-white shadow-control sm:w-[180px]">
-                        <SelectValue placeholder={t("filter_by_question")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="ALL">{t("all_questions")}</SelectItem>
-                        {choiceFields.map((f) => (
-                          <SelectItem key={f.id} value={f.id}>
-                            {f.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-
-                    {activeFilterField && (
-                      <Select value={filterOption} onValueChange={setFilterOption}>
-                        <SelectTrigger className="w-full rounded-full border-slate-200 bg-white shadow-control sm:w-[180px]">
-                          <SelectValue placeholder={t("filter_by_option")} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="ALL">{t("all_options")}</SelectItem>
-                          {(activeFilterField.options ?? []).map((opt) => (
-                            <SelectItem key={opt} value={opt}>
-                              {opt}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    )}
-                  </>
-                )}
-
-                {hasActiveFilters && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      shape="pill"
-                      onClick={() => {
-                        setQuery("");
-                        setFilterFieldId("ALL");
-                        setFilterOption("ALL");
-                      }}
-                      className="gap-1 text-xs text-slate-600"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                      <span>{t("clear_filters")}</span>
-                    </Button>
-                    <span className="text-xs text-slate-500 tabular-nums">
-                      {t("showing_responses_count")
-                        .replace("{shown}", String(filtered.length))
-                        .replace("{total}", String(rows.length))}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <Card className="overflow-hidden">
-                <div className="max-h-[64dvh] overflow-y-auto">
-                  <Table className="min-w-[680px] tabular-nums">
+                {/* Responsive Table */}
+                <div className="overflow-x-auto">
+                  <Table className="min-w-[720px] tabular-nums">
                     <TableHeader>
-                      <TableRow>
-                        <TableHead className="sticky top-0 z-[1] w-12 bg-slate-50">#</TableHead>
-                        <TableHead className="sticky top-0 z-[1] bg-slate-50">
+                      <TableRow className="bg-slate-50/80 hover:bg-slate-50/80">
+                        <TableHead className="ps-5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                           {t("university_id")}
                         </TableHead>
-                        <TableHead className="sticky top-0 z-[1] bg-slate-50">
+                        <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                           {t("full_name")}
                         </TableHead>
-                        <TableHead className="sticky top-0 z-[1] bg-slate-50">
-                          {t("phone")}
-                        </TableHead>
-                        <TableHead className="sticky top-0 z-[1] bg-slate-50">
+                        <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                           {t("room")}
                         </TableHead>
+                        <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                          {t("phone")}
+                        </TableHead>
                         {form.fields.map((f) => (
-                          <TableHead key={f.id} className="sticky top-0 z-[1] bg-slate-50">
+                          <TableHead
+                            key={f.id}
+                            className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                          >
                             {f.label}
                           </TableHead>
                         ))}
                         {form.useLocation && (
-                          <>
-                            <TableHead className="sticky top-0 z-[1] bg-slate-50">
-                              {t("form_coordinates")}
-                            </TableHead>
-                            <TableHead className="sticky top-0 z-[1] bg-slate-50">
-                              {t("form_accuracy")}
-                            </TableHead>
-                          </>
+                          <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                            {t("form_location_short")}
+                          </TableHead>
                         )}
-                        <TableHead className="sticky top-0 z-[1] bg-slate-50">
+                        <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                           {t("submitted_at")}
                         </TableHead>
-                        <TableHead className="sticky top-0 z-[1] bg-slate-50 text-end">
+                        <TableHead className="pe-5 text-end text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                           {t("actions")}
                         </TableHead>
                       </TableRow>
@@ -487,9 +552,9 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
                               aria-busy="true"
                               aria-label={t("loading")}
                             >
-                              <Skeleton className="h-9 w-full rounded-lg" />
-                              <Skeleton className="h-9 w-full rounded-lg" />
-                              <Skeleton className="h-9 w-full rounded-lg" />
+                              <Skeleton className="h-10 w-full rounded-xl" />
+                              <Skeleton className="h-10 w-full rounded-xl" />
+                              <Skeleton className="h-10 w-full rounded-xl" />
                             </div>
                           </TableCell>
                         </TableRow>
@@ -500,63 +565,79 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
                               compact
                               icon={ClipboardList}
                               title={hasActiveFilters ? t("no_matching_responses") : t("no_data")}
+                              action={
+                                hasActiveFilters ? (
+                                  <Button
+                                    type="button"
+                                    variant="pillSecondary"
+                                    size="sm"
+                                    onClick={() => {
+                                      setQuery("");
+                                      setFilterFieldId("ALL");
+                                      setFilterOption("ALL");
+                                    }}
+                                  >
+                                    {t("clear_filters")}
+                                  </Button>
+                                ) : undefined
+                              }
                             />
                           </TableCell>
                         </TableRow>
                       ) : (
-                        filtered.map((r, idx) => (
-                          <TableRow key={r.id}>
-                            <TableCell className="whitespace-nowrap text-slate-500">
-                              <span className="inline-flex items-center gap-2">
-                                <span>{filtered.length - idx}</span>
-                                {r.isManual && (
+                        pageRows.map((r) => (
+                          <TableRow key={r.id} className="hover:bg-slate-50/70">
+                            <TableCell
+                              dir="ltr"
+                              className="ps-5 whitespace-nowrap font-mono text-[13px] font-semibold text-slate-900"
+                            >
+                              <div className="flex items-center gap-2">
+                                <span>{r.universityId}</span>
+                                {r.isManual && !form.useLocation && (
                                   <span title={r.addedBy ?? undefined}>
                                     <StatusBadge tone="info" label={t("form_manual_badge")} />
                                   </span>
                                 )}
-                              </span>
-                            </TableCell>
-                            <TableCell
-                              dir="ltr"
-                              className="whitespace-nowrap font-mono font-semibold text-slate-900"
-                            >
-                              {r.universityId}
+                              </div>
                             </TableCell>
                             <TableCell className="whitespace-nowrap">
-                              <div className="font-medium text-slate-900">
+                              <div className="text-[13px] font-semibold text-slate-900">
                                 {lang === "ar" && r.studentArabicName
                                   ? r.studentArabicName
                                   : r.studentName}
                               </div>
                               {lang === "ar" && r.studentArabicName ? (
-                                <div className="text-[11px] text-slate-500">{r.studentName}</div>
+                                <div className="text-xs text-slate-500">{r.studentName}</div>
                               ) : r.studentArabicName ? (
-                                <div className="text-[11px] text-slate-500">
+                                <div className="text-[14px] font-medium text-slate-500">
                                   {r.studentArabicName}
                                 </div>
                               ) : null}
                             </TableCell>
+                            <TableCell className="whitespace-nowrap text-[13px] font-medium text-slate-700">
+                              {r.studentRoom || "—"}
+                            </TableCell>
                             <TableCell
                               dir="ltr"
-                              className="whitespace-nowrap font-mono text-slate-700"
+                              className="whitespace-nowrap font-mono text-xs text-slate-600"
                             >
                               {r.studentPhone || "—"}
-                            </TableCell>
-                            <TableCell className="whitespace-nowrap text-slate-700">
-                              {r.studentRoom || "—"}
                             </TableCell>
                             {form.fields.map((f) => {
                               const raw = r.answers[f.id];
                               const strVal = typeof raw === "string" ? raw : "";
                               const display = Array.isArray(raw) ? raw.join(", ") : strVal || "—";
+                              const isChoiceAns = hasChoices(f.type) && display !== "—";
                               return (
                                 <TableCell
                                   key={f.id}
-                                  className="max-w-[260px] truncate whitespace-nowrap text-slate-700"
+                                  className="max-w-[240px] truncate whitespace-nowrap text-slate-700"
                                   title={f.type === "file" ? undefined : display}
                                 >
                                   {f.type === "file" && strVal ? (
                                     <FileThumb fileId={strVal} label={f.label} />
+                                  ) : isChoiceAns ? (
+                                    <StatusBadge tone="neutral" label={display} />
                                   ) : (
                                     display
                                   )}
@@ -564,50 +645,52 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
                               );
                             })}
                             {form.useLocation && (
-                              <>
-                                <TableCell dir="ltr" className="whitespace-nowrap font-mono">
-                                  {r.latitude !== null && r.longitude !== null ? (
-                                    <a
-                                      href={`https://www.openstreetmap.org/?mlat=${r.latitude}&mlon=${r.longitude}#map=19/${r.latitude}/${r.longitude}`}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="inline-flex items-center gap-1 text-primary hover:underline"
-                                    >
-                                      <span>
-                                        {r.latitude.toFixed(5)}, {r.longitude.toFixed(5)}
-                                      </span>
-                                      <ExternalLink className="h-3 w-3 rtl-flip" />
-                                    </a>
-                                  ) : (
-                                    "—"
-                                  )}
-                                </TableCell>
-                                <TableCell
-                                  dir="ltr"
-                                  className="whitespace-nowrap text-slate-700 tabular-nums"
-                                >
-                                  {r.accuracy !== null
-                                    ? `±${Math.round(r.accuracy)} ${t("form_meter_unit")}`
-                                    : "—"}
-                                </TableCell>
-                              </>
+                              <TableCell className="whitespace-nowrap">
+                                {r.isManual ? (
+                                  <span title={r.addedBy ?? undefined}>
+                                    <StatusBadge tone="info" label={t("form_manual_badge")} />
+                                  </span>
+                                ) : r.latitude !== null && r.longitude !== null ? (
+                                  <a
+                                    href={`https://www.openstreetmap.org/?mlat=${r.latitude}&mlon=${r.longitude}#map=19/${r.latitude}/${r.longitude}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    dir="ltr"
+                                    className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100/70 transition-colors tabular-nums"
+                                    title={`${r.latitude.toFixed(5)}, ${r.longitude.toFixed(5)}`}
+                                  >
+                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                    <span>
+                                      {r.accuracy !== null
+                                        ? `±${Math.round(r.accuracy)}${t("form_meter_unit")}`
+                                        : `${r.latitude.toFixed(3)}, ${r.longitude.toFixed(3)}`}
+                                    </span>
+                                    <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                                  </a>
+                                ) : (
+                                  <span className="text-slate-400">—</span>
+                                )}
+                              </TableCell>
                             )}
                             <TableCell
                               dir="ltr"
-                              className="whitespace-nowrap text-slate-500 tabular-nums"
+                              className="whitespace-nowrap text-xs text-slate-500 tabular-nums"
                             >
-                              {new Date(r.submittedAt).toLocaleString(
-                                lang === "ar" ? "ar-SA" : "en-US",
-                              )}
+                              {new Date(r.submittedAt).toLocaleString(locale, {
+                                month: "short",
+                                day: "numeric",
+                                hour: "numeric",
+                                minute: "2-digit",
+                              })}
                             </TableCell>
-                            <TableCell className="whitespace-nowrap text-end">
+                            <TableCell className="pe-5 whitespace-nowrap text-end">
                               <Button
                                 type="button"
                                 size="icon"
                                 variant="ghost"
                                 shape="pill"
                                 onClick={() => setResetTarget(r)}
-                                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                                className="h-8 w-8 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
                                 aria-label={t("reset_response")}
                                 title={t("reset_response")}
                                 data-testid={`reset-response-${r.id}`}
@@ -621,18 +704,64 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
                     </TableBody>
                   </Table>
                 </div>
-              </Card>
+
+                {/* Pagination Footer */}
+                {!loading && filtered.length > 0 && (
+                  <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-4 py-3.5 sm:px-5">
+                    <span className="type-meta text-slate-500 tabular-nums">
+                      {t("doc_showing_range")
+                        .replace("{start}", String(startIdx))
+                        .replace("{end}", String(endIdx))
+                        .replace("{total}", String(filtered.length))}
+                    </span>
+
+                    {totalPages > 1 && (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={safePage <= 1}
+                          onClick={() => setPage((p) => Math.max(1, p - 1))}
+                          aria-label={t("previous")}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-40"
+                        >
+                          <ChevronLeft className="h-3.5 w-3.5 rtl-flip" />
+                        </button>
+                        <span
+                          dir="ltr"
+                          className="inline-flex h-8 min-w-8 items-center justify-center rounded-full bg-primary px-2.5 type-badge font-semibold text-white tabular-nums"
+                        >
+                          {safePage} / {totalPages}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={safePage >= totalPages}
+                          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                          aria-label={t("next")}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-40"
+                        >
+                          <ChevronRight className="h-3.5 w-3.5 rtl-flip" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </TabsContent>
 
             {form.fields.length > 0 && (
               <TabsContent value="summary" className="space-y-4">
                 {rows.length === 0 ? (
-                  <EmptyState icon={BarChart3} title={t("no_data")} />
+                  <div className="rounded-card border border-border bg-white p-6 shadow-card">
+                    <EmptyState icon={BarChart3} title={t("no_data")} />
+                  </div>
                 ) : (
                   summaries.map((s, idx) => (
-                    <Card key={s.field.id} className="space-y-4 p-4 sm:p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-                        <h2 className="text-sm font-semibold text-slate-900">
+                    <section
+                      key={s.field.id}
+                      className="space-y-4 rounded-card border border-border bg-white p-4 sm:p-5 shadow-card"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                        <h2 className="type-body font-bold text-slate-900">
                           <span className="me-1.5 text-slate-400 tabular-nums">{idx + 1}.</span>
                           {s.field.label}
                         </h2>
@@ -640,8 +769,33 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
                       </div>
 
                       {s.isChoice ? (
-                        <div className="space-y-4">
-                          <div className="h-48 w-full min-w-0" dir="ltr">
+                        <div className="space-y-5">
+                          <div className="space-y-3">
+                            {s.chartData.map((item, i) => (
+                              <div key={item.name} className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2 text-xs sm:text-[13px]">
+                                  <span className="font-semibold text-slate-900">{item.name}</span>
+                                  <span
+                                    dir="ltr"
+                                    className="shrink-0 font-semibold text-slate-500 tabular-nums"
+                                  >
+                                    {item.count} ({item.percent}%)
+                                  </span>
+                                </div>
+                                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                                  <div
+                                    className="h-full rounded-full transition-all"
+                                    style={{
+                                      width: `${item.percent}%`,
+                                      backgroundColor: CHART_COLORS[i % CHART_COLORS.length],
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="h-44 w-full min-w-0 border-t border-slate-100 pt-3" dir="ltr">
                             <ResponsiveContainer width="100%" height="100%">
                               <BarChart
                                 data={s.chartData}
@@ -656,7 +810,7 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
                                 <YAxis
                                   dataKey="name"
                                   type="category"
-                                  width={88}
+                                  width={96}
                                   tickFormatter={(v) => truncateLabel(String(v))}
                                   tick={{ fontSize: 11, fill: "#334155" }}
                                 />
@@ -679,37 +833,16 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
                               </BarChart>
                             </ResponsiveContainer>
                           </div>
-                          <div className="space-y-2.5 border-t border-slate-100 pt-3">
-                            {s.chartData.map((item, i) => (
-                              <div key={item.name} className="space-y-1">
-                                <div className="flex items-center justify-between gap-2 text-xs">
-                                  <span className="font-medium text-slate-900">{item.name}</span>
-                                  <span dir="ltr" className="shrink-0 text-slate-500 tabular-nums">
-                                    {item.count} ({item.percent}%)
-                                  </span>
-                                </div>
-                                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                                  <div
-                                    className="h-full rounded-full"
-                                    style={{
-                                      width: `${item.percent}%`,
-                                      backgroundColor: CHART_COLORS[i % CHART_COLORS.length],
-                                    }}
-                                  />
-                                </div>
-                              </div>
-                            ))}
-                          </div>
                         </div>
                       ) : (
-                        <div className="max-h-48 space-y-1.5 divide-y divide-slate-100 overflow-y-auto">
+                        <div className="max-h-56 divide-y divide-slate-100 overflow-y-auto">
                           {s.entries.length === 0 ? (
                             <p className="text-xs text-slate-500">{t("no_data")}</p>
                           ) : (
                             s.entries.map((entry, i) => (
                               <div
                                 key={i}
-                                className="flex items-center justify-between gap-3 pt-1.5 text-xs"
+                                className="flex items-center justify-between gap-3 py-2 text-xs"
                               >
                                 <span className="text-slate-500">
                                   {entry.user}{" "}
@@ -717,7 +850,7 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
                                     ({entry.uid})
                                   </span>
                                 </span>
-                                <span className="text-end text-slate-900">
+                                <span className="text-end font-medium text-slate-900">
                                   {s.field.type === "file" && typeof entry.val === "string" ? (
                                     <FileThumb fileId={entry.val} label={s.field.label} />
                                   ) : Array.isArray(entry.val) ? (
@@ -731,7 +864,7 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
                           )}
                         </div>
                       )}
-                    </Card>
+                    </section>
                   ))
                 )}
               </TabsContent>

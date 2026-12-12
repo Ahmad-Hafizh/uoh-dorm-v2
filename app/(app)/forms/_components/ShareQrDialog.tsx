@@ -77,7 +77,7 @@ export function ShareQrDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-[440px] overflow-x-hidden rounded-2xl p-5 sm:p-6">
+        <DialogContent className="sm:max-w-[440px] overflow-x-hidden rounded-card p-5 sm:p-6">
           <div className="flex w-full min-w-0 flex-col gap-4">
             <DialogHeader className="min-w-0 px-8 text-center sm:text-center">
               <DialogTitle className="leading-snug text-slate-900">
@@ -184,12 +184,16 @@ export function ShareQrDialog({
                 <span className="truncate">{t("form_share_native")}</span>
               </Button>
             </div>
+
+            <p className="m-0 text-center text-[11px] text-slate-400">
+              {t("form_share_helper")}
+            </p>
           </div>
         </DialogContent>
       </Dialog>
 
       <Dialog open={fullscreen && Boolean(qr)} onOpenChange={setFullscreen}>
-        <DialogContent className="max-w-2xl overflow-x-hidden rounded-2xl p-5 sm:p-8 text-center">
+        <DialogContent className="max-w-2xl overflow-x-hidden rounded-card p-5 sm:p-8 text-center">
           <div className="flex w-full min-w-0 flex-col items-center gap-4">
             <DialogHeader className="w-full min-w-0 items-center space-y-2 px-8 text-center sm:text-center">
               <div className="flex items-center justify-center gap-2.5">

@@ -65,3 +65,20 @@ export function checkPosition(
   }
   return { ok: false, reason: "outside", ...facts };
 }
+
+/**
+ * Redacts/coarsens reported distance for public responses so nearby students still see helpful
+ * guidance while remote callers cannot trilaterate the hidden check-in coordinates.
+ */
+export function publicGeoFacts(
+  geo: { distance: number; accuracy: number },
+  radius: number,
+): { distance?: number; accuracy: number } {
+  if (geo.distance <= radius + 300) {
+    return {
+      distance: geo.distance <= 5 ? geo.distance : Math.round(geo.distance / 10) * 10,
+      accuracy: geo.accuracy,
+    };
+  }
+  return { accuracy: geo.accuracy };
+}

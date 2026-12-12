@@ -9,10 +9,13 @@ import { toast } from "sonner";
 import { CategoryType, Announcement, NewAnnouncementForm } from "./types";
 import { EMPTY_FORM } from "./constants";
 
+export type AnnouncementScopeFilter = "all" | "pinned" | "forms" | "urgent" | "unread";
+export type AnnouncementSortOrder = "newest" | "oldest";
+
 const CATEGORY_BADGE_MAP: Record<string, { tone: StatusTone; key: string }> = {
   URGENT: { tone: "destructive", key: "cat_urgent" },
-  TRANSPORT: { tone: "warning", key: "cat_transport" },
-  IMMIGRATION: { tone: "info", key: "cat_immigration" },
+  TRANSPORT: { tone: "info", key: "cat_transport" },
+  IMMIGRATION: { tone: "warning", key: "cat_immigration" },
   EVENT: { tone: "success", key: "cat_event" },
   GENERAL: { tone: "neutral", key: "cat_general" },
 };
@@ -23,7 +26,6 @@ export function useAnnouncementsPage() {
   const { markRead, refresh: refreshNotifications } = useNotifications();
   const isStaff = !!user && (user.role === "admin" || user.role === "staff");
   const [rows, setRows] = useState<Announcement[]>([]);
-  // true once the first load settled; until then pages show skeletons
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
@@ -42,11 +44,12 @@ export function useAnnouncementsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Announcement | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [activeAnnouncement, setActiveAnnouncement] = useState<Announcement | null>(null);
-  // Search & Filter state
+
+  // Search, Filter & Sort state
   const [search, setSearch] = useState("");
-  const [tabFilter, setTabFilter] = useState<"all" | "pinned" | "forms" | "urgent">("all");
+  const [tabFilter, setTabFilter] = useState<AnnouncementScopeFilter>("all");
   const [selectedCategory, setSelectedCategory] = useState<CategoryType | "ALL">("ALL");
-  const [expandedCards, setExpandedCards] = useState<Set<string>>(new Set());
+  const [sortOrder, setSortOrder] = useState<AnnouncementSortOrder>("newest");
 
   const load = useCallback(async () => {
     try {
@@ -106,23 +109,14 @@ export function useAnnouncementsPage() {
     void markSeen(a);
   };
 
-  const toggleExpand = (id: string) => {
-    setExpandedCards((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  };
-
   const togglePin = async (a: Announcement) => {
     setPinningId(a.id);
     try {
       await api.patch(`/announcements/${a.id}`, { pinned: !a.pinned });
       toast.success(!a.pinned ? t("pinned_success") : t("unpinned_success"));
+      setActiveAnnouncement((prev) =>
+        prev?.id === a.id ? { ...prev, pinned: !a.pinned } : prev,
+      );
       await load();
     } catch (e) {
       toast.error(formatApiError(axios.isAxiosError(e) ? e.response?.data?.detail : undefined));
@@ -168,8 +162,7 @@ export function useAnnouncementsPage() {
     setOpen(true);
   };
 
-  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const submitForm = async () => {
     setSaving(true);
     try {
       if (editingId) {
@@ -190,12 +183,20 @@ export function useAnnouncementsPage() {
     }
   };
 
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await submitForm();
+  };
+
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
       await api.delete(`/announcements/${deleteTarget.id}`);
       toast.success(t("ann_deleted_toast"));
+      if (activeAnnouncement?.id === deleteTarget.id) {
+        setActiveAnnouncement(null);
+      }
       setDeleteTarget(null);
       await load();
     } catch (e) {
@@ -206,27 +207,47 @@ export function useAnnouncementsPage() {
   };
 
   const filteredRows = useMemo(() => {
-    return rows.filter((a) => {
-      // 1. Tab filter
+    const list = rows.filter((a) => {
       if (tabFilter === "pinned" && !a.pinned) return false;
       if (tabFilter === "forms" && !a.form_id) return false;
       if (tabFilter === "urgent" && a.category !== "URGENT") return false;
+      if (tabFilter === "unread" && a.has_seen !== false) return false;
 
-      // 2. Category Dropdown filter
       if (selectedCategory !== "ALL" && a.category !== selectedCategory) return false;
 
-      // 3. Search query filter
       if (search.trim()) {
         const q = search.trim().toLowerCase();
         const matchEn =
           a.title_en?.toLowerCase().includes(q) || a.body_en?.toLowerCase().includes(q);
         const matchAr =
           a.title_ar?.toLowerCase().includes(q) || a.body_ar?.toLowerCase().includes(q);
-        if (!matchEn && !matchAr) return false;
+        const matchAuthor = a.author_name?.toLowerCase().includes(q);
+        if (!matchEn && !matchAr && !matchAuthor) return false;
       }
       return true;
     });
-  }, [rows, tabFilter, selectedCategory, search]);
+
+    return [...list].sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      const ta = new Date(a.created_at).getTime();
+      const tb = new Date(b.created_at).getTime();
+      return sortOrder === "newest" ? tb - ta : ta - tb;
+    });
+  }, [rows, tabFilter, selectedCategory, search, sortOrder]);
+
+  const activeFilterCount =
+    (selectedCategory !== "ALL" ? 1 : 0) + (tabFilter !== "all" ? 1 : 0);
+
+  const resetFilters = () => {
+    setSelectedCategory("ALL");
+    setTabFilter("all");
+  };
+
+  const clearAllFilters = () => {
+    setSearch("");
+    setSelectedCategory("ALL");
+    setTabFilter("all");
+  };
 
   const removeAttachment = (fileId: string) => {
     setForm((prev) => ({
@@ -237,7 +258,7 @@ export function useAnnouncementsPage() {
 
   const renderCategoryBadge = (category: string) => {
     const config = CATEGORY_BADGE_MAP[category] || CATEGORY_BADGE_MAP.GENERAL;
-    return <StatusBadge tone={config.tone} label={t(config.key)} />;
+    return <StatusBadge tone={config.tone} label={t(config.key)} dot />;
   };
 
   return {
@@ -274,15 +295,18 @@ export function useAnnouncementsPage() {
     setTabFilter,
     selectedCategory,
     setSelectedCategory,
-    expandedCards,
-    setExpandedCards,
+    sortOrder,
+    setSortOrder,
+    activeFilterCount,
+    resetFilters,
+    clearAllFilters,
     load,
-    toggleExpand,
     togglePin,
     handleAcknowledge,
     openNew,
     openEdit,
     submit,
+    submitForm,
     filteredRows,
     removeAttachment,
     renderCategoryBadge,

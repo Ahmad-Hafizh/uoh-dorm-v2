@@ -8,7 +8,7 @@ const staffRole = z
   .pipe(z.enum(["ADMIN", "STAFF"]));
 
 export const createStaffSchema = z.object({
-  email: z.email(),
+  email: z.string().trim().toLowerCase().pipe(z.email()),
   password: z.string().min(8, "must be at least 8 characters").max(128, "must be at most 128 characters"),
   name: z.string().trim().min(1).max(120),
   role: staffRole.default("STAFF"),

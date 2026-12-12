@@ -89,8 +89,9 @@ export function TicketConversation({ state }: { state: TicketDetailModalState })
         )}
 
         {ticket.messages?.map((msg) => {
-          const isMine = Boolean(user && msg.sender_id === user.id);
+          const isMine = Boolean(user && msg.sender_id && msg.sender_id === user.id);
           const isInternal = msg.is_internal_note;
+          const senderLabel = msg.sender_name || t("complaints_deleted_user");
 
           if (isInternal) {
             return (
@@ -107,7 +108,7 @@ export function TicketConversation({ state }: { state: TicketDetailModalState })
                   <div className="flex items-center justify-between gap-4 type-meta">
                     <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
                       <Lock className="h-3 w-3 shrink-0 text-amber-700" />
-                      <span>{msg.sender_name}</span>
+                      <span>{senderLabel}</span>
                     </span>
                     <span dir="ltr" className="text-amber-700/80 tabular-nums">
                       {new Date(msg.created_at).toLocaleTimeString([], {
@@ -153,7 +154,7 @@ export function TicketConversation({ state }: { state: TicketDetailModalState })
                   }`}
                 >
                   <span className={`font-semibold ${isMine ? "text-blue-50" : "text-slate-700"}`}>
-                    {msg.sender_name}
+                    {senderLabel}
                   </span>
                   <span dir="ltr" className="tabular-nums">
                     {new Date(msg.created_at).toLocaleTimeString([], {

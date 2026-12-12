@@ -61,13 +61,15 @@ export const POST = handle(async (req: Request) => {
 
   const rawKind = typeof form.get("kind") === "string" ? String(form.get("kind")) : "general";
   let kind = sanitizeKind(rawKind);
-  // Only staff/admin can tag uploads as public letterhead/logo or official request results.
+  // Only staff/admin can tag uploads as public assets (letterhead/logo/announcements) or official request results.
   if (
     session.user.role === "STUDENT" &&
     (kind === "letterhead" ||
       kind === "logo" ||
       kind === "request_result" ||
-      kind === "result-letter")
+      kind === "result-letter" ||
+      kind === "announcement" ||
+      kind === "announcements")
   ) {
     kind = "document";
   }

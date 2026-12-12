@@ -52,7 +52,7 @@ export function RequestAttachmentsFields({
           <FileUpload
             key={`${fid}-${idx}`}
             label=""
-            kind={`${kindPrefix}-${idx}`}
+            kind="request_attachment"
             value={fid}
             onChange={(newId: string | null) => {
               const arr = [...attachments];
@@ -64,7 +64,7 @@ export function RequestAttachmentsFields({
         ))}
         <FileUpload
           key={`${kindPrefix}-new-${attachments.length}`}
-          kind={`${kindPrefix}-new-${attachments.length}`}
+          kind="request_attachment"
           value={null}
           onChange={(id: string | null) => id && onAttachmentsChange([...attachments, id])}
           label={t("add_attachment")}

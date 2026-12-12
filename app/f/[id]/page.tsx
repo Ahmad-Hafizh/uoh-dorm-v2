@@ -25,13 +25,14 @@ import {
 } from "@/app/(app)/forms/_components/Illustrations";
 import { FormFieldRenderer } from "@/app/(app)/forms/_components/FormFieldRenderer";
 import { ErrorState } from "@/components/shared/ErrorState";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AlertTriangle, ArrowLeft, Loader2, Pencil } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Loader2, Lock, Pencil } from "lucide-react";
 
 type PublicForm = {
   id: string;
@@ -52,6 +53,8 @@ type PublicForm = {
     answers: Record<string, AnswerValue>;
     submittedAt: string;
   } | null;
+  myUniversityId: string | null;
+  lockedAnswers: Record<string, string>;
   fields: FormField[];
 };
 
@@ -83,7 +86,7 @@ function Stage({
   action?: React.ReactNode;
 }) {
   return (
-    <Card className="my-auto flex flex-col items-center gap-5 p-6 sm:p-8 text-center">
+    <Card className="my-auto flex flex-col items-center gap-5 rounded-card border-border bg-white p-6 sm:p-8 text-center shadow-card">
       <div className="flex w-full flex-col items-center gap-3.5">
         {art}
         {heading && (
@@ -115,7 +118,7 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
   const [locationError, setLocationError] = useState<
     "" | "outside" | "weakSignal" | "denied" | "gps"
   >("");
-  const [geoFacts, setGeoFacts] = useState<{ distance: number; accuracy: number } | null>(null);
+  const [geoFacts, setGeoFacts] = useState<{ distance?: number; accuracy: number } | null>(null);
 
   const [universityIdInput, setUniversityIdInput] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Record<string, AnswerValue>>({});
@@ -130,10 +133,18 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
   const submissionIdRef = useRef("");
 
   const prefilledUniversityId =
-    user && user.role === "student" && user.universityId
+    form?.myUniversityId ||
+    (user && user.role === "student" && user.universityId
       ? (formatUniversityId(user.universityId) ?? user.universityId)
-      : "";
-  const universityId = universityIdInput ?? prefilledUniversityId;
+      : "");
+  const isUniversityIdLocked = Boolean(
+    isEditingExisting || (user && user.role === "student" && prefilledUniversityId),
+  );
+  const universityId = isUniversityIdLocked
+    ? prefilledUniversityId
+    : (universityIdInput ?? prefilledUniversityId);
+
+  const lockedProfileAnswers = form?.lockedAnswers ?? {};
 
   const retryLoadForm = useCallback(() => {
     setLoading(true);
@@ -201,8 +212,11 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
           | undefined;
         if (data?.code === "outside" || data?.code === "weakSignal" || data?.code === "gps") {
           setLocationError(data.code);
-          if (typeof data.distance === "number" && typeof data.accuracy === "number") {
-            setGeoFacts({ distance: data.distance, accuracy: data.accuracy });
+          if (typeof data.accuracy === "number") {
+            setGeoFacts({
+              ...(typeof data.distance === "number" ? { distance: data.distance } : {}),
+              accuracy: data.accuracy,
+            });
           }
           return;
         }
@@ -220,7 +234,11 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
     setSubmitError("");
     setFieldProblem(null);
 
-    const cleaned = cleanSubmission(form.fields, { universityId, answers });
+    const mergedAnswers: Record<string, AnswerValue> = {
+      ...answers,
+      ...lockedProfileAnswers,
+    };
+    const cleaned = cleanSubmission(form.fields, { universityId, answers: mergedAnswers });
     if ("field" in cleaned) {
       setFieldProblem(cleaned);
       return;
@@ -289,8 +307,11 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
         const code = data?.code;
         if (code === "outside" || code === "weakSignal" || code === "gps") {
           setLocationError(code);
-          if (typeof data?.distance === "number" && typeof data?.accuracy === "number") {
-            setGeoFacts({ distance: data.distance, accuracy: data.accuracy });
+          if (typeof data?.accuracy === "number") {
+            setGeoFacts({
+              ...(typeof data.distance === "number" ? { distance: data.distance } : {}),
+              accuracy: data.accuracy,
+            });
           }
         } else if (code === "studentNotFound") {
           setSubmitError(t("form_student_not_found"));
@@ -366,14 +387,19 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
 
       <main className="mx-auto flex w-full max-w-[520px] flex-1 flex-col gap-4 px-4 sm:px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         {form && !loading && !notFoundErr && !loadError && (
-          <div className="text-center pt-1">
+          <div className="text-center pt-1 space-y-2">
             <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-slate-900 leading-tight [text-wrap:balance]">
               {form.title}
             </h1>
             {form.description && verified && !success && !locationError && (
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-500 whitespace-pre-wrap">
+              <p className="text-sm leading-relaxed text-slate-500 whitespace-pre-wrap">
                 {form.description}
               </p>
+            )}
+            {form.useLocation && verified && !success && !locationError && (
+              <div className="pt-0.5">
+                <StatusBadge tone="success" label={t("form_location_verified")} dot />
+              </div>
             )}
           </div>
         )}
@@ -467,15 +493,19 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
             extra={
               geoFacts && (
                 <div className="inline-flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 rounded-2xl border border-border-subtle bg-slate-50 px-4 py-2.5 text-xs text-slate-900 tabular-nums">
-                  <span>
-                    <span className="text-slate-500">{t("current_distance")}</span>{" "}
-                    <strong dir="ltr" className="inline-block tabular-nums">
-                      {geoFacts.distance} {t("form_meter_unit")}
-                    </strong>
-                  </span>
-                  <span className="text-slate-300" aria-hidden="true">
-                    |
-                  </span>
+                  {typeof geoFacts.distance === "number" && (
+                    <>
+                      <span>
+                        <span className="text-slate-500">{t("current_distance")}</span>{" "}
+                        <strong dir="ltr" className="inline-block tabular-nums">
+                          ~{geoFacts.distance} {t("form_meter_unit")}
+                        </strong>
+                      </span>
+                      <span className="text-slate-300" aria-hidden="true">
+                        |
+                      </span>
+                    </>
+                  )}
                   <span>
                     <span className="text-slate-500">{t("form_accuracy")}:</span>{" "}
                     <strong dir="ltr" className="inline-block tabular-nums">
@@ -539,7 +569,7 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
             }
           />
         ) : (
-          <Card className="p-5 sm:p-6">
+          <Card className="rounded-card border-border bg-white p-5 sm:p-6 shadow-card">
             <form onSubmit={handleSubmit} className="space-y-5">
               {isEditingExisting && (
                 <Alert
@@ -564,22 +594,35 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
 
               {/* University ID (built-in) */}
               <div className="grid gap-1.5">
-                <Label htmlFor="universityId" className="text-xs font-semibold text-slate-700">
-                  {t("university_id")} <span className="text-rose-600">*</span>
-                </Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="universityId" className="text-xs font-semibold text-slate-700">
+                    {t("university_id")} <span className="text-rose-600">*</span>
+                  </Label>
+                  {isUniversityIdLocked && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100/90 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                      <Lock className="h-2.5 w-2.5 shrink-0" />
+                      <span>{t("form_autofilled_locked")}</span>
+                    </span>
+                  )}
+                </div>
                 <Input
                   id="universityId"
                   dir="ltr"
                   required
-                  disabled={isEditingExisting}
+                  disabled={isUniversityIdLocked}
                   value={universityId}
                   onChange={(e) => {
+                    if (isUniversityIdLocked) return;
                     setUniversityIdInput(e.target.value);
                     if (fieldProblem?.field === "universityId") setFieldProblem(null);
                     if (submitError) setSubmitError("");
                   }}
                   placeholder={t("form_university_id_placeholder")}
-                  className="bg-white text-start font-mono tabular-nums"
+                  className={
+                    isUniversityIdLocked
+                      ? "bg-slate-50/90 text-start font-mono font-semibold text-slate-700 tabular-nums cursor-not-allowed opacity-100"
+                      : "bg-white text-start font-mono tabular-nums"
+                  }
                 />
                 {user && user.role === "student" && (
                   <p className="m-0 text-[11px] text-slate-500">{t("form_prefilled_notice")}</p>
@@ -594,23 +637,32 @@ function PublicFormInner({ params }: { params: Promise<{ id: string }> }) {
               </div>
 
               {/* Custom fields */}
-              {form.fields.map((f) => (
-                <FormFieldRenderer
-                  key={f.id}
-                  field={f}
-                  value={answers[f.id]}
-                  onChange={(val) => setAnswer(f.id, val)}
-                  idPrefix="field"
-                  error={fieldProblem?.field === f.id ? fieldProblem.problem : null}
-                  fileMode={user ? "upload" : "signin_required"}
-                />
-              ))}
+              {form.fields.map((f) => {
+                const isFieldLocked = Object.prototype.hasOwnProperty.call(
+                  lockedProfileAnswers,
+                  f.id,
+                );
+                return (
+                  <FormFieldRenderer
+                    key={f.id}
+                    field={f}
+                    value={isFieldLocked ? lockedProfileAnswers[f.id] : answers[f.id]}
+                    onChange={(val) => {
+                      if (!isFieldLocked) setAnswer(f.id, val);
+                    }}
+                    idPrefix="field"
+                    locked={isFieldLocked}
+                    error={fieldProblem?.field === f.id ? fieldProblem.problem : null}
+                    fileMode={user ? "upload" : "signin_required"}
+                  />
+                );
+              })}
 
               <Button
                 type="submit"
                 variant="pillPrimary"
                 disabled={submitting}
-                className="min-h-11 w-full rounded-full text-sm"
+                className="min-h-12 w-full rounded-full text-sm sm:text-[15px]"
               >
                 {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
                 <span>{isEditingExisting ? t("form_update_response") : t("submit")}</span>

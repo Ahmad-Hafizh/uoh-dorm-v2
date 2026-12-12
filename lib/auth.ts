@@ -98,16 +98,33 @@ export const auth = betterAuth({
         if (user?.mustChangePassword) {
           throw new APIError("FORBIDDEN", { message: "Password change required" });
         }
-        if (
-          ctx.path === "/update-user" &&
-          user?.role === "STUDENT" &&
-          body &&
-          (Object.hasOwn(body, "name") || Object.hasOwn(body, "image")) &&
-          !(await getProfileEditPolicy()).allowEnglishName
-        ) {
-          throw new APIError("FORBIDDEN", {
-            message: "Profile name can only be changed by staff",
-          });
+        if (ctx.path === "/update-user" && body) {
+          if (Object.hasOwn(body, "image")) {
+            throw new APIError("FORBIDDEN", {
+              message: "Profile image cannot be modified",
+            });
+          }
+          if (Object.hasOwn(body, "name")) {
+            if (
+              user?.role === "STUDENT" &&
+              !(await getProfileEditPolicy()).allowEnglishName
+            ) {
+              throw new APIError("FORBIDDEN", {
+                message: "Profile name can only be changed by staff",
+              });
+            }
+            const rawName = body.name;
+            if (
+              typeof rawName !== "string" ||
+              rawName.trim().length < 1 ||
+              rawName.trim().length > 120
+            ) {
+              throw new APIError("BAD_REQUEST", {
+                message: "Name must be between 1 and 120 characters",
+              });
+            }
+            body.name = rawName.trim();
+          }
         }
       }
     }),
