@@ -30,7 +30,17 @@ import {
 
 export function useStudentsPage() {
   const { t, lang } = useI18n();
-  const { user } = useAuth();
+  const { user, hasScope, hasAnyScope } = useAuth();
+  const roleUpper = user ? String(user.role).toUpperCase() : "";
+  const currentUserId = user && typeof user === "object" ? user.id : null;
+  const isAdmin = roleUpper === "ADMIN";
+  const isAdminOrStaff = hasScope("students:read_basic");
+  const canManageStudents = hasScope("students:manage");
+  const canExportStudents = hasScope("students:export");
+  const canReadSensitive = hasScope("students:read_sensitive");
+  const canViewSchedule = hasAnyScope(["transport:read", "transport:manage"]);
+  const canDormSettings = hasScope("settings:dorm_manage");
+  const canDelete = isAdmin;
   const [rows, setRows] = useState<Student[]>([]);
   // true once the first load attempt finished; until then pages show skeletons
   const [loaded, setLoaded] = useState(false);
@@ -643,11 +653,6 @@ export function useStudentsPage() {
     });
     return sortOrder === "asc" ? comparison : -comparison;
   });
-  const roleUpper = user ? String(user.role).toUpperCase() : "";
-  const isAdmin = roleUpper === "ADMIN";
-  const isAdminOrStaff = roleUpper === "ADMIN" || roleUpper === "STAFF";
-  const canDelete = isAdmin;
-
   const visibleIds = sorted.map((s) => s.id);
   const allVisibleSelected =
     visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
@@ -903,6 +908,12 @@ export function useStudentsPage() {
     sorted,
     isAdmin,
     isAdminOrStaff,
+    canManageStudents,
+    canExportStudents,
+    canReadSensitive,
+    canViewSchedule,
+    canDormSettings,
+    currentUserId,
     canDelete,
     selectedIds,
     allVisibleSelected,

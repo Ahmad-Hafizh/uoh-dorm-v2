@@ -184,7 +184,9 @@ export function TravelCensusTab() {
     async (preferredId?: string) => {
       setCampaignsError(null);
       try {
-        const res = await api.get<StaffTravelCampaign[]>("/travel-campaigns");
+        const res = await api.get<StaffTravelCampaign[]>("/travel-campaigns", {
+          params: { view: "staff" },
+        });
         const list = Array.isArray(res.data) ? res.data : [];
         setCampaigns(list);
         const nextId =
@@ -213,7 +215,9 @@ export function TravelCensusTab() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await api.get<StaffTravelCampaign[]>("/travel-campaigns");
+        const res = await api.get<StaffTravelCampaign[]>("/travel-campaigns", {
+          params: { view: "staff" },
+        });
         if (cancelled) return;
         const list = Array.isArray(res.data) ? res.data : [];
         setCampaigns(list);

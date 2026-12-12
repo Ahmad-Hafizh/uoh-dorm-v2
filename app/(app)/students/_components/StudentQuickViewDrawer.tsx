@@ -220,6 +220,9 @@ interface StudentQuickViewDrawerProps {
   onEdit: (student: Student) => void;
   onCopyPhone: (phone: string) => void;
   isAdmin?: boolean;
+  canManage?: boolean;
+  canReadSensitive?: boolean;
+  canViewSchedule?: boolean;
   onResetPassword?: (student: Student) => void;
 }
 
@@ -231,6 +234,9 @@ export function StudentQuickViewDrawer({
   onEdit,
   onCopyPhone,
   isAdmin = false,
+  canManage = true,
+  canReadSensitive = true,
+  canViewSchedule = true,
   onResetPassword,
 }: StudentQuickViewDrawerProps) {
   const { t, lang, dir } = useI18n();
@@ -503,7 +509,7 @@ export function StudentQuickViewDrawer({
           </div>
         </dl>
 
-        {student.adminNotes && (
+        {canReadSensitive && student.adminNotes && (
           <div className="pt-2 border-t border-slate-100 type-meta">
             <div className="text-slate-500 flex items-center gap-1 mb-1">
               <StickyNote className="h-3 w-3 opacity-70" />
@@ -517,7 +523,8 @@ export function StudentQuickViewDrawer({
       </section>
 
       {/* Identity & Documents */}
-      <section className="rounded-2xl border border-border-subtle bg-white p-4 shadow-control space-y-3.5">
+      {canReadSensitive && (
+        <section className="rounded-2xl border border-border-subtle bg-white p-4 shadow-control space-y-3.5">
         <h3 className="type-label font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
           <CreditCard className="h-3.5 w-3.5 text-primary" />
           <span>{t("identity_and_documents")}</span>
@@ -665,9 +672,10 @@ export function StudentQuickViewDrawer({
           </div>
         </div>
       </section>
+      )}
 
       {/* Class Schedule & Transport Summary */}
-      <StudentDrawerScheduleSection studentId={student.id} open={open} />
+      {canViewSchedule && <StudentDrawerScheduleSection studentId={student.id} open={open} />}
     </div>
   );
 
@@ -687,19 +695,21 @@ export function StudentQuickViewDrawer({
       ) : (
         <div className="hidden sm:block" />
       )}
-      <Button
-        type="button"
-        variant="pillPrimary"
-        className="w-full sm:w-auto gap-1.5"
-        onClick={() => {
-          onOpenChange(false);
-          onEdit(student);
-        }}
-        data-testid="drawer-edit-profile-btn"
-      >
-        <Pencil className="h-3.5 w-3.5" />
-        <span>{t("edit_profile")}</span>
-      </Button>
+      {canManage && (
+        <Button
+          type="button"
+          variant="pillPrimary"
+          className="w-full sm:w-auto gap-1.5"
+          onClick={() => {
+            onOpenChange(false);
+            onEdit(student);
+          }}
+          data-testid="drawer-edit-profile-btn"
+        >
+          <Pencil className="h-3.5 w-3.5" />
+          <span>{t("edit_profile")}</span>
+        </Button>
+      )}
     </div>
   );
 

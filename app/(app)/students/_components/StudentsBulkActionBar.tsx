@@ -29,6 +29,8 @@ export function StudentsBulkActionBar({ state }: { state: StudentsPageState }) {
   const {
     t,
     isAdminOrStaff,
+    canManageStudents,
+    canExportStudents,
     selectedIds,
     bulkUpdating,
     handleCopyWAGroupList,
@@ -58,29 +60,34 @@ export function StudentsBulkActionBar({ state }: { state: StudentsPageState }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          size="sm"
-          variant="pillSecondary"
-          onClick={handleCopyWAGroupList}
-          className="gap-1.5 border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
-          data-testid="bulk-copy-wa-list-btn"
-        >
-          <ClipboardList className="h-3.5 w-3.5" />
-          <span>{t("copy_wa_group_list")}</span>
-        </Button>
+        {canExportStudents && (
+          <>
+            <Button
+              size="sm"
+              variant="pillSecondary"
+              onClick={handleCopyWAGroupList}
+              className="gap-1.5 border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+              data-testid="bulk-copy-wa-list-btn"
+            >
+              <ClipboardList className="h-3.5 w-3.5" />
+              <span>{t("copy_wa_group_list")}</span>
+            </Button>
 
-        <Button
-          size="sm"
-          variant="pillSecondary"
-          onClick={handleCopySelectedPhones}
-          className="gap-1.5"
-          data-testid="bulk-copy-phones-btn"
-        >
-          <Phone className="h-3.5 w-3.5" />
-          <span>{t("copy_numbers")}</span>
-        </Button>
+            <Button
+              size="sm"
+              variant="pillSecondary"
+              onClick={handleCopySelectedPhones}
+              className="gap-1.5"
+              data-testid="bulk-copy-phones-btn"
+            >
+              <Phone className="h-3.5 w-3.5" />
+              <span>{t("copy_numbers")}</span>
+            </Button>
+          </>
+        )}
 
-        <DropdownMenu>
+        {canManageStudents && (
+          <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
               size="sm"
@@ -142,19 +149,22 @@ export function StudentsBulkActionBar({ state }: { state: StudentsPageState }) {
               <span className="h-2 w-2 rounded-full bg-amber-500 shrink-0" />
               <span>{t("status_on_leave")}</span>
             </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
 
-        <Button
-          size="sm"
-          variant="pillPrimary"
-          onClick={() => openPrintBuilder("selected")}
-          className="gap-1.5"
-          data-testid="print-selected-btn"
-        >
-          <Printer className="h-3.5 w-3.5" />
-          <span>{t("print_selected")}</span>
-        </Button>
+        {canExportStudents && (
+          <Button
+            size="sm"
+            variant="pillPrimary"
+            onClick={() => openPrintBuilder("selected")}
+            className="gap-1.5"
+            data-testid="print-selected-btn"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            <span>{t("print_selected")}</span>
+          </Button>
+        )}
 
         <Button
           size="sm"

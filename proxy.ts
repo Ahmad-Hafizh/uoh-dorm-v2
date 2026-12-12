@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCookieCache, getSessionCookie } from "better-auth/cookies";
+import { canAccessStaffRoute } from "@/lib/rbac-shared";
 
 /**
  * Optimistic route protection (replaces the client-side redirects in AuthGuard/GuestGuard).
@@ -16,21 +17,21 @@ const OPEN_ROUTES = ["/f"];
 // Accounts created with an initial password (students) are kept here until they change it.
 const CHANGE_PASSWORD = "/change-password";
 
-// Route prefix -> roles allowed (DB stores roles in UPPERCASE).
+// Staff-restricted route prefixes (guarded via `canAccessStaffRoute` from lib/rbac-shared.ts).
 // A trailing slash restricts subpaths only (e.g. "/forms/" guards /forms/new, /forms/[id], /forms/[id]/responses while allowing /forms).
-const ROLE_RESTRICTED: Record<string, string[]> = {
-  "/students": ["ADMIN", "STAFF"],
-  "/staff": ["ADMIN"],
-  "/forms/": ["ADMIN", "STAFF"],
-  "/transport": ["ADMIN", "STAFF"],
-};
+const RESTRICTED_PREFIXES = ["/students", "/staff", "/forms/", "/transport"];
 
 const matches = (pathname: string, route: string) =>
   route.endsWith("/")
     ? pathname.startsWith(route) && pathname.length > route.length
     : pathname === route || pathname.startsWith(`${route}/`);
 
-type ProxyUser = { id: string; role?: string | null; mustChangePassword?: boolean | null };
+type ProxyUser = {
+  id: string;
+  role?: string | null;
+  mustChangePassword?: boolean | null;
+  staffScopes?: string[] | null;
+};
 
 /**
  * Resolve the signed-in user. Reads Better Auth's signed cookie cache first (no network);
@@ -92,13 +93,11 @@ export async function proxy(request: NextRequest) {
   const user = await getUser(request);
   if (user?.mustChangePassword) return redirect(CHANGE_PASSWORD);
 
-  // Role-restricted pages: fail closed when the role is unknown.
-  const restricted = Object.keys(ROLE_RESTRICTED).find((r) =>
-    matches(pathname, r),
-  );
+  // Scope- and role-restricted pages: fail closed when user or required scope is missing.
+  const restricted = RESTRICTED_PREFIXES.find((r) => matches(pathname, r));
   if (restricted) {
     if (!user) return redirect("/login");
-    if (!ROLE_RESTRICTED[restricted].includes(user.role ?? "")) {
+    if (!canAccessStaffRoute(user, pathname)) {
       if (restricted === "/transport" && user.role === "STUDENT") {
         return redirect("/schedule");
       }

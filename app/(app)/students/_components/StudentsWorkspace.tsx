@@ -115,7 +115,10 @@ export function StudentsWorkspace({ state }: { state: StudentsPageState }) {
     setSortOrder,
     toggleSort,
     isAdmin,
-    isAdminOrStaff,
+    canManageStudents,
+    canExportStudents,
+    canReadSensitive,
+    currentUserId,
     canDelete,
     selectedIds,
     allVisibleSelected,
@@ -357,12 +360,12 @@ export function StudentsWorkspace({ state }: { state: StudentsPageState }) {
                 <Button type="button" variant="pillSecondary" onClick={clearAllFilters}>
                   {t("clear_filters")}
                 </Button>
-              ) : (
+              ) : canManageStudents ? (
                 <Button type="button" variant="pillPrimary" onClick={openNew} className="gap-1.5">
                   <Plus className="h-3.5 w-3.5" />
                   <span>{t("add_student")}</span>
                 </Button>
-              )
+              ) : undefined
             }
           />
         </div>
@@ -372,7 +375,7 @@ export function StudentsWorkspace({ state }: { state: StudentsPageState }) {
             <table className="w-full table-auto border-collapse">
               <thead className="border-b border-slate-100 bg-slate-50/70">
                 <tr>
-                  {isAdminOrStaff && (
+                  {(canManageStudents || canExportStudents) && (
                     <th className="hidden md:table-cell w-10 ps-4 pe-2 py-3 text-center">
                       <Checkbox
                         checked={
@@ -429,15 +432,17 @@ export function StudentsWorkspace({ state }: { state: StudentsPageState }) {
                       onSort={toggleSort}
                     />
                   </th>
-                  <th className="hidden md:table-cell px-3 py-3 text-start whitespace-nowrap">
-                    <DesktopSortButton
-                      label={t("students_col_identity_expiry")}
-                      field="residency_expiry"
-                      current={sortField}
-                      order={sortOrder}
-                      onSort={toggleSort}
-                    />
-                  </th>
+                  {canReadSensitive && (
+                    <th className="hidden md:table-cell px-3 py-3 text-start whitespace-nowrap">
+                      <DesktopSortButton
+                        label={t("students_col_identity_expiry")}
+                        field="residency_expiry"
+                        current={sortField}
+                        order={sortOrder}
+                        onSort={toggleSort}
+                      />
+                    </th>
+                  )}
                   <th className="px-2 md:px-3 py-3 text-start whitespace-nowrap">
                     <span className="md:hidden type-label font-semibold uppercase tracking-wide text-slate-500">
                       {t("status")}
@@ -503,7 +508,7 @@ export function StudentsWorkspace({ state }: { state: StudentsPageState }) {
                       }`}
                     >
                       {/* Desktop Selection Checkbox */}
-                      {isAdminOrStaff && (
+                      {(canManageStudents || canExportStudents) && (
                         <td
                           className="hidden md:table-cell w-10 ps-4 pe-2 py-3 text-center align-middle"
                           onClick={(e) => e.stopPropagation()}
@@ -577,30 +582,55 @@ export function StudentsWorkspace({ state }: { state: StudentsPageState }) {
                       {/* Col 3 (Desktop): Room / Residence (plain text, no badge outline) */}
                       <td
                         className="hidden md:table-cell px-3 py-3 align-middle whitespace-nowrap"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => openResidenceModal(r)}
-                          title={
-                            isInside
-                              ? r.room_number
-                                ? `${t("room")} ${roomLabel}`
-                                : t("change_residence_status")
-                              : r.address || t("change_residence_status")
+                        onClick={(e) => {
+                          if (canManageStudents && (isAdmin || r.id !== currentUserId)) {
+                            e.stopPropagation();
                           }
-                          className={`type-body font-medium transition-colors hover:text-primary ${
-                            isInside ? "text-slate-700" : "text-slate-500"
-                          }`}
-                        >
-                          {isInside && r.room_number ? (
-                            <span dir="ltr" className="inline-block font-mono tabular-nums">
-                              {roomLabel}
-                            </span>
-                          ) : (
-                            <span>{roomLabel}</span>
-                          )}
-                        </button>
+                        }}
+                      >
+                        {canManageStudents && (isAdmin || r.id !== currentUserId) ? (
+                          <button
+                            type="button"
+                            onClick={() => openResidenceModal(r)}
+                            title={
+                              isInside
+                                ? r.room_number
+                                  ? `${t("room")} ${roomLabel}`
+                                  : t("change_residence_status")
+                                : r.address || t("change_residence_status")
+                            }
+                            className={`type-body font-medium transition-colors hover:text-primary ${
+                              isInside ? "text-slate-700" : "text-slate-500"
+                            }`}
+                          >
+                            {isInside && r.room_number ? (
+                              <span dir="ltr" className="inline-block font-mono tabular-nums">
+                                {roomLabel}
+                              </span>
+                            ) : (
+                              <span>{roomLabel}</span>
+                            )}
+                          </button>
+                        ) : (
+                          <span
+                            title={
+                              canManageStudents && r.id === currentUserId
+                                ? t("self_action_forbidden")
+                                : undefined
+                            }
+                            className={`type-body font-medium ${
+                              isInside ? "text-slate-700" : "text-slate-500"
+                            }`}
+                          >
+                            {isInside && r.room_number ? (
+                              <span dir="ltr" className="inline-block font-mono tabular-nums">
+                                {roomLabel}
+                              </span>
+                            ) : (
+                              <span>{roomLabel}</span>
+                            )}
+                          </span>
+                        )}
                       </td>
 
                       {/* Col 4 (Desktop lg+): Nationality */}
@@ -609,94 +639,116 @@ export function StudentsWorkspace({ state }: { state: StudentsPageState }) {
                       </td>
 
                       {/* Col 5 (Desktop md+): Calm 2-Line Identity & Expiry */}
-                      <td className="hidden md:table-cell px-3 py-3 align-middle whitespace-nowrap">
-                        <div className="leading-snug">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              dir="ltr"
-                              className="inline-block font-mono tabular-nums text-[13px] font-medium text-slate-800"
-                            >
-                              {r.residency_number || "—"}
-                            </span>
-                            <span className="text-[11px] font-medium text-slate-400">
-                              {residencyType === "STUDENT_VISA"
-                                ? t("residency_student_visa")
-                                : t("residency_iqomah")}
-                            </span>
-                          </div>
-                          {residencyExpiryInfo.dateStr && (
-                            <div
-                              className="flex items-center gap-1.5 mt-0.5 type-meta"
-                              data-testid={`residency-expiry-badge-${r.id}`}
-                            >
+                      {canReadSensitive && (
+                        <td className="hidden md:table-cell px-3 py-3 align-middle whitespace-nowrap">
+                          <div className="leading-snug">
+                            <div className="flex items-center gap-1.5">
                               <span
                                 dir="ltr"
-                                className={`inline-block font-mono tabular-nums ${
-                                  isExpiredOrCritical
-                                    ? "font-semibold text-rose-600"
-                                    : isWarning
-                                      ? "font-semibold text-amber-700"
-                                      : "text-slate-500"
-                                }`}
+                                className="inline-block font-mono tabular-nums text-[13px] font-medium text-slate-800"
                               >
-                                {residencyExpiryInfo.dateStr}
+                                {r.residency_number || "—"}
                               </span>
-                              {(isExpiredOrCritical || isWarning) && residencyExpiryTooltip && (
+                              <span className="text-[11px] font-medium text-slate-400">
+                                {residencyType === "STUDENT_VISA"
+                                  ? t("residency_student_visa")
+                                  : t("residency_iqomah")}
+                              </span>
+                            </div>
+                            {residencyExpiryInfo.dateStr && (
+                              <div
+                                className="flex items-center gap-1.5 mt-0.5 type-meta"
+                                data-testid={`residency-expiry-badge-${r.id}`}
+                              >
                                 <span
-                                  className={`text-[11px] font-medium tabular-nums ${
-                                    isExpiredOrCritical ? "text-rose-600" : "text-amber-700"
+                                  dir="ltr"
+                                  className={`inline-block font-mono tabular-nums ${
+                                    isExpiredOrCritical
+                                      ? "font-semibold text-rose-600"
+                                      : isWarning
+                                        ? "font-semibold text-amber-700"
+                                        : "text-slate-500"
                                   }`}
                                 >
-                                  · {residencyExpiryTooltip}
+                                  {residencyExpiryInfo.dateStr}
                                 </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </td>
+                                {(isExpiredOrCritical || isWarning) && residencyExpiryTooltip && (
+                                  <span
+                                    className={`text-[11px] font-medium tabular-nums ${
+                                      isExpiredOrCritical ? "text-rose-600" : "text-amber-700"
+                                    }`}
+                                  >
+                                    · {residencyExpiryTooltip}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      )}
 
                       {/* Col 6 (Mobile + Desktop): Academic Status */}
                       <td
                         className="px-2 md:px-3 py-3 align-middle whitespace-nowrap"
-                        onClick={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          if (canManageStudents && (isAdmin || r.id !== currentUserId)) {
+                            e.stopPropagation();
+                          }
+                        }}
                       >
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <button
-                              type="button"
-                              title={t("change_academic_status")}
-                              aria-label={t("change_academic_status")}
-                              className="inline-flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            >
-                              <StatusBadge
-                                status={isOnLeave ? "on_leave" : "active"}
-                                label={isOnLeave ? t("status_on_leave") : t("status_active")}
-                                dot
-                                className="cursor-pointer transition-opacity hover:opacity-85"
-                              />
-                            </button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align={isRtl ? "end" : "start"}>
-                            <DropdownMenuLabel className="type-meta text-slate-500">
-                              {t("change_academic_status")}
-                            </DropdownMenuLabel>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              onClick={() => void updateAcademicStatus(r, "ACTIVE")}
-                              className="gap-2 cursor-pointer type-action"
-                            >
-                              <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
-                              <span>{t("status_active")}</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => void updateAcademicStatus(r, "ON_LEAVE")}
-                              className="gap-2 cursor-pointer type-action text-amber-700 focus:text-amber-700"
-                            >
-                              <span className="h-2 w-2 rounded-full bg-amber-500 shrink-0" />
-                              <span>{t("status_on_leave")}</span>
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        {canManageStudents && (isAdmin || r.id !== currentUserId) ? (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <button
+                                type="button"
+                                title={t("change_academic_status")}
+                                aria-label={t("change_academic_status")}
+                                className="inline-flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                <StatusBadge
+                                  status={isOnLeave ? "on_leave" : "active"}
+                                  label={isOnLeave ? t("status_on_leave") : t("status_active")}
+                                  dot
+                                  className="cursor-pointer transition-opacity hover:opacity-85"
+                                />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align={isRtl ? "end" : "start"}>
+                              <DropdownMenuLabel className="type-meta text-slate-500">
+                                {t("change_academic_status")}
+                              </DropdownMenuLabel>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onClick={() => void updateAcademicStatus(r, "ACTIVE")}
+                                className="gap-2 cursor-pointer type-action"
+                              >
+                                <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+                                <span>{t("status_active")}</span>
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => void updateAcademicStatus(r, "ON_LEAVE")}
+                                className="gap-2 cursor-pointer type-action text-amber-700 focus:text-amber-700"
+                              >
+                                <span className="h-2 w-2 rounded-full bg-amber-500 shrink-0" />
+                                <span>{t("status_on_leave")}</span>
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        ) : (
+                          <span
+                            title={
+                              canManageStudents && r.id === currentUserId
+                                ? t("self_action_forbidden")
+                                : undefined
+                            }
+                          >
+                            <StatusBadge
+                              status={isOnLeave ? "on_leave" : "active"}
+                              label={isOnLeave ? t("status_on_leave") : t("status_active")}
+                              dot
+                            />
+                          </span>
+                        )}
                       </td>
 
                       {/* Col 7 (Mobile + Desktop): Calm WhatsApp + More Menu (Desktop) / Chevron (Mobile) */}
@@ -742,21 +794,37 @@ export function StudentsWorkspace({ state }: { state: StudentsPageState }) {
                                 <Eye className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                                 <span>{t("view_quick_details")}</span>
                               </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => openEdit(r)}
-                                className="gap-2 cursor-pointer type-action"
-                                data-testid={`edit-${r.id}`}
-                              >
-                                <Pencil className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                                <span>{t("edit_profile")}</span>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => openResidenceModal(r)}
-                                className="gap-2 cursor-pointer type-action"
-                              >
-                                <Building2 className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                                <span>{t("change_residence_status")}</span>
-                              </DropdownMenuItem>
+                              {canManageStudents && (
+                                <>
+                                  <DropdownMenuItem
+                                    disabled={!isAdmin && r.id === currentUserId}
+                                    title={
+                                      !isAdmin && r.id === currentUserId
+                                        ? t("self_action_forbidden")
+                                        : undefined
+                                    }
+                                    onClick={() => openEdit(r)}
+                                    className="gap-2 cursor-pointer type-action"
+                                    data-testid={`edit-${r.id}`}
+                                  >
+                                    <Pencil className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                                    <span>{t("edit_profile")}</span>
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    disabled={!isAdmin && r.id === currentUserId}
+                                    title={
+                                      !isAdmin && r.id === currentUserId
+                                        ? t("self_action_forbidden")
+                                        : undefined
+                                    }
+                                    onClick={() => openResidenceModal(r)}
+                                    className="gap-2 cursor-pointer type-action"
+                                  >
+                                    <Building2 className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                                    <span>{t("change_residence_status")}</span>
+                                  </DropdownMenuItem>
+                                </>
+                              )}
 
                               {(isAdmin || canDelete) && <DropdownMenuSeparator />}
 

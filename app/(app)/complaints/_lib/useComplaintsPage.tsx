@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import { api, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
+import { useWorkspaceMode } from "@/context/WorkspaceModeContext";
 import { toast } from "sonner";
 import { ComplaintPriority, ComplaintCategory, Complaint, StaffUser } from "./types";
 
@@ -32,8 +33,11 @@ function todayRiyadhStr(): string {
 
 export function useComplaintsPage() {
   const { t, lang } = useI18n();
-  const { user } = useAuth();
-  const isStaff = !!user && (user.role === "admin" || user.role === "staff");
+  const { user, hasAnyScope, hasScope } = useAuth();
+  const { workspaceMode } = useWorkspaceMode();
+  const isStaff =
+    workspaceMode === "staff" && hasAnyScope(["complaints:read", "complaints:manage"]);
+  const canManageComplaints = workspaceMode === "staff" && hasScope("complaints:manage");
   const isAdmin = !!user && user.role === "admin";
   // Data states
   const [rows, setRows] = useState<Complaint[]>([]);
@@ -117,7 +121,9 @@ export function useComplaintsPage() {
       if (!silent) setLoading(true);
       try {
         const [{ data: cData }, { data: catData }] = await Promise.all([
-          api.get<Complaint[]>("/complaints"),
+          api.get<Complaint[]>("/complaints", {
+            params: isStaff ? { view: "staff" } : undefined,
+          }),
           api.get<ComplaintCategory[]>("/complaint-categories").catch(() => ({ data: [] })),
         ]);
         setRows(cData);
@@ -354,6 +360,7 @@ export function useComplaintsPage() {
     lang,
     user,
     isStaff,
+    canManageComplaints,
     isAdmin,
     rows,
     setRows,

@@ -18,6 +18,8 @@ export function TicketConversation({ state }: { state: TicketDetailModalState })
     attachment,
     setAttachment,
     isStaff,
+    canManageComplaints,
+    isSelfTicket,
     isInternalNote,
     setIsInternalNote,
     sending,
@@ -195,13 +197,13 @@ export function TicketConversation({ state }: { state: TicketDetailModalState })
       <form
         onSubmit={handleSendMessage}
         className={`mt-2 rounded-2xl border p-3 shadow-control transition-colors ${
-          isStaff && isInternalNote
+          canManageComplaints && !isSelfTicket && isInternalNote
             ? "border-amber-200 bg-amber-50/50"
             : "border-slate-200 bg-white"
         }`}
       >
-        {/* Mode Switcher: Public Reply | Internal Note (Staff/Admin Only) */}
-        {isStaff && (
+        {/* Mode Switcher: Public Reply | Internal Note (Staff/Admin with complaints:manage Only, non-self) */}
+        {canManageComplaints && !isSelfTicket && (
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <div
               role="tablist"

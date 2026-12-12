@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Loader2, Phone, Search } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { getCountryLabel } from "@/constants/countries";
 import { DashboardData } from "../_lib/adminDashboard";
 import { AdminDashboardState } from "../_lib/useAdminDashboard";
@@ -74,7 +75,31 @@ export function NeedsActionInboxCard({
     (data.complaints?.pending ?? 0) + (data.complaints?.in_progress ?? 0);
   const iqomahCount = iqomahList.length;
 
-  const [activeTab, setActiveTab] = useState<InboxTab>("permissions");
+  const { user, hasAnyScope, hasScope } = useAuth();
+  const currentUserId = user ? user.id : null;
+  const isAdmin = user ? user.role === "admin" : false;
+  const canApprovePerms = hasScope("permissions:approve");
+  const canProcessDocs = hasScope("documents:process");
+  const canManageComplaints = hasScope("complaints:manage");
+
+  const allowedSet = useMemo(
+    () => (data.allowed_modules ? new Set(data.allowed_modules) : null),
+    [data.allowed_modules],
+  );
+  const showPermsTab = allowedSet
+    ? allowedSet.has("permissions")
+    : hasAnyScope(["permissions:read", "permissions:approve"]);
+  const showDocsTab = allowedSet
+    ? allowedSet.has("documents")
+    : hasAnyScope(["documents:read", "documents:process", "documents:export"]);
+  const showComplaintsTab = allowedSet
+    ? allowedSet.has("complaints")
+    : hasAnyScope(["complaints:read", "complaints:manage"]);
+  const showIqomahTab = allowedSet
+    ? allowedSet.has("iqomah")
+    : hasScope("students:read_sensitive");
+
+  const [selectedTab, setSelectedTab] = useState<InboxTab>("permissions");
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
 
@@ -82,6 +107,7 @@ export function NeedsActionInboxCard({
     const overstayItems = overstays.map((op) => ({
       kind: "overstay" as const,
       id: op.id,
+      userId: op.user_id,
       studentName: op.user_name,
       roomNumber: op.room_number,
       phone: op.phone,
@@ -95,6 +121,7 @@ export function NeedsActionInboxCard({
     const pendingItems = pendingPerms.map((p) => ({
       kind: "pending" as const,
       id: p.id,
+      userId: p.user_id,
       studentName: p.user_name,
       roomNumber: p.room_number,
       phone: p.phone,
@@ -141,41 +168,62 @@ export function NeedsActionInboxCard({
     );
   }, [iqomahList, needle]);
 
-  const tabs: {
-    key: InboxTab;
-    label: string;
-    count: number;
-    urgent?: boolean;
-    href: string;
-  }[] = [
-    {
-      key: "permissions",
-      label: t("permissions"),
-      count: permCount,
-      urgent: overstays.length > 0,
-      href: "/permissions",
-    },
-    {
-      key: "documents",
-      label: t("documents"),
-      count: docCount,
-      href: "/documents",
-    },
-    {
-      key: "complaints",
-      label: t("complaints"),
-      count: complaintCount,
-      href: "/complaints",
-    },
-    {
-      key: "iqomah",
-      label: lang === "ar" ? "إقامات ≤60 يوم" : "Iqama ≤60d",
-      count: iqomahCount,
-      href: "/students",
-    },
-  ];
+  const tabs = useMemo(() => {
+    const allTabs: {
+      key: InboxTab;
+      label: string;
+      count: number;
+      urgent?: boolean;
+      href: string;
+      visible: boolean;
+    }[] = [
+      {
+        key: "permissions",
+        label: t("permissions"),
+        count: permCount,
+        urgent: overstays.length > 0,
+        href: "/permissions",
+        visible: showPermsTab,
+      },
+      {
+        key: "documents",
+        label: t("documents"),
+        count: docCount,
+        href: "/documents",
+        visible: showDocsTab,
+      },
+      {
+        key: "complaints",
+        label: t("complaints"),
+        count: complaintCount,
+        href: "/complaints",
+        visible: showComplaintsTab,
+      },
+      {
+        key: "iqomah",
+        label: lang === "ar" ? "إقامات ≤60 يوم" : "Iqama ≤60d",
+        count: iqomahCount,
+        href: "/students",
+        visible: showIqomahTab,
+      },
+    ];
+    return allTabs.filter((tb) => tb.visible);
+  }, [
+    t,
+    lang,
+    permCount,
+    overstays.length,
+    docCount,
+    complaintCount,
+    iqomahCount,
+    showPermsTab,
+    showDocsTab,
+    showComplaintsTab,
+    showIqomahTab,
+  ]);
 
-  const activeTabMeta = tabs.find((tb) => tb.key === activeTab)!;
+  const activeTabMeta = tabs.find((tb) => tb.key === selectedTab) ?? tabs[0];
+  const activeTab: InboxTab = activeTabMeta?.key ?? "permissions";
 
   const activeTotalFiltered =
     activeTab === "permissions"
@@ -187,7 +235,9 @@ export function NeedsActionInboxCard({
           : filteredIqomah.length;
 
   const visibleCount = Math.min(MAX_VISIBLE_ROWS, activeTotalFiltered);
-  const isEmpty = activeTotalFiltered === 0;
+  const isEmpty = !activeTabMeta || activeTotalFiltered === 0;
+
+  if (tabs.length === 0) return null;
 
   return (
     <section
@@ -214,7 +264,7 @@ export function NeedsActionInboxCard({
                   type="button"
                   role="tab"
                   aria-selected={isActive}
-                  onClick={() => setActiveTab(tab.key)}
+                  onClick={() => setSelectedTab(tab.key)}
                   data-testid={`inbox-tab-${tab.key}`}
                   className={`inline-flex h-8 sm:h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm sm:text-xs transition-all ${
                     isActive
@@ -320,15 +370,18 @@ export function NeedsActionInboxCard({
                                   {t("dash_call")}
                                 </a>
                               )}
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => void resolveOverstay(item.id)}
-                                className="inline-flex h-8 items-center gap-1 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-xs font-semibold text-[#2563EB] disabled:opacity-60"
-                              >
-                                {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
-                                {lang === "ar" ? "تسجيل العودة" : "Log Return"}
-                              </button>
+                              {canApprovePerms && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy || (!isAdmin && item.userId === currentUserId)}
+                                  title={!isAdmin && item.userId === currentUserId ? t("self_action_forbidden") : undefined}
+                                  onClick={() => void resolveOverstay(item.id)}
+                                  className="inline-flex h-8 items-center gap-1 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-xs font-semibold text-[#2563EB] disabled:opacity-50"
+                                >
+                                  {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                                  {lang === "ar" ? "تسجيل العودة" : "Log Return"}
+                                </button>
+                              )}
                             </>
                           ) : (
                             <>
@@ -338,15 +391,18 @@ export function NeedsActionInboxCard({
                               >
                                 {t("review")}
                               </Link>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => void approvePermission(item.id)}
-                                className="inline-flex h-8 items-center gap-1 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-xs font-semibold text-[#2563EB] disabled:opacity-60"
-                              >
-                                {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
-                                {t("approve")}
-                              </button>
+                              {canApprovePerms && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy || (!isAdmin && item.userId === currentUserId)}
+                                  title={!isAdmin && item.userId === currentUserId ? t("self_action_forbidden") : undefined}
+                                  onClick={() => void approvePermission(item.id)}
+                                  className="inline-flex h-8 items-center gap-1 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-xs font-semibold text-[#2563EB] disabled:opacity-50"
+                                >
+                                  {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                                  {t("approve")}
+                                </button>
+                              )}
                             </>
                           )}
                         </div>
@@ -400,12 +456,13 @@ export function NeedsActionInboxCard({
                           >
                             {t("review")}
                           </Link>
-                          {isPending && (
+                          {isPending && canProcessDocs && (
                             <button
                               type="button"
-                              disabled={isBusy}
+                              disabled={isBusy || (!isAdmin && doc.user_id === currentUserId)}
+                              title={!isAdmin && doc.user_id === currentUserId ? t("self_action_forbidden") : undefined}
                               onClick={() => void approveDocumentRequest(doc.id)}
-                              className="inline-flex h-8 items-center gap-1 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-xs font-semibold text-[#2563EB] disabled:opacity-60"
+                              className="inline-flex h-8 items-center gap-1 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-xs font-semibold text-[#2563EB] disabled:opacity-50"
                             >
                               {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
                               {t("approve")}
@@ -462,15 +519,18 @@ export function NeedsActionInboxCard({
                           >
                             {t("review")}
                           </Link>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void resolveComplaint(c.id)}
-                            className="inline-flex h-8 items-center gap-1 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-xs font-semibold text-[#2563EB] disabled:opacity-60"
-                          >
-                            {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
-                            {t("dash_resolve")}
-                          </button>
+                          {canManageComplaints && (
+                            <button
+                              type="button"
+                              disabled={isBusy || (!isAdmin && c.user_id === currentUserId)}
+                              title={!isAdmin && c.user_id === currentUserId ? t("self_action_forbidden") : undefined}
+                              onClick={() => void resolveComplaint(c.id)}
+                              className="inline-flex h-8 items-center gap-1 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-xs font-semibold text-[#2563EB] disabled:opacity-50"
+                            >
+                              {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                              {t("dash_resolve")}
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -624,15 +684,18 @@ export function NeedsActionInboxCard({
                                   {t("dash_call")}
                                 </a>
                               )}
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => void resolveOverstay(item.id)}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
-                              >
-                                {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
-                                {lang === "ar" ? "تسجيل العودة" : "Log Return"}
-                              </button>
+                              {canApprovePerms && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy || (!isAdmin && item.userId === currentUserId)}
+                                  title={!isAdmin && item.userId === currentUserId ? t("self_action_forbidden") : undefined}
+                                  onClick={() => void resolveOverstay(item.id)}
+                                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-50"
+                                >
+                                  {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                                  {lang === "ar" ? "تسجيل العودة" : "Log Return"}
+                                </button>
+                              )}
                             </>
                           ) : (
                             <>
@@ -642,15 +705,18 @@ export function NeedsActionInboxCard({
                               >
                                 {t("review")}
                               </Link>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => void approvePermission(item.id)}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
-                              >
-                                {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
-                                {t("approve")}
-                              </button>
+                              {canApprovePerms && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy || (!isAdmin && item.userId === currentUserId)}
+                                  title={!isAdmin && item.userId === currentUserId ? t("self_action_forbidden") : undefined}
+                                  onClick={() => void approvePermission(item.id)}
+                                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-50"
+                                >
+                                  {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                                  {t("approve")}
+                                </button>
+                              )}
                             </>
                           )}
                         </div>
@@ -710,12 +776,13 @@ export function NeedsActionInboxCard({
                           >
                             {t("review")}
                           </Link>
-                          {isPending && (
+                          {isPending && canProcessDocs && (
                             <button
                               type="button"
-                              disabled={isBusy}
+                              disabled={isBusy || (!isAdmin && doc.user_id === currentUserId)}
+                              title={!isAdmin && doc.user_id === currentUserId ? t("self_action_forbidden") : undefined}
                               onClick={() => void approveDocumentRequest(doc.id)}
-                              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
+                              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-50"
                             >
                               {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
                               {t("approve")}
@@ -781,15 +848,18 @@ export function NeedsActionInboxCard({
                           >
                             {t("review")}
                           </Link>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void resolveComplaint(c.id)}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
-                          >
-                            {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
-                            {t("dash_resolve")}
-                          </button>
+                          {canManageComplaints && (
+                            <button
+                              type="button"
+                              disabled={isBusy || (!isAdmin && c.user_id === currentUserId)}
+                              title={!isAdmin && c.user_id === currentUserId ? t("self_action_forbidden") : undefined}
+                              onClick={() => void resolveComplaint(c.id)}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-50"
+                            >
+                              {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                              {t("dash_resolve")}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

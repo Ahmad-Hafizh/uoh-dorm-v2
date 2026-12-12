@@ -15,17 +15,21 @@ import { PermissionForm } from "./PermissionForm";
 
 export function PermissionsHeader({ state }: { state: PermissionsPageState }) {
   const {
-    isAdmin,
+    canDormSettings,
+    handleExportCsv,
+    t,
+    isStaff,
+    canApprovePermissions,
+    openNew,
+    setOpenNew,
+  } = state;
+
+  const {
     setDefaultNoteForm,
     permissionSettings,
     setGeofenceForm,
     geofenceSettings,
     setOpenAdminSettings,
-    handleExportCsv,
-    t,
-    isStaff,
-    openNew,
-    setOpenNew,
   } = state;
 
   return (
@@ -44,8 +48,8 @@ export function PermissionsHeader({ state }: { state: PermissionsPageState }) {
         </button>
       )}
 
-      {/* Admin Permission Settings Pill (Admin Only) */}
-      {isAdmin && (
+      {/* Dorm Settings Pill (settings:dorm_manage / ADMIN) */}
+      {canDormSettings && (
         <button
           type="button"
           onClick={() => {
@@ -61,8 +65,9 @@ export function PermissionsHeader({ state }: { state: PermissionsPageState }) {
         </button>
       )}
 
-      {/* New Permission Button (Student or Staff/Admin on behalf of student) */}
-      <Dialog open={openNew} onOpenChange={setOpenNew}>
+      {/* New Permission Button (Student or Staff with permissions:approve on behalf of student) */}
+      {(!isStaff || canApprovePermissions) && (
+        <Dialog open={openNew} onOpenChange={setOpenNew}>
         <DialogTrigger asChild>
           <Button
             variant="pillPrimary"
@@ -81,6 +86,7 @@ export function PermissionsHeader({ state }: { state: PermissionsPageState }) {
           <PermissionForm mode="new" state={state} />
         </DialogContent>
       </Dialog>
+      )}
     </div>
   );
 }
