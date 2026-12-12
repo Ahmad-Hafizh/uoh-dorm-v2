@@ -211,7 +211,7 @@ function SidebarContent({
                 onNav?.();
               }}
               data-testid="switch-mode-student"
-              className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs transition-all ${
+              className={`inline-flex h-8 min-w-0 items-center justify-center gap-1 rounded-full px-2 text-xs transition-all ${
                 workspaceMode === "student"
                   ? "bg-white font-semibold text-slate-900 shadow-xs"
                   : "font-medium text-slate-500 hover:text-slate-800"
@@ -227,7 +227,7 @@ function SidebarContent({
                 onNav?.();
               }}
               data-testid="switch-mode-staff"
-              className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs transition-all ${
+              className={`inline-flex h-8 min-w-0 items-center justify-center gap-1 rounded-full px-2 text-xs transition-all ${
                 workspaceMode === "staff"
                   ? "bg-white font-semibold text-[#1D4ED8] shadow-xs"
                   : "font-medium text-slate-500 hover:text-slate-800"

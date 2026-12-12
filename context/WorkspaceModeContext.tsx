@@ -26,7 +26,13 @@ interface WorkspaceModeContextValue {
   setWorkspaceMode: (mode: WorkspaceMode) => void;
 }
 
-const WorkspaceModeContext = createContext<WorkspaceModeContextValue | null>(null);
+const DEFAULT_WORKSPACE_MODE: WorkspaceModeContextValue = {
+  workspaceMode: "student",
+  canSwitchMode: false,
+  setWorkspaceMode: () => {},
+};
+
+const WorkspaceModeContext = createContext<WorkspaceModeContextValue>(DEFAULT_WORKSPACE_MODE);
 
 function WorkspacePathnameObserver({
   canSwitchMode,
@@ -108,7 +114,5 @@ export function WorkspaceModeProvider({ children }: { children: ReactNode }) {
 }
 
 export function useWorkspaceMode(): WorkspaceModeContextValue {
-  const ctx = useContext(WorkspaceModeContext);
-  if (!ctx) throw new Error("useWorkspaceMode must be used within WorkspaceModeProvider");
-  return ctx;
+  return useContext(WorkspaceModeContext);
 }
