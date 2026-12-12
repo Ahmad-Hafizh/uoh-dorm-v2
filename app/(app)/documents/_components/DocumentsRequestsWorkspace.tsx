@@ -257,6 +257,17 @@ function RequestSplitAction({
             <Printer className="h-3.5 w-3.5 text-slate-500" />
             <span>{t("doc_action_print_dossier")}</span>
           </DropdownMenuItem>
+          {toCatalogServiceCode(r.documentType?.code || r.request_type) ===
+            "STIPEND_DISBURSEMENT" && (
+            <DropdownMenuItem
+              onSelect={() => state.openStipendQmsPrint(r)}
+              className="cursor-pointer gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-emerald-800"
+              data-testid={`split-print-qms-${r.id}`}
+            >
+              <FileText className="h-3.5 w-3.5 text-emerald-700" />
+              <span>{t("qms_print_btn")}</span>
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
@@ -288,6 +299,7 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
     getStudentForDoc,
     setEdit,
     handlePrintDossier,
+    openStipendQmsPrint,
     setOpenNew,
     setDocToEdit,
     setDocToCancel,
@@ -634,6 +646,21 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="inline-flex items-center justify-end gap-1.5">
+                            {toCatalogServiceCode(r.documentType?.code || r.request_type) ===
+                              "STIPEND_DISBURSEMENT" && (
+                              <Button
+                                type="button"
+                                variant="pillSecondary"
+                                size="icon"
+                                onClick={() => openStipendQmsPrint(r)}
+                                title={t("qms_print_btn")}
+                                aria-label={t("qms_print_btn")}
+                                data-testid={`student-print-qms-btn-${r.id}`}
+                                className="h-8 w-8 border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                              >
+                                <Printer className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
                             {hasPdfReady && (
                               <Button
                                 variant="pillSecondary"
@@ -908,6 +935,21 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
                         ))}
                       </div>
                     </div>
+                  )}
+
+                  {toCatalogServiceCode(
+                    previewDoc.documentType?.code || previewDoc.request_type,
+                  ) === "STIPEND_DISBURSEMENT" && (
+                    <Button
+                      type="button"
+                      variant="pillSecondary"
+                      onClick={() => openStipendQmsPrint(previewDoc)}
+                      className="w-full gap-1.5 border-emerald-200 bg-emerald-50/70 text-emerald-900 hover:bg-emerald-100"
+                      data-testid="student-preview-print-qms-btn"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      <span>{t("qms_print_btn")}</span>
+                    </Button>
                   )}
 
                   {previewDoc.status.toLowerCase() === "completed" &&

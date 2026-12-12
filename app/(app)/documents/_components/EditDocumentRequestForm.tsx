@@ -126,6 +126,25 @@ export function EditDocumentRequestForm({
         vaultBankIban={documentsContext?.vault.bankIban}
         graduationCertificateFileId={watch("graduation_certificate_file_id")}
         stipendReason={watch("stipend_reason")}
+        college={watch("college")}
+        major={watch("major")}
+        lastStipendReceived={watch("last_stipend_received")}
+        requestReason={watch("request_reason")}
+        petitionText={watch("petition_text")}
+        studentNameForDraft={
+          documentsContext?.profile?.nameAr ||
+          documentsContext?.profile?.nameEn ||
+          state.studentProfile?.arabicName ||
+          state.studentProfile?.englishName ||
+          state.studentProfile?.full_name ||
+          ""
+        }
+        universityIdForDraft={
+          documentsContext?.profile?.universityId ||
+          state.studentProfile?.universityId ||
+          state.studentProfile?.university_id ||
+          ""
+        }
         aidReason={watch("aid_reason")}
         onIbanChange={(val) => setValue("iban", val)}
         onIbanFileIdChange={(val) => setValue("iban_file_id", val)}
@@ -134,6 +153,11 @@ export function EditDocumentRequestForm({
           setValue("graduation_certificate_file_id", val)
         }
         onStipendReasonChange={(val) => setValue("stipend_reason", val)}
+        onCollegeChange={(val) => setValue("college", val)}
+        onMajorChange={(val) => setValue("major", val)}
+        onLastStipendReceivedChange={(val) => setValue("last_stipend_received", val)}
+        onRequestReasonChange={(val) => setValue("request_reason", val)}
+        onPetitionTextChange={(val) => setValue("petition_text", val)}
         onAidReasonChange={(val) => setValue("aid_reason", val)}
         idPrefix="edit"
       />

@@ -216,7 +216,7 @@ const REGISTRY_LIST: readonly ServiceMeta[] = [
     nameAr: "صرف مكافأة دراسية",
     eligibility: "ALL",
     requiresIdentityVaultDocs: true,
-    usesIbanVault: false,
+    usesIbanVault: true,
     allowMultiple: true,
     savesToVault: false,
     hideWhenExpired: false,
@@ -571,9 +571,139 @@ const graduationAllowanceSchema = z.object({
   save_iban_to_vault: z.boolean().optional(),
 });
 
-const stipendDisbursementSchema = z.object({
-  stipend_reason: z.enum(["NEW_STUDENT_MONTHLY", "BACKPAY_MULTI_MONTH"]),
-});
+export interface UohCollegeOption {
+  nameEn: string;
+  nameAr: string;
+}
+
+/** Major colleges at University of Ha'il for quick-select in Stipend QMS forms (free text also allowed). */
+export const UOH_COLLEGES: readonly UohCollegeOption[] = [
+  { nameEn: "College of Sharia and Law", nameAr: "كلية الشريعة والقانون" },
+  { nameEn: "College of Arts", nameAr: "كلية الآداب" },
+  { nameEn: "College of Education", nameAr: "كلية التربية" },
+  { nameEn: "College of Sciences", nameAr: "كلية العلوم" },
+  { nameEn: "College of Engineering", nameAr: "كلية الهندسة" },
+  { nameEn: "College of Computer Science and Engineering", nameAr: "كلية علوم وهندسة الحاسب الآلي" },
+  { nameEn: "College of Business Administration", nameAr: "كلية إدارة الأعمال" },
+  { nameEn: "College of Medicine", nameAr: "كلية الطب" },
+  { nameEn: "College of Dentistry", nameAr: "كلية طب الأسنان" },
+  { nameEn: "College of Pharmacy", nameAr: "كلية الصيدلة" },
+  { nameEn: "College of Applied Medical Sciences", nameAr: "كلية العلوم الطبية التطبيقية" },
+  { nameEn: "College of Nursing", nameAr: "كلية التمريض" },
+  { nameEn: "College of Public Health and Health Informatics", nameAr: "كلية الصحة العامة والمعلوماتية الصحية" },
+  { nameEn: "Applied College", nameAr: "الكلية التطبيقية" },
+  { nameEn: "Arabic Language Institute for Non-Native Speakers", nameAr: "معهد اللغة العربية لغير الناطقين بها" },
+] as const;
+
+export interface StipendPetitionDraftParams {
+  stipendReason?: "NEW_STUDENT_MONTHLY" | "BACKPAY_MULTI_MONTH" | string | null;
+  studentName?: string | null;
+  universityId?: string | null;
+  college?: string | null;
+  major?: string | null;
+  lastStipendReceived?: string | null;
+  requestReason?: string | null;
+}
+
+/**
+ * Generates an editable, polite official Arabic petition draft (`نص المعروض`)
+ * tailored to University of Ha'il Deanship of Admission & Registration (HU-QMS-F-15/30).
+ */
+export function buildDefaultStipendPetitionAr(params: StipendPetitionDraftParams = {}): string {
+  const name = params.studentName?.trim() || "....................";
+  const uid = params.universityId?.trim() || "............";
+  const college = params.college?.trim();
+  const major = params.major?.trim();
+  const affiliation = [college, major].filter(Boolean).join(" - ");
+  const affiliationClause = affiliation ? `، المنتسب إلى (${affiliation})` : "";
+
+  if (params.stipendReason === "BACKPAY_MULTI_MONTH") {
+    const lastClause = params.lastStipendReceived?.trim()
+      ? `، علماً بأن آخر مكافأة تم استلامها كانت في (${params.lastStipendReceived.trim()})`
+      : "";
+    const reasonClause = params.requestReason?.trim()
+      ? `\n\nتفاصيل الطلب: ${params.requestReason.trim()}`
+      : "";
+    return (
+      `سعادة مدير إدارة المكافآت الطلابية بجامعة حائل المحترم،\n` +
+      `السلام عليكم ورحمة الله وبركاته،\n\n` +
+      `أتقدم إلى سعادتكم أنا الطالب/ ${name}، صاحب الرقم الأكاديمي (${uid})${affiliationClause}، بطلب صرف المكافآت الدراسية المتأخرة المستحقة لي${lastClause}.${reasonClause}\n\n` +
+      `آمل من سعادتكم التكرم بالنظر في طلبي والتوجيه بما يلزم لصرف المستحقات، ولكم جزيل الشكر والتقدير.`
+    );
+  }
+
+  return (
+    `سعادة مدير إدارة المكافآت الطلابية بجامعة حائل المحترم،\n` +
+    `السلام عليكم ورحمة الله وبركاته،\n\n` +
+    `أتقدم إلى سعادتكم أنا الطالب المستجد/ ${name}، صاحب الرقم الأكاديمي (${uid})${affiliationClause}، بطلب اعتماد وصرف المكافأة الدراسية الشهرية المستحقة لي حسب الأنظمة واللوائح المعمول بها في الجامعة.\n\n` +
+    `آمل من سعادتكم التكرم بالنظر في طلبي والتوجيه بما يلزم، ولكم جزيل الشكر والتقدير.`
+  );
+}
+
+const optionalSaudiIbanSchema = z
+  .string()
+  .trim()
+  .nullish()
+  .transform((v) => {
+    if (!v) return undefined;
+    const normalized = normalizeSaudiIban(v);
+    return normalized || undefined;
+  })
+  .refine((v) => v === undefined || SAUDI_IBAN_REGEX.test(v), {
+    message: "IBAN must start with SA followed by 22 digits",
+  });
+
+const stipendDisbursementSchema = z
+  .object({
+    stipend_reason: z.enum(["NEW_STUDENT_MONTHLY", "BACKPAY_MULTI_MONTH"]),
+    college: z.string().trim().min(1, "College is required").max(120),
+    major: z.string().trim().min(1, "Major is required").max(120),
+    last_stipend_received: z.string().trim().max(120).nullish(),
+    request_reason: z.string().trim().max(2000).nullish(),
+    petition_text: z.string().trim().max(3000).nullish(),
+    iban: optionalSaudiIbanSchema,
+    iban_file_id: optFileIdSchema,
+    save_iban_to_vault: z.boolean().optional(),
+  })
+  .superRefine((d, ctx) => {
+    if (d.stipend_reason === "BACKPAY_MULTI_MONTH") {
+      if (!d.last_stipend_received?.trim()) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["last_stipend_received"],
+          message: "Last stipend received date/month is required",
+        });
+      }
+      if (!d.request_reason?.trim() || d.request_reason.trim().length < 10) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["request_reason"],
+          message: "Request reason must be at least 10 characters",
+        });
+      }
+    } else if (d.stipend_reason === "NEW_STUDENT_MONTHLY") {
+      if (!d.petition_text?.trim() || d.petition_text.trim().length < 10) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["petition_text"],
+          message: "Petition text must be at least 10 characters",
+        });
+      }
+    }
+  })
+  .transform((d) => ({
+    stipend_reason: d.stipend_reason,
+    college: d.college.trim(),
+    major: d.major.trim(),
+    ...(d.last_stipend_received?.trim()
+      ? { last_stipend_received: d.last_stipend_received.trim() }
+      : {}),
+    ...(d.request_reason?.trim() ? { request_reason: d.request_reason.trim() } : {}),
+    ...(d.petition_text?.trim() ? { petition_text: d.petition_text.trim() } : {}),
+    ...(d.iban ? { iban: d.iban } : {}),
+    ...(d.iban_file_id ? { iban_file_id: d.iban_file_id } : {}),
+    ...(d.save_iban_to_vault !== undefined ? { save_iban_to_vault: d.save_iban_to_vault } : {}),
+  }));
 
 const studentAidSchema = z.object({
   aid_reason: z.string().trim().min(5, "Must be at least 5 characters").max(2000),
@@ -843,6 +973,11 @@ const FIELD_LABELS: Record<string, BilingualLabel> = {
   sar_amount: { en: "Amount (SAR)", ar: "المبلغ (ريال)" },
   iban: { en: "IBAN", ar: "الآيبان" },
   stipend_reason: { en: "Stipend Reason", ar: "سبب المكافأة" },
+  college: { en: "College", ar: "الكلية" },
+  major: { en: "Major", ar: "التخصص" },
+  last_stipend_received: { en: "Last Stipend Received", ar: "آخر مكافأة تم استلامها" },
+  request_reason: { en: "Request Reason", ar: "أسباب الطلب" },
+  petition_text: { en: "Petition Text", ar: "نص المعروض" },
   aid_reason: { en: "Aid Reason", ar: "سبب الإعانة" },
   current_expiry_date: { en: "Current Expiry Date", ar: "تاريخ الانتهاء الحالي" },
   exit_date: { en: "Exit Date", ar: "تاريخ الخروج" },

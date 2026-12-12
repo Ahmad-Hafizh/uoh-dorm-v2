@@ -6,6 +6,7 @@ import { useI18n } from "@/context/I18nContext";
 import { api, formatApiError } from "@/lib/api";
 import { parseISODate } from "@/components/ui/date-picker";
 import {
+  buildDefaultStipendPetitionAr,
   getServiceMeta,
   type ServiceCategory,
   toCatalogServiceCode,
@@ -311,7 +312,30 @@ export function useNewDocumentRequest({
 
       if (currentContext?.profile?.program) {
         const prog = currentContext.profile.program;
-        defaults.current_major = lang === "ar" ? prog.nameAr || prog.nameEn : prog.nameEn;
+        const resolvedProgram = lang === "ar" ? prog.nameAr || prog.nameEn : prog.nameEn;
+        defaults.current_major = resolvedProgram;
+        defaults.major = resolvedProgram;
+      }
+
+      if (targetCode === "STIPEND_DISBURSEMENT") {
+        const studentName =
+          currentContext?.profile?.nameAr ||
+          currentContext?.profile?.nameEn ||
+          currentProfile?.arabicName ||
+          currentProfile?.englishName ||
+          currentProfile?.full_name ||
+          "";
+        const universityId =
+          currentContext?.profile?.universityId ||
+          currentProfile?.universityId ||
+          currentProfile?.university_id ||
+          "";
+        defaults.petition_text = buildDefaultStipendPetitionAr({
+          stipendReason: defaults.stipend_reason,
+          studentName,
+          universityId,
+          major: defaults.major,
+        });
       }
 
       if (targetCode === "ONE_WAY_TICKET") {

@@ -357,12 +357,58 @@ export function buildAndValidateServicePayload(
   }
 
   if (canonical === "STIPEND_DISBURSEMENT") {
+    const stipendReason = values.stipend_reason || "NEW_STUDENT_MONTHLY";
+    const college = (values.college || "").trim();
+    const major = (values.major || "").trim();
+    const lastStipendReceived = (values.last_stipend_received || "").trim();
+    const requestReason = (values.request_reason || "").trim();
+    const petitionText = (values.petition_text || "").trim();
+    const rawIban = (values.iban || "").trim();
+    const normalizedIban = rawIban ? normalizeSaudiIban(rawIban) : "";
+
+    if (!college) {
+      return {
+        ok: false,
+        errorMessage: t("doc_field_required").replace("{field}", t("doc_stipend_college")),
+      };
+    }
+    if (!major) {
+      return {
+        ok: false,
+        errorMessage: t("doc_field_required").replace("{field}", t("doc_stipend_major")),
+      };
+    }
+    if (stipendReason === "BACKPAY_MULTI_MONTH") {
+      if (!lastStipendReceived) {
+        return {
+          ok: false,
+          errorMessage: t("doc_field_required").replace("{field}", t("doc_stipend_last_received")),
+        };
+      }
+      if (requestReason.length < 10) {
+        return { ok: false, errorMessage: t("doc_stipend_reason_min_10") };
+      }
+    } else if (petitionText.length < 10) {
+      return { ok: false, errorMessage: t("doc_stipend_petition_min_10") };
+    }
+    if (normalizedIban && !SAUDI_IBAN_REGEX.test(normalizedIban)) {
+      return { ok: false, errorMessage: t("doc_iban_invalid") };
+    }
+
     return {
       ok: true,
       dynamicData: {
-        stipend_reason: values.stipend_reason || "NEW_STUDENT_MONTHLY",
+        stipend_reason: stipendReason,
+        college,
+        major,
+        ...(lastStipendReceived ? { last_stipend_received: lastStipendReceived } : {}),
+        ...(requestReason ? { request_reason: requestReason } : {}),
+        ...(petitionText ? { petition_text: petitionText } : {}),
+        ...(normalizedIban ? { iban: normalizedIban } : {}),
+        ...(values.iban_file_id ? { iban_file_id: values.iban_file_id } : {}),
+        ...(values.iban_file_id ? { save_iban_to_vault: Boolean(values.save_iban_to_vault) } : {}),
       },
-      attachmentFileIds: [],
+      attachmentFileIds: values.iban_file_id ? [values.iban_file_id] : [],
     };
   }
 

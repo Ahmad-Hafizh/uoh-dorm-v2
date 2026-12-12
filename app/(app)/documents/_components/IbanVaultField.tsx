@@ -21,6 +21,7 @@ export interface IbanVaultFieldProps {
   onIbanFileIdChange: (val: string | null) => void;
   onSaveIbanToVaultChange: (val: boolean) => void;
   idPrefix?: string;
+  optional?: boolean;
 }
 
 export function IbanVaultField({
@@ -32,6 +33,7 @@ export function IbanVaultField({
   onIbanFileIdChange,
   onSaveIbanToVaultChange,
   idPrefix = "doc",
+  optional = false,
 }: IbanVaultFieldProps) {
   const { t } = useI18n();
   const [uploadNewLetter, setUploadNewLetter] = useState(false);
@@ -48,6 +50,11 @@ export function IbanVaultField({
         <div className="flex items-center gap-1.5 type-label font-semibold text-slate-800">
           <Landmark className="h-3.5 w-3.5 text-primary" />
           <span>{t("doc_iban_label")}</span>
+          {optional && (
+            <span className="rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 type-badge font-medium text-slate-600">
+              {t("optional")}
+            </span>
+          )}
         </div>
         {vaultBankIban?.number && (
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 type-badge font-semibold text-emerald-700">
@@ -60,7 +67,8 @@ export function IbanVaultField({
       {/* Saudi IBAN Input */}
       <div className="space-y-1.5">
         <Label htmlFor={`${idPrefix}-iban-input`}>
-          {t("doc_iban_label")} <span className="text-rose-500">*</span>
+          {t("doc_iban_label")}{" "}
+          {!optional && <span className="text-rose-500">*</span>}
         </Label>
         <Input
           id={`${idPrefix}-iban-input`}
@@ -81,7 +89,7 @@ export function IbanVaultField({
           <Label className="flex items-center gap-1.5">
             <Paperclip className="h-3.5 w-3.5" />
             <span>{t("doc_iban_letter_label")}</span>
-            <span className="text-rose-500">*</span>
+            {!optional && <span className="text-rose-500">*</span>}
           </Label>
           {vaultFileId && (
             <Button
