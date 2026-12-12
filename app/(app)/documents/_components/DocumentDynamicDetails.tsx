@@ -429,6 +429,8 @@ export function DocumentDynamicDetails({
               const isLongText =
                 entry.key === "reason" ||
                 entry.key === "aid_reason" ||
+                entry.key === "request_reason" ||
+                entry.key === "petition_text" ||
                 entry.key === "purpose" ||
                 entry.key === "itinerary" ||
                 entry.value.length > 55;

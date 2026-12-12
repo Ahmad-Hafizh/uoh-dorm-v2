@@ -323,16 +323,33 @@
     overflow: visible !important;
   }
 
+  #stipend-qms-print-root {
+    display: none !important;
+  }
+
+  html[data-print-target="stipend-qms"] #dossier-print-root {
+    display: none !important;
+  }
+
+  html[data-print-target="stipend-qms"] #stipend-qms-print-root {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    overflow: visible !important;
+  }
+
   #student-table-print-root table,
   #form-report-print-root table,
-  #dossier-print-root table {
+  #dossier-print-root table,
+  #stipend-qms-print-root table {
     border-collapse: collapse !important;
     width: 100% !important;
   }
 
   #student-table-print-root thead,
   #form-report-print-root thead,
-  #dossier-print-root thead {
+  #dossier-print-root thead,
+  #stipend-qms-print-root thead {
     display: table-header-group !important;
   }
 
@@ -341,7 +358,9 @@
   #form-report-print-root tr,
   #form-report-print-root .print-avoid-break,
   #dossier-print-root tr,
-  #dossier-print-root .print-avoid-break {
+  #dossier-print-root .print-avoid-break,
+  #stipend-qms-print-root tr,
+  #stipend-qms-print-root .print-avoid-break {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }

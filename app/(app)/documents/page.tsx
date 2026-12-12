@@ -25,6 +25,8 @@ import { DocumentsKpiRow } from "./_components/DocumentsKpiRow";
 import { DocumentsRequestsWorkspace } from "./_components/DocumentsRequestsWorkspace";
 import { DocumentReviewModal } from "./_components/DocumentReviewModal";
 import { PrintableDossier } from "./_components/PrintableDossier";
+import { PrintableStipendQmsForms } from "./_components/PrintableStipendQmsForms";
+import { StipendQmsPrintDialog } from "./_components/StipendQmsPrintDialog";
 import { EditDocumentRequest } from "./_components/EditDocumentRequest";
 import { DocumentsPageSkeleton } from "./_components/DocumentsPageSkeleton";
 import { MyOfficialDocumentsCard } from "./_components/MyOfficialDocumentsCard";
@@ -110,6 +112,10 @@ export default function DocumentsPage() {
     systemSettings,
     load,
     kpiFilter,
+    stipendQmsDialogDoc,
+    setStipendQmsDialogDoc,
+    stipendQmsPrintJob,
+    handlePrintStipendQms,
   } = state;
 
   const [censusKpiSnapshot, setCensusKpiSnapshot] = useState<string | null>(null);
@@ -436,8 +442,27 @@ export default function DocumentsPage() {
         onConfirm={handleCancelDocument}
       />
 
+      {/* Stipend QMS Print Options Dialog (HU-QMS-F-15/40 & HU-QMS-F-15/30) */}
+      <StipendQmsPrintDialog
+        open={!!stipendQmsDialogDoc}
+        onOpenChange={(open) => !open && setStipendQmsDialogDoc(null)}
+        request={stipendQmsDialogDoc}
+        onConfirmPrint={handlePrintStipendQms}
+      />
+
       {/* Official A4 Printable Dossier Layout (@media print - Admin & Staff only) */}
       <PrintableDossier state={state} />
+
+      {/* Official A4 Printable Stipend QMS Forms (@media print - Staff/Admin & Request Owner) */}
+      {stipendQmsPrintJob && (
+        <PrintableStipendQmsForms
+          request={stipendQmsPrintJob.doc}
+          student={stipendQmsPrintJob.student}
+          printSettings={systemSettings}
+          variant={stipendQmsPrintJob.variant}
+          includeHeaderFooter={stipendQmsPrintJob.includeHeaderFooter}
+        />
+      )}
     </div>
     </DocumentsHubProvider>
   );

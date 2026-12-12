@@ -11,6 +11,7 @@ import {
   toCatalogServiceCode,
   type ServiceCategory,
 } from "@/lib/documents/service-registry";
+import type { StipendQmsVariant } from "../_components/PrintableStipendQmsForms";
 import {
   DocumentRequest,
   DocumentTypeItem,
@@ -88,6 +89,13 @@ export function useDocumentsPage() {
   const [printableDoc, setPrintableDoc] = useState<{
     doc: DocumentRequest;
     student: StudentProfile | null;
+  } | null>(null);
+  const [stipendQmsDialogDoc, setStipendQmsDialogDoc] = useState<DocumentRequest | null>(null);
+  const [stipendQmsPrintJob, setStipendQmsPrintJob] = useState<{
+    doc: DocumentRequest;
+    student: StudentProfile | null;
+    variant: StipendQmsVariant;
+    includeHeaderFooter: boolean;
   } | null>(null);
   const [docToEdit, setDocToEdit] = useState<DocumentRequest | null>(null);
   const [docToCancel, setDocToCancel] = useState<DocumentRequest | null>(null);
@@ -542,11 +550,66 @@ export function useDocumentsPage() {
     if (!isStaff) return;
     const student = getStudentForDoc(doc);
     setPrintableDoc({ doc, student });
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.printTarget = "dossier";
+    }
+    const cleanup = () => {
+      if (typeof document !== "undefined") {
+        delete document.documentElement.dataset.printTarget;
+      }
+    };
+    window.addEventListener("afterprint", cleanup, { once: true });
     toast.info(t("doc_preparing_dossier_print"));
     setTimeout(() => {
       window.print();
     }, 350);
   };
+
+  const currentUserId = user && typeof user === "object" ? user.id : null;
+
+  const openStipendQmsPrint = useCallback(
+    (doc: DocumentRequest) => {
+      const canonical = toCatalogServiceCode(doc.documentType?.code || doc.request_type);
+      if (canonical !== "STIPEND_DISBURSEMENT") return;
+      if (!isStaff && doc.user_id !== currentUserId) return;
+      setStipendQmsDialogDoc(doc);
+    },
+    [isStaff, currentUserId],
+  );
+
+  const handlePrintStipendQms = useCallback(
+    (variant: StipendQmsVariant, includeHeaderFooter: boolean) => {
+      if (!stipendQmsDialogDoc) return;
+      const canonical = toCatalogServiceCode(
+        stipendQmsDialogDoc.documentType?.code || stipendQmsDialogDoc.request_type,
+      );
+      if (canonical !== "STIPEND_DISBURSEMENT") return;
+      if (!isStaff && stipendQmsDialogDoc.user_id !== currentUserId) return;
+
+      const student = getStudentForDoc(stipendQmsDialogDoc);
+      setStipendQmsPrintJob({
+        doc: stipendQmsDialogDoc,
+        student,
+        variant,
+        includeHeaderFooter,
+      });
+      setStipendQmsDialogDoc(null);
+      if (typeof document !== "undefined") {
+        document.documentElement.dataset.printTarget = "stipend-qms";
+      }
+      const cleanup = () => {
+        if (typeof document !== "undefined") {
+          delete document.documentElement.dataset.printTarget;
+        }
+      };
+      window.addEventListener("afterprint", cleanup, { once: true });
+      toast.info(t("qms_preparing_print"));
+      setTimeout(() => {
+        window.print();
+      }, 280);
+    },
+    [stipendQmsDialogDoc, isStaff, currentUserId, getStudentForDoc, t],
+  );
 
   // Staff KPI metrics (Requests + Vault compliance)
   const staffStats = useMemo(() => {
@@ -970,6 +1033,11 @@ export function useDocumentsPage() {
     setOpenPrintSettings,
     printableDoc,
     setPrintableDoc,
+    stipendQmsDialogDoc,
+    setStipendQmsDialogDoc,
+    stipendQmsPrintJob,
+    openStipendQmsPrint,
+    handlePrintStipendQms,
     docToEdit,
     setDocToEdit,
     docToCancel,

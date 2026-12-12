@@ -1,13 +1,27 @@
 "use client";
 
-import { Banknote, GraduationCap, HeartHandshake, Info, Paperclip, Wallet } from "lucide-react";
+import {
+  Banknote,
+  GraduationCap,
+  HeartHandshake,
+  Info,
+  Paperclip,
+  Sparkles,
+  Wallet,
+} from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import FileUpload from "@/components/shared/FileUpload";
 import { useI18n } from "@/context/I18nContext";
-import { toCatalogServiceCode } from "@/lib/documents/service-registry";
+import {
+  buildDefaultStipendPetitionAr,
+  toCatalogServiceCode,
+  UOH_COLLEGES,
+} from "@/lib/documents/service-registry";
 import type { StudentVaultDoc } from "../_lib/types";
 import { IbanVaultField } from "./IbanVaultField";
 
@@ -19,12 +33,24 @@ export interface RequestFinancialFieldsProps {
   vaultBankIban?: StudentVaultDoc | null;
   graduationCertificateFileId: string | null;
   stipendReason: "NEW_STUDENT_MONTHLY" | "BACKPAY_MULTI_MONTH";
+  college: string;
+  major: string;
+  lastStipendReceived: string;
+  requestReason: string;
+  petitionText: string;
+  studentNameForDraft?: string;
+  universityIdForDraft?: string;
   aidReason: string;
   onIbanChange: (val: string) => void;
   onIbanFileIdChange: (val: string | null) => void;
   onSaveIbanToVaultChange: (val: boolean) => void;
   onGraduationCertificateFileIdChange: (val: string | null) => void;
   onStipendReasonChange: (val: "NEW_STUDENT_MONTHLY" | "BACKPAY_MULTI_MONTH") => void;
+  onCollegeChange: (val: string) => void;
+  onMajorChange: (val: string) => void;
+  onLastStipendReceivedChange: (val: string) => void;
+  onRequestReasonChange: (val: string) => void;
+  onPetitionTextChange: (val: string) => void;
   onAidReasonChange: (val: string) => void;
   idPrefix: string;
 }
@@ -37,16 +63,28 @@ export function RequestFinancialFields({
   vaultBankIban,
   graduationCertificateFileId,
   stipendReason,
+  college,
+  major,
+  lastStipendReceived,
+  requestReason,
+  petitionText,
+  studentNameForDraft,
+  universityIdForDraft,
   aidReason,
   onIbanChange,
   onIbanFileIdChange,
   onSaveIbanToVaultChange,
   onGraduationCertificateFileIdChange,
   onStipendReasonChange,
+  onCollegeChange,
+  onMajorChange,
+  onLastStipendReceivedChange,
+  onRequestReasonChange,
+  onPetitionTextChange,
   onAidReasonChange,
   idPrefix,
 }: RequestFinancialFieldsProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const canonical = toCatalogServiceCode(requestType);
 
   if (
@@ -57,6 +95,19 @@ export function RequestFinancialFields({
   ) {
     return null;
   }
+
+  const handleAutoDraftPetition = (targetReason = stipendReason) => {
+    const draft = buildDefaultStipendPetitionAr({
+      stipendReason: targetReason,
+      studentName: studentNameForDraft,
+      universityId: universityIdForDraft,
+      college,
+      major,
+      lastStipendReceived,
+      requestReason,
+    });
+    onPetitionTextChange(draft);
+  };
 
   return (
     <div
@@ -127,15 +178,20 @@ export function RequestFinancialFields({
             <Wallet className="h-4 w-4" />
             <span>{t("doc_stipend_section")}</span>
           </div>
+
           <div className="space-y-2">
             <Label>
               {t("doc_stipend_reason")} <span className="text-rose-500">*</span>
             </Label>
             <RadioGroup
               value={stipendReason}
-              onValueChange={(v) =>
-                onStipendReasonChange(v as "NEW_STUDENT_MONTHLY" | "BACKPAY_MULTI_MONTH")
-              }
+              onValueChange={(v) => {
+                const next = v as "NEW_STUDENT_MONTHLY" | "BACKPAY_MULTI_MONTH";
+                onStipendReasonChange(next);
+                if (next === "NEW_STUDENT_MONTHLY" && !petitionText.trim()) {
+                  handleAutoDraftPetition(next);
+                }
+              }}
               className="flex flex-col gap-2.5 pt-1"
               data-testid={`${idPrefix}-stipend-reason-radio`}
             >
@@ -154,6 +210,145 @@ export function RequestFinancialFields({
                 <span className="type-body text-slate-800">{t("doc_stipend_backpay")}</span>
               </label>
             </RadioGroup>
+          </div>
+
+          {/* College & Major (Required for UoH QMS forms) */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor={`${idPrefix}-stipend-college`}>
+                {t("doc_stipend_college")} <span className="text-rose-500">*</span>
+              </Label>
+              <Input
+                id={`${idPrefix}-stipend-college`}
+                list={`${idPrefix}-uoh-colleges-list`}
+                maxLength={120}
+                value={college}
+                onChange={(e) => onCollegeChange(e.target.value)}
+                placeholder={t("doc_stipend_college_placeholder")}
+                className="bg-white"
+                data-testid={`${idPrefix}-stipend-college-input`}
+              />
+              <datalist id={`${idPrefix}-uoh-colleges-list`}>
+                {UOH_COLLEGES.map((c) => (
+                  <option
+                    key={c.nameEn}
+                    value={lang === "ar" ? c.nameAr : c.nameEn}
+                  />
+                ))}
+              </datalist>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor={`${idPrefix}-stipend-major`}>
+                {t("doc_stipend_major")} <span className="text-rose-500">*</span>
+              </Label>
+              <Input
+                id={`${idPrefix}-stipend-major`}
+                maxLength={120}
+                value={major}
+                onChange={(e) => onMajorChange(e.target.value)}
+                placeholder={t("doc_stipend_major_placeholder")}
+                className="bg-white"
+                data-testid={`${idPrefix}-stipend-major-input`}
+              />
+            </div>
+          </div>
+
+          {/* Backpay-specific fields (HU-QMS-F-15/40) */}
+          {stipendReason === "BACKPAY_MULTI_MONTH" && (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor={`${idPrefix}-stipend-last-received`}>
+                  {t("doc_stipend_last_received")} <span className="text-rose-500">*</span>
+                </Label>
+                <Input
+                  id={`${idPrefix}-stipend-last-received`}
+                  maxLength={120}
+                  value={lastStipendReceived}
+                  onChange={(e) => onLastStipendReceivedChange(e.target.value)}
+                  placeholder={t("doc_stipend_last_received_placeholder")}
+                  className="bg-white"
+                  data-testid={`${idPrefix}-stipend-last-received-input`}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor={`${idPrefix}-stipend-request-reason`}>
+                  {t("doc_stipend_request_reason")} <span className="text-rose-500">*</span>
+                </Label>
+                <Textarea
+                  id={`${idPrefix}-stipend-request-reason`}
+                  rows={3}
+                  maxLength={2000}
+                  value={requestReason}
+                  onChange={(e) => onRequestReasonChange(e.target.value)}
+                  placeholder={t("doc_stipend_request_reason_placeholder")}
+                  className="bg-white"
+                  data-testid={`${idPrefix}-stipend-request-reason-input`}
+                />
+                {requestReason.trim().length > 0 && requestReason.trim().length < 10 && (
+                  <p className="type-meta text-rose-600">{t("doc_stipend_reason_min_10")}</p>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Official Arabic Petition Text (HU-QMS-F-15/30) */}
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label htmlFor={`${idPrefix}-stipend-petition`}>
+                {t("doc_stipend_petition_text")}{" "}
+                {stipendReason === "NEW_STUDENT_MONTHLY" ? (
+                  <span className="text-rose-500">*</span>
+                ) : (
+                  <span className="type-meta font-normal text-slate-500">({t("optional")})</span>
+                )}
+              </Label>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2.5 type-meta text-primary gap-1"
+                onClick={() => handleAutoDraftPetition(stipendReason)}
+                data-testid={`${idPrefix}-stipend-autodraft-btn`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>{t("doc_stipend_autodraft_petition")}</span>
+              </Button>
+            </div>
+            <Textarea
+              id={`${idPrefix}-stipend-petition`}
+              dir="rtl"
+              rows={5}
+              maxLength={3000}
+              value={petitionText}
+              onChange={(e) => onPetitionTextChange(e.target.value)}
+              placeholder={t("doc_stipend_petition_placeholder")}
+              className="bg-white text-start leading-relaxed"
+              data-testid={`${idPrefix}-stipend-petition-input`}
+            />
+            {stipendReason === "NEW_STUDENT_MONTHLY" &&
+              petitionText.trim().length > 0 &&
+              petitionText.trim().length < 10 && (
+                <p className="type-meta text-rose-600">{t("doc_stipend_petition_min_10")}</p>
+              )}
+            <p className="type-meta text-slate-500">{t("doc_stipend_petition_hint")}</p>
+          </div>
+
+          {/* Optional IBAN Attachment (reuses Vault BANK_IBAN_LETTER if present; never blocks new students) */}
+          <div className="space-y-1.5">
+            <p className="type-meta text-slate-500">{t("doc_stipend_iban_optional_hint")}</p>
+            <IbanVaultField
+              iban={iban}
+              ibanFileId={ibanFileId}
+              saveIbanToVault={saveIbanToVault}
+              vaultBankIban={vaultBankIban}
+              onIbanChange={onIbanChange}
+              onIbanFileIdChange={onIbanFileIdChange}
+              onSaveIbanToVaultChange={onSaveIbanToVaultChange}
+              idPrefix={idPrefix}
+              optional
+            />
           </div>
         </>
       )}

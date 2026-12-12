@@ -53,6 +53,7 @@ export function DocumentReviewModal({ state }: { state: DocumentsPageState }) {
     saving,
     getStudentForDoc,
     handlePrintDossier,
+    openStipendQmsPrint,
     requiresResultFileForDoc,
   } = state;
 
@@ -397,6 +398,20 @@ export function DocumentReviewModal({ state }: { state: DocumentsPageState }) {
 
               {/* Footer Actions */}
               <div className="mt-5 border-t border-slate-200/80 pt-4 space-y-2">
+                {canonicalCode === "STIPEND_DISBURSEMENT" && (
+                  <Button
+                    type="button"
+                    variant="pillSecondary"
+                    onClick={() => openStipendQmsPrint(edit)}
+                    disabled={saving}
+                    className="w-full gap-1.5 border-emerald-200 bg-emerald-50/70 text-emerald-900 hover:bg-emerald-100"
+                    data-testid="review-print-stipend-qms-btn"
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    <span>{t("qms_print_btn")}</span>
+                  </Button>
+                )}
+
                 <Button
                   type="button"
                   variant="pillSecondary"

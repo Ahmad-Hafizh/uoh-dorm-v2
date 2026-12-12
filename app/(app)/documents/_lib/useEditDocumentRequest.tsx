@@ -65,6 +65,20 @@ export function useEditDocumentRequest({
           dyn.stipend_reason === "BACKPAY_MULTI_MONTH"
             ? "BACKPAY_MULTI_MONTH"
             : "NEW_STUDENT_MONTHLY",
+        college: typeof dyn.college === "string" ? dyn.college : "",
+        major:
+          typeof dyn.major === "string" && dyn.major.trim()
+            ? dyn.major
+            : documentsContext?.profile?.program
+              ? lang === "ar"
+                ? documentsContext.profile.program.nameAr ||
+                  documentsContext.profile.program.nameEn
+                : documentsContext.profile.program.nameEn
+              : "",
+        last_stipend_received:
+          typeof dyn.last_stipend_received === "string" ? dyn.last_stipend_received : "",
+        request_reason: typeof dyn.request_reason === "string" ? dyn.request_reason : "",
+        petition_text: typeof dyn.petition_text === "string" ? dyn.petition_text : "",
         aid_reason: dyn.aid_reason || "",
         // Immigration
         current_expiry_date: dyn.current_expiry_date || "",

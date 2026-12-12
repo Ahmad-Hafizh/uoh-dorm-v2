@@ -265,6 +265,11 @@ export interface FormDataValues {
   // Financial allowances & aid
   graduation_certificate_file_id: string | null;
   stipend_reason: "NEW_STUDENT_MONTHLY" | "BACKPAY_MULTI_MONTH";
+  college: string;
+  major: string;
+  last_stipend_received: string;
+  request_reason: string;
+  petition_text: string;
   aid_reason: string;
   // Immigration fields
   current_expiry_date: string;
