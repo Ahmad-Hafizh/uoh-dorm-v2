@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Suspense,
   createContext,
   useCallback,
   useContext,
@@ -27,9 +28,29 @@ interface WorkspaceModeContextValue {
 
 const WorkspaceModeContext = createContext<WorkspaceModeContextValue | null>(null);
 
+function WorkspacePathnameObserver({
+  canSwitchMode,
+  hybridCookieMode,
+  onAutoSwitchStaff,
+}: {
+  canSwitchMode: boolean;
+  hybridCookieMode: WorkspaceMode;
+  onAutoSwitchStaff: () => void;
+}) {
+  const pathname = usePathname();
+
+  useEffect(() => {
+    if (!canSwitchMode || !pathname) return;
+    if (isStaffOnlyRoute(pathname) && hybridCookieMode !== "staff") {
+      onAutoSwitchStaff();
+    }
+  }, [canSwitchMode, pathname, hybridCookieMode, onAutoSwitchStaff]);
+
+  return null;
+}
+
 export function WorkspaceModeProvider({ children }: { children: ReactNode }) {
   const { user, isHybridStaff } = useAuth();
-  const pathname = usePathname();
   const router = useRouter();
 
   const [hybridCookieMode, setHybridCookieMode] = useState<WorkspaceMode>(() => {
@@ -45,15 +66,10 @@ export function WorkspaceModeProvider({ children }: { children: ReactNode }) {
     return "student";
   }, [user, hybridCookieMode]);
 
-  // Auto-switch hybrid students into Staff Desk mode when directly navigating to staff-only routes
-  useEffect(() => {
-    if (!canSwitchMode || !pathname) return;
-    if (isStaffOnlyRoute(pathname) && hybridCookieMode !== "staff") {
-      writeWorkspaceModeCookie("staff");
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setHybridCookieMode("staff");
-    }
-  }, [canSwitchMode, pathname, hybridCookieMode]);
+  const handleAutoSwitchStaff = useCallback(() => {
+    writeWorkspaceModeCookie("staff");
+    setHybridCookieMode("staff");
+  }, []);
 
   const setWorkspaceMode = useCallback(
     (nextMode: WorkspaceMode) => {
@@ -61,13 +77,15 @@ export function WorkspaceModeProvider({ children }: { children: ReactNode }) {
       writeWorkspaceModeCookie(nextMode);
       setHybridCookieMode(nextMode);
 
-      if (nextMode === "student" && pathname && isStaffOnlyRoute(pathname)) {
+      const currentPath =
+        typeof window !== "undefined" ? window.location.pathname : "";
+      if (nextMode === "student" && currentPath && isStaffOnlyRoute(currentPath)) {
         router.push("/");
-      } else if (nextMode === "staff" && pathname && isStudentOnlyRoute(pathname)) {
+      } else if (nextMode === "staff" && currentPath && isStudentOnlyRoute(currentPath)) {
         router.push("/");
       }
     },
-    [canSwitchMode, pathname, router],
+    [canSwitchMode, router],
   );
 
   const value = useMemo(
@@ -76,7 +94,16 @@ export function WorkspaceModeProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <WorkspaceModeContext.Provider value={value}>{children}</WorkspaceModeContext.Provider>
+    <WorkspaceModeContext.Provider value={value}>
+      <Suspense fallback={null}>
+        <WorkspacePathnameObserver
+          canSwitchMode={canSwitchMode}
+          hybridCookieMode={hybridCookieMode}
+          onAutoSwitchStaff={handleAutoSwitchStaff}
+        />
+      </Suspense>
+      {children}
+    </WorkspaceModeContext.Provider>
   );
 }
 
