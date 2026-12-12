@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { handle, notFound, requireRole } from "@/lib/server/http";
+import { handle, notFound } from "@/lib/server/http";
+import { requireAnyScope } from "@/lib/server/rbac";
 import { computeDailySummaries } from "@/lib/schedule/time";
 import {
   buildStudentScheduleInclude,
@@ -18,7 +19,7 @@ type Ctx = { params: Promise<{ studentId: string }> };
  * summary for `?termId=` or the active term (ADMIN & STAFF only).
  */
 export const GET = handle(async (req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireAnyScope("transport:read", "transport:manage");
   const { studentId } = await params;
 
   const student = await prisma.student.findFirst({

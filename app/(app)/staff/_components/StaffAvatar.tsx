@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { StaffRole } from "../_lib/types";
+import { StaffAccountRole } from "../_lib/types";
 
 function getInitials(name: string): string {
   const parts = name
@@ -22,11 +22,12 @@ export function StaffAvatar({
   className,
 }: {
   name: string;
-  role: StaffRole;
+  role: StaffAccountRole;
   size?: "md" | "lg";
   className?: string;
 }) {
   const isAdmin = role === "admin";
+  const isStudent = role === "student";
   return (
     <div
       aria-hidden="true"
@@ -35,7 +36,9 @@ export function StaffAvatar({
         size === "lg" ? "h-10 w-10 text-sm" : "h-9 w-9 text-xs",
         isAdmin
           ? "border-blue-200/80 bg-blue-50 text-primary"
-          : "border-slate-200/90 bg-slate-100 text-slate-700",
+          : isStudent
+            ? "border-teal-200/80 bg-teal-50 text-teal-700"
+            : "border-slate-200/90 bg-slate-100 text-slate-700",
         className,
       )}
     >

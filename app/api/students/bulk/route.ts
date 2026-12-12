@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { badRequest, handle, readJson, requireRole } from "@/lib/server/http";
+import { badRequest, handle, readJson } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import { createStudentsBulk, MAX_BULK_ROWS } from "@/lib/server/create-students";
 
 /**
@@ -15,7 +16,7 @@ import { createStudentsBulk, MAX_BULK_ROWS } from "@/lib/server/create-students"
  * 1-based index in `rows`.
  */
 export const POST = handle(async (req: Request) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireScope("students:manage");
   const { rows } = await readJson(req);
   if (!Array.isArray(rows)) throw badRequest("rows: must be an array");
   if (rows.length === 0) throw badRequest("rows: no rows to import");

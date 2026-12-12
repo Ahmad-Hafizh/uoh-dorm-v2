@@ -137,7 +137,7 @@ function TransportPageInner() {
           </div>
         </div>
 
-        {state.isAdmin && (
+        {state.canManageTransport && (
           <div className="inline-flex flex-wrap items-center rounded-full bg-slate-100 p-1 self-start sm:self-auto shrink-0">
             {(
               [
@@ -178,7 +178,7 @@ function TransportPageInner() {
 
       {/* Academic Calendar 1-Click Transport Suggestions */}
       <CalendarTransportSuggestionsBanner
-        isAdmin={state.isAdmin}
+        isAdmin={state.canManageTransport}
         activeOperationalMode={state.activeOperationalMode}
         onApplied={() => state.reload()}
       />
@@ -385,7 +385,7 @@ function TransportPageInner() {
           ) : isExamMode && state.examAnalytics ? (
             <ExamDispatchTab
               examAnalytics={state.examAnalytics}
-              isAdmin={state.isAdmin}
+              isAdmin={state.canManageTransport}
               onSelectDate={state.setExamDate}
               onExportExcel={state.handleExportExamExcel}
               onInspectStudent={(sid) => state.setInspectStudentId(sid)}
@@ -415,7 +415,7 @@ function TransportPageInner() {
             <ExamMasterTab
               termId={analytics.term.id}
               zones={state.masterConfig?.zones ?? []}
-              isAdmin={state.isAdmin}
+              isAdmin={state.canManageTransport}
               onChanged={async () => {
                 await state.reload();
               }}
@@ -448,7 +448,7 @@ function TransportPageInner() {
               masterConfig={state.masterConfig}
               termId={analytics?.term?.id ?? null}
               examDates={examDatesList}
-              isAdmin={state.isAdmin}
+              isAdmin={state.canManageTransport}
               onRefresh={async () => {
                 await state.reload();
               }}
@@ -469,6 +469,7 @@ function TransportPageInner() {
               availableBuildings={analytics.availableBuildings}
               overrides={state.campusOverrides}
               defaultDate={state.date}
+              canManage={state.canManageTransport}
               onRefresh={async () => {
                 await state.reload();
               }}

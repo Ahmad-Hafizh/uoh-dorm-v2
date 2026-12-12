@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/context/AuthContext";
+import { WorkspaceModeProvider } from "@/context/WorkspaceModeContext";
 import { I18nProvider } from "@/context/I18nContext";
 import { NotificationsProvider } from "@/context/NotificationsContext";
 
@@ -25,10 +26,12 @@ export default function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={getQueryClient()}>
       <I18nProvider>
         <AuthProvider>
-          <NotificationsProvider>
-            {children}
-            <Toaster position="top-center" richColors closeButton />
-          </NotificationsProvider>
+          <WorkspaceModeProvider>
+            <NotificationsProvider>
+              {children}
+              <Toaster position="top-center" richColors closeButton />
+            </NotificationsProvider>
+          </WorkspaceModeProvider>
         </AuthProvider>
       </I18nProvider>
     </QueryClientProvider>

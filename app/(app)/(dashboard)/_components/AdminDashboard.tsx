@@ -8,6 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useAuth } from "@/context/AuthContext";
 import { useAdminDashboard } from "../_lib/useAdminDashboard";
 import { AdminDashboardSkeleton } from "./AdminDashboardSkeleton";
 import { DashboardKpiRow } from "./DashboardKpiRow";
@@ -17,8 +18,10 @@ import { NeedsActionInboxCard } from "./NeedsActionInboxCard";
 import { AdminTransportSummaryCard } from "./AdminTransportSummaryCard";
 
 export function AdminDashboard() {
+  const { hasAnyScope } = useAuth();
   const state = useAdminDashboard();
   const { data, t, range, setRange, refreshing, reload } = state;
+  const canExport = hasAnyScope(["students:export", "documents:export"]);
 
   if (state.error && !data) {
     return (
@@ -130,16 +133,18 @@ export function AdminDashboard() {
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
           </button>
 
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            title={t("dash_export_csv")}
-            aria-label={t("dash_export_csv")}
-            data-testid="dashboard-export-btn"
-            className="grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
-          >
-            <Download className="h-3.5 w-3.5" />
-          </button>
+          {canExport && (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              title={t("dash_export_csv")}
+              aria-label={t("dash_export_csv")}
+              data-testid="dashboard-export-btn"
+              className="grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+            >
+              <Download className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
 

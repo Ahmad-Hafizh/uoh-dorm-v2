@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { handle, notFound, readJson, requireRole } from "@/lib/server/http";
+import { handle, notFound, readJson } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import { toAdminFormDto } from "@/lib/server/forms";
 import type { Prisma } from "@/prisma/generated/prisma/client";
 
@@ -8,7 +9,7 @@ import type { Prisma } from "@/prisma/generated/prisma/client";
 type Ctx = { params: Promise<{ id: string }> };
 
 export const POST = handle(async (req: Request, ctx: Ctx) => {
-  const session = await requireRole("ADMIN", "STAFF");
+  const session = await requireScope("forms:manage");
   const { id } = await ctx.params;
 
   let customTitle: string | undefined;

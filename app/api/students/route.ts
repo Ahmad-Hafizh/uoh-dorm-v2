@@ -1,20 +1,23 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { handle, readJson, requireRole } from "@/lib/server/http";
+import { handle, readJson } from "@/lib/server/http";
+import { hasScope } from "@/lib/rbac-shared";
+import { requireScope } from "@/lib/server/rbac";
 import { createStudents } from "@/lib/server/create-students";
 import { assertFilesOwnedBy } from "@/lib/server/documents";
 import { parseSingleCreateStudent, studentInclude, toStudentDto } from "@/lib/server/students";
 
-/** GET /api/students — all students (ADMIN, STAFF). */
+/** GET /api/students — all students (requires `students:read_basic`). */
 export const GET = handle(async () => {
-  await requireRole("ADMIN", "STAFF");
+  const session = await requireScope("students:read_basic");
+  const includeSensitive = hasScope(session.user, "students:read_sensitive");
   const rows = await prisma.student.findMany({
     // Only current students; promoted users keep their Student row but are listed under staff.
     where: { user: { role: "STUDENT" } },
     include: studentInclude,
     orderBy: { createdAt: "desc" },
   });
-  return NextResponse.json(rows.map(toStudentDto));
+  return NextResponse.json(rows.map((row) => toStudentDto(row, { includeSensitive })));
 });
 
 /**
@@ -25,7 +28,7 @@ export const GET = handle(async () => {
  * the student must change it at first sign-in (`mustChangePassword: true`).
  */
 export const POST = handle(async (req: Request) => {
-  const session = await requireRole("ADMIN", "STAFF");
+  const session = await requireScope("students:manage");
   const { input, referencedFileIds } = await parseSingleCreateStudent(await readJson(req));
   if (referencedFileIds.length) {
     await assertFilesOwnedBy(referencedFileIds, session.user.id, true);

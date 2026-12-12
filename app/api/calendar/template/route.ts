@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { handle, requireRole } from "@/lib/server/http";
+import { handle } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import { buildCalendarTemplateWorkbook } from "@/lib/server/calendar-import";
 
 /**
@@ -7,7 +8,7 @@ import { buildCalendarTemplateWorkbook } from "@/lib/server/calendar-import";
  * for bulk importing AcademicCalendarEvent entries. ADMIN & STAFF only.
  */
 export const GET = handle(async (req: Request) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireScope("calendar:manage");
   const { searchParams } = new URL(req.url);
   const lang: "en" | "ar" = searchParams.get("lang")?.toLowerCase() === "ar" ? "ar" : "en";
 

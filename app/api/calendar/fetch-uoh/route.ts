@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
-import { badRequest, handle, requireRole } from "@/lib/server/http";
+import { badRequest, handle } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import { classifyCalendarImportPreview } from "@/lib/server/calendar-import";
 import {
   fetchUohCalendarPreview,
@@ -21,7 +22,7 @@ const fetchUohRequestSchema = z.object({
  * ADMIN & STAFF only.
  */
 export const POST = handle(async (req: Request) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireScope("calendar:manage");
 
   let parsedBody: z.infer<typeof fetchUohRequestSchema> = {};
   const ct = (req.headers.get("content-type") ?? "").toLowerCase();

@@ -40,6 +40,9 @@ function TransportIcon({ mode }: { mode?: string | null }) {
 
 export function PermissionsWorkspaceCard({ state }: { state: PermissionsPageState }) {
   const {
+    user,
+    isAdmin,
+    canApprovePermissions,
     t,
     lang,
     isStaff,
@@ -139,6 +142,8 @@ export function PermissionsWorkspaceCard({ state }: { state: PermissionsPageStat
 
   const renderActions = (r: Permission, effectiveStatus: string, isOverdue: boolean) => {
     const isBusy = actionLoadingId === r.id;
+    const isSelfRow = Boolean(!isAdmin && user && r.user_id === user.id);
+    const canAct = canApprovePermissions && !isSelfRow;
     return (
       <div className="flex flex-wrap items-center justify-end gap-1.5">
         {isOverdue && r.phone && (
@@ -152,56 +157,63 @@ export function PermissionsWorkspaceCard({ state }: { state: PermissionsPageStat
             <Phone className="h-3.5 w-3.5" />
           </a>
         )}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            setEdit(r);
-          }}
-          data-testid={`perm-update-${r.id}`}
-          className="inline-flex h-8 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
-        >
-          {t("update")}
-        </button>
-        {isOverdue && (
+        {canApprovePermissions && (
           <button
             type="button"
-            disabled={isBusy}
+            disabled={isSelfRow}
+            title={isSelfRow ? t("self_action_forbidden") : undefined}
+            onClick={(e) => {
+              e.stopPropagation();
+              setEdit(r);
+            }}
+            data-testid={`perm-update-${r.id}`}
+            className="inline-flex h-8 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+          >
+            {t("update")}
+          </button>
+        )}
+        {isOverdue && canApprovePermissions && (
+          <button
+            type="button"
+            disabled={isBusy || !canAct}
+            title={isSelfRow ? t("self_action_forbidden") : undefined}
             onClick={(e) => {
               e.stopPropagation();
               void handleQuickMarkReturned(r.id);
             }}
             data-testid={`perm-log-return-${r.id}`}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-50"
           >
             {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
             {lang === "ar" ? "تسجيل العودة" : "Log Return"}
           </button>
         )}
-        {!isOverdue && effectiveStatus === "PENDING" && (
+        {!isOverdue && effectiveStatus === "PENDING" && canApprovePermissions && (
           <>
             <button
               type="button"
-              disabled={isBusy}
+              disabled={isBusy || !canAct}
+              title={isSelfRow ? t("self_action_forbidden") : undefined}
               onClick={(e) => {
                 e.stopPropagation();
                 setRejectTarget(r);
                 setRejectNote("");
               }}
               data-testid={`perm-reject-${r.id}`}
-              className="inline-flex h-8 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition-colors hover:bg-rose-50 hover:border-rose-200 hover:text-rose-600 disabled:opacity-60"
+              className="inline-flex h-8 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition-colors hover:bg-rose-50 hover:border-rose-200 hover:text-rose-600 disabled:opacity-50"
             >
               {t("reject")}
             </button>
             <button
               type="button"
-              disabled={isBusy}
+              disabled={isBusy || !canAct}
+              title={isSelfRow ? t("self_action_forbidden") : undefined}
               onClick={(e) => {
                 e.stopPropagation();
                 void handleQuickStaffApprove(r.id);
               }}
               data-testid={`perm-approve-${r.id}`}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-60"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#DBEAFE] disabled:opacity-50"
             >
               {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
               {t("approve")}

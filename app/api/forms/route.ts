@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { badRequest, handle, readJson, requireRole, requireSession } from "@/lib/server/http";
+import { badRequest, handle, readJson, requireSession } from "@/lib/server/http";
+import { isStaffViewRequested, requireScope } from "@/lib/server/rbac";
 import { cleanFieldConfig } from "@/lib/forms/fields";
 import { cleanRadius, DEFAULT_RADIUS } from "@/lib/forms/geo";
 import { cleanSchedule, scheduleState } from "@/lib/forms/schedule";
@@ -10,9 +11,9 @@ import { ANNOUNCEMENT_CATEGORIES } from "@/lib/server/announcements";
 import type { AnnouncementCategory, Prisma } from "@/prisma/generated/prisma/client";
 
 
-export const GET = handle(async () => {
+export const GET = handle(async (req: Request) => {
   const session = await requireSession();
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const isStaff = isStaffViewRequested(req, session.user, ["forms:read", "forms:manage"]);
 
   if (isStaff) {
     const forms = await prisma.form.findMany({
@@ -66,7 +67,7 @@ export const GET = handle(async () => {
 });
 
 export const POST = handle(async (req: Request) => {
-  const session = await requireRole("ADMIN", "STAFF");
+  const session = await requireScope("forms:manage");
   const body = await readJson(req);
 
   const title = typeof body.title === "string" ? body.title.trim() : "";

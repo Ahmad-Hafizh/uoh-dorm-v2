@@ -1,18 +1,18 @@
 "use client";
 
-import { useSession } from "@/lib/auth-client";
-import type { SessionUser } from "@/lib/auth-client";
+import { useAuth } from "@/context/AuthContext";
+import { useWorkspaceMode } from "@/context/WorkspaceModeContext";
 import { useI18n } from "@/context/I18nContext";
 import { CardBlock, CardBlocks, PageSkeleton } from "@/components/shared/PageSkeleton";
 import { AdminDashboard } from "./_components/AdminDashboard";
 import { StudentDashboard } from "./_components/StudentDashboard";
 
 export default function DashboardPage() {
-  const { data: session } = useSession();
+  const { user } = useAuth();
+  const { workspaceMode } = useWorkspaceMode();
   const { t } = useI18n();
-  const role = (session?.user as SessionUser | undefined)?.role;
 
-  if (!role) {
+  if (user === null) {
     return (
       <PageSkeleton title={t("dashboard")} actions={3} label={t("loading")}>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
@@ -24,5 +24,5 @@ export default function DashboardPage() {
     );
   }
 
-  return role === "STUDENT" ? <StudentDashboard /> : <AdminDashboard />;
+  return workspaceMode === "student" ? <StudentDashboard /> : <AdminDashboard />;
 }

@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { conflict, handle, notFound, requireRole } from "@/lib/server/http";
+import { conflict, handle, notFound } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import { invalidateFormCache } from "@/lib/server/forms";
 import { createLinkedFormAnnouncement } from "@/lib/server/announcements";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 export const POST = handle(async (_req: Request, ctx: Ctx) => {
-  const session = await requireRole("ADMIN", "STAFF");
+  const session = await requireScope("forms:manage");
   const { id } = await ctx.params;
 
   const form = await prisma.form.findUnique({ where: { id } });

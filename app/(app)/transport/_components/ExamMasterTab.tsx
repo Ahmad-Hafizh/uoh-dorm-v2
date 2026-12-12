@@ -430,32 +430,36 @@ export function ExamMasterTab({ termId, zones, isAdmin, onChanged }: ExamMasterT
               <Download className="h-3.5 w-3.5" />
               <span>{t("exam_download_template_btn")}</span>
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="pillSecondary"
-              onClick={() => {
-                setImportFile(null);
-                setPreviewData(null);
-                setImportOpen(true);
-              }}
-              className="gap-1.5"
-              data-testid="exam-import-open-btn"
-            >
-              <Upload className="h-3.5 w-3.5 text-primary" />
-              <span>{t("exam_import_btn")}</span>
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="pillPrimary"
-              onClick={openCreate}
-              className="gap-1.5"
-              data-testid="exam-add-course-btn"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>{t("exam_add_course_btn")}</span>
-            </Button>
+            {isAdmin && (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="pillSecondary"
+                  onClick={() => {
+                    setImportFile(null);
+                    setPreviewData(null);
+                    setImportOpen(true);
+                  }}
+                  className="gap-1.5"
+                  data-testid="exam-import-open-btn"
+                >
+                  <Upload className="h-3.5 w-3.5 text-primary" />
+                  <span>{t("exam_import_btn")}</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="pillPrimary"
+                  onClick={openCreate}
+                  className="gap-1.5"
+                  data-testid="exam-add-course-btn"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{t("exam_add_course_btn")}</span>
+                </Button>
+              </>
+            )}
           </div>
         </div>
 
@@ -523,7 +527,7 @@ export function ExamMasterTab({ termId, zones, isAdmin, onChanged }: ExamMasterT
             </SelectContent>
           </Select>
 
-          {facultyFilter && entries.length > 0 && (
+          {isAdmin && facultyFilter && entries.length > 0 && (
             <Button
               type="button"
               size="sm"
@@ -652,28 +656,30 @@ export function ExamMasterTab({ termId, zones, isAdmin, onChanged }: ExamMasterT
                       )}
                     </td>
                     <td className="px-3.5 py-3 align-top text-end whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => openEdit(entry)}
-                          aria-label={t("edit")}
-                          className="h-8 w-8 text-slate-500 hover:text-slate-900"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => setDeleting(entry)}
-                          aria-label={t("delete")}
-                          className="h-8 w-8 text-slate-400 hover:text-rose-600"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
+                      {isAdmin && (
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => openEdit(entry)}
+                            aria-label={t("edit")}
+                            className="h-8 w-8 text-slate-500 hover:text-slate-900"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => setDeleting(entry)}
+                            aria-label={t("delete")}
+                            className="h-8 w-8 text-slate-400 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}

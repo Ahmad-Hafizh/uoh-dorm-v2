@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { badRequest, handle, readJson, requireRole, requireSession } from "@/lib/server/http";
+import { badRequest, handle, readJson, requireSession } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import {
   assertAttachmentFilesExist,
   createAnnouncementSchema,
@@ -65,7 +66,7 @@ export const GET = handle(async () => {
 
 /** POST /api/announcements — ADMIN / STAFF only. */
 export const POST = handle(async (req: Request) => {
-  const session = await requireRole("ADMIN", "STAFF");
+  const session = await requireScope("announcements:manage");
   const parsed = createAnnouncementSchema.parse(await readJson(req));
 
   const uniqueAttachments = [...new Set(parsed.attachment_file_ids)];

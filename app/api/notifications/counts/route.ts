@@ -1,27 +1,30 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { handle, requireSession } from "@/lib/server/http";
+import { STAFF_SCOPES, hasAnyScope } from "@/lib/rbac-shared";
+import { isStaffViewRequested } from "@/lib/server/rbac";
 
 /**
  * GET /api/notifications/counts — live badge counts for the sidebar.
- * - STUDENT:
- *     - announcements_unread: announcements without an AnnouncementRead row for this user
- *     - forms_unread: published, currently-open forms not yet submitted by this student
- *     - documents_updates: own DocumentRequests processed by staff after documentsLastReadAt
- *     - permissions_updates: own Permissions updated by staff after permissionsLastReadAt
- * - STAFF / ADMIN:
- *     - documents_pending: PENDING DocumentRequests awaiting staff review
- *     - permissions_pending: PENDING Permissions awaiting staff review
+ * Supports `?view=staff` for Hybrid Student Staff Desk mode, counting pending queues
+ * ONLY for modules covered by `user.staffScopes`.
  */
-export const GET = handle(async () => {
+export const GET = handle(async (req: Request) => {
   const session = await requireSession();
-  const role = session.user.role;
   const now = new Date();
+  const isStaffView = isStaffViewRequested(req, session.user, [...STAFF_SCOPES]);
 
-  if (role === "ADMIN" || role === "STAFF") {
+  if (isStaffView) {
+    const canDocs = hasAnyScope(session.user, [
+      "documents:read",
+      "documents:process",
+      "documents:export",
+    ]);
+    const canPerms = hasAnyScope(session.user, ["permissions:read", "permissions:approve"]);
+
     const [documentsPending, permissionsPending] = await Promise.all([
-      prisma.documentRequest.count({ where: { status: "PENDING" } }),
-      prisma.permission.count({ where: { status: "PENDING" } }),
+      canDocs ? prisma.documentRequest.count({ where: { status: "PENDING" } }) : Promise.resolve(0),
+      canPerms ? prisma.permission.count({ where: { status: "PENDING" } }) : Promise.resolve(0),
     ]);
     return NextResponse.json(
       {

@@ -11,8 +11,20 @@ export default function StaffPage() {
   const state = useStaffPage();
   if (!state.loaded) return <StaffPageSkeleton />;
 
-  const { t, loadError, retrying, retryLoad, deleteTarget, setDeleteTarget, deleting, confirmDelete } =
-    state;
+  const {
+    t,
+    loadError,
+    retrying,
+    retryLoad,
+    deleteTarget,
+    setDeleteTarget,
+    deleting,
+    confirmDelete,
+    revokeTarget,
+    setRevokeTarget,
+    revoking,
+    confirmRevoke,
+  } = state;
 
   return (
     <div className="w-full space-y-5" data-testid="staff-page">
@@ -34,6 +46,18 @@ export default function StaffPage() {
         variant="destructive"
         loading={deleting}
         onConfirm={confirmDelete}
+      />
+
+      <ConfirmDialog
+        open={Boolean(revokeTarget)}
+        onOpenChange={(next) => !next && !revoking && setRevokeTarget(null)}
+        title={t("staff_revoke_confirm_title")}
+        description={t("staff_revoke_confirm_desc").replace("{name}", revokeTarget?.name ?? "")}
+        confirmLabel={t("staff_revoke_access_btn")}
+        cancelLabel={t("cancel")}
+        variant="destructive"
+        loading={revoking}
+        onConfirm={confirmRevoke}
       />
     </div>
   );

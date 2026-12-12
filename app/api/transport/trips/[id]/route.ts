@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { badRequest, handle, notFound, readJson, requireRole } from "@/lib/server/http";
+import { badRequest, handle, notFound, readJson } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import { updateTransportTripSchema } from "@/lib/schedule/transport-config-validation";
 import { toTransportTripDto, transportTripInclude } from "@/lib/server/transport-config";
@@ -12,7 +13,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * when `assignments` is provided. ADMIN only.
  */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN");
+  await requireScope("transport:manage");
   const { id } = await params;
   const input = updateTransportTripSchema.parse(await readJson(req));
 
@@ -91,7 +92,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
 
 /** DELETE /api/transport/trips/[id] — Delete a transport trip and cascade assignments (ADMIN only). */
 export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN");
+  await requireScope("transport:manage");
   const { id } = await params;
 
   const existing = await prisma.transportTrip.findUnique({ where: { id }, select: { id: true } });

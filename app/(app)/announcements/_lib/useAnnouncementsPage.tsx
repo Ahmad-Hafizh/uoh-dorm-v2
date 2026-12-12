@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState, useMemo, useRef } from "react"
 import { api, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
+import { useWorkspaceMode } from "@/context/WorkspaceModeContext";
 import { useNotifications } from "@/context/NotificationsContext";
 import { StatusBadge, type StatusTone } from "@/components/shared/StatusBadge";
 import { toast } from "sonner";
@@ -22,9 +23,10 @@ const CATEGORY_BADGE_MAP: Record<string, { tone: StatusTone; key: string }> = {
 
 export function useAnnouncementsPage() {
   const { t, lang } = useI18n();
-  const { user } = useAuth();
+  const { user, hasScope } = useAuth();
+  const { workspaceMode } = useWorkspaceMode();
   const { markRead, refresh: refreshNotifications } = useNotifications();
-  const isStaff = !!user && (user.role === "admin" || user.role === "staff");
+  const isStaff = workspaceMode === "staff" && hasScope("announcements:manage");
   const [rows, setRows] = useState<Announcement[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { forbidden, handle, notFound, requireSession } from "@/lib/server/http";
-import { canManageDocuments } from "@/lib/server/documents-rbac";
+import { canManageTravelCampaigns } from "@/lib/server/documents-rbac";
 import { ACTIVE_STUDENT_WHERE } from "../../_lib";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -39,7 +39,7 @@ function csvCell(v: unknown): string {
  */
 export const GET = handle(async (req: Request, { params }: Ctx) => {
   const session = await requireSession();
-  if (!canManageDocuments(session.user)) {
+  if (!canManageTravelCampaigns(session.user)) {
     throw forbidden("Only staff or administrators can view travel census summaries");
   }
 

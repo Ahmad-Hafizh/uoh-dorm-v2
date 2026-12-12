@@ -8,7 +8,12 @@ import {
   clearPasswordChangeFailures,
   recordPasswordChangeFailure,
 } from "@/lib/server/password-rate-limit";
-import { staffSelect, toStaffDto, updateStaffSchema } from "@/lib/server/staff";
+import {
+  resolveStaffScopeWrite,
+  staffSelect,
+  toStaffDto,
+  updateStaffSchema,
+} from "@/lib/server/staff";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -25,8 +30,8 @@ export const GET = handle(async (_req: Request, { params }: Ctx) => {
 });
 
 /**
- * PATCH /api/staff/{id} — ADMIN for anyone; STAFF only for their own name/password
- * (the profile page's "edit account"). Every change goes through Better Auth's API.
+ * PATCH /api/staff/{id} — ADMIN for anyone (role, scopes, title, ban/unban, password);
+ * STAFF only for their own name/password ("edit account").
  */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   const session = await requireRole("ADMIN", "STAFF");
@@ -37,13 +42,35 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   if (!isAdmin && !isSelf) throw forbidden();
 
   const target = await findStaff(id);
-  const { name, role, currentPassword, password } = updateStaffSchema.parse(await readJson(req));
+  const {
+    name,
+    role,
+    staffScopes,
+    staffPreset,
+    staffTitle,
+    banned,
+    currentPassword,
+    password,
+  } = updateStaffSchema.parse(await readJson(req));
+
+  const touchesPrivilegedFields =
+    role !== undefined ||
+    staffScopes !== undefined ||
+    staffPreset !== undefined ||
+    staffTitle !== undefined ||
+    banned !== undefined;
+
+  if (!isAdmin && touchesPrivilegedFields) {
+    throw forbidden("Only admins can modify staff roles, scopes, or account status");
+  }
 
   // Validate all guards upfront before executing any mutation so a failed request leaves no partial writes.
   const roleChanged = role !== undefined && role !== target.role;
-  if (roleChanged) {
-    if (!isAdmin) throw forbidden("Only admins can change roles");
-    if (isSelf) throw badRequest("You can't change your own role");
+  if (roleChanged && isSelf) {
+    throw badRequest("You can't change your own role");
+  }
+  if (banned === true && isSelf) {
+    throw badRequest("You can't suspend your own account");
   }
   if (password && isSelf) {
     if (!currentPassword) {
@@ -75,6 +102,49 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   if (name !== undefined && name !== target.name) {
     if (isSelf) await auth.api.updateUser({ headers: h, body: { name } });
     else await auth.api.adminUpdateUser({ headers: h, body: { userId: target.id, data: { name } } });
+  }
+
+  if (isAdmin) {
+    const effectiveRole = role ?? target.role;
+    const rbacUpdateData: {
+      staffScopes?: string[];
+      staffPreset?: string | null;
+      staffTitle?: string | null;
+    } = {};
+
+    if (effectiveRole === "ADMIN") {
+      if (roleChanged || target.staffScopes.length > 0 || target.staffPreset !== null) {
+        rbacUpdateData.staffScopes = [];
+        rbacUpdateData.staffPreset = null;
+      }
+    } else if (staffScopes !== undefined || roleChanged) {
+      const resolved = resolveStaffScopeWrite(
+        effectiveRole,
+        staffScopes ?? target.staffScopes,
+      );
+      rbacUpdateData.staffScopes = resolved.staffScopes;
+      rbacUpdateData.staffPreset = resolved.staffPreset;
+    }
+
+    if (staffTitle !== undefined && staffTitle !== target.staffTitle) {
+      rbacUpdateData.staffTitle = staffTitle;
+    }
+
+    if (Object.keys(rbacUpdateData).length > 0) {
+      await prisma.user.update({
+        where: { id: target.id },
+        data: rbacUpdateData,
+      });
+    }
+
+    if (banned !== undefined && banned !== Boolean(target.banned)) {
+      if (banned) {
+        await auth.api.banUser({ headers: h, body: { userId: target.id } });
+        await prisma.session.deleteMany({ where: { userId: target.id } });
+      } else {
+        await auth.api.unbanUser({ headers: h, body: { userId: target.id } });
+      }
+    }
   }
 
   if (password && !isSelf) {

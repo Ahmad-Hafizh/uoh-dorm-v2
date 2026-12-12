@@ -6,9 +6,10 @@ import {
   handle,
   notFound,
   readJson,
-  requireRole,
   requireSession,
 } from "@/lib/server/http";
+import { hasScope } from "@/lib/rbac-shared";
+import { requireScope } from "@/lib/server/rbac";
 import { formatDateOnlyUtc } from "@/lib/server/schedules";
 import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import {
@@ -37,7 +38,8 @@ export const GET = handle(async (_req: Request, { params }: Ctx) => {
   });
 
   if (!event) throw notFound("Academic calendar event not found");
-  if (session.user.role === "STUDENT" && !event.isPublished) {
+  const canManageCalendar = hasScope(session.user, "calendar:manage");
+  if (!canManageCalendar && !event.isPublished) {
     throw notFound("Academic calendar event not found");
   }
 
@@ -56,7 +58,7 @@ export const GET = handle(async (_req: Request, { params }: Ctx) => {
  * PATCH /api/calendar/[id] — Update a single AcademicCalendarEvent. ADMIN & STAFF only.
  */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireScope("calendar:manage");
   const { id } = await params;
   const input = calendarEventUpdateSchema.parse(await readJson(req));
 
@@ -175,7 +177,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
  * DELETE /api/calendar/[id] — Delete a single AcademicCalendarEvent. ADMIN & STAFF only.
  */
 export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireScope("calendar:manage");
   const { id } = await params;
 
   const existing = await prisma.academicCalendarEvent.findUnique({

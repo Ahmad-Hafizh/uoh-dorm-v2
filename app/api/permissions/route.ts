@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { badRequest, handle, readJson, requireRole, requireSession } from "@/lib/server/http";
+import { badRequest, forbidden, handle, readJson, requireSession } from "@/lib/server/http";
+import { hasScope } from "@/lib/rbac-shared";
+import { assertNotSelfAction, isStaffViewRequested } from "@/lib/server/rbac";
 import {
   assertTicketAttachmentAllowed,
   createPermissionSchema,
@@ -8,10 +10,13 @@ import {
   toPermissionDto,
 } from "@/lib/server/permissions";
 
-/** GET /api/permissions — Staff/Admin see all leave permissions; Students see only their own. */
-export const GET = handle(async () => {
+/** GET /api/permissions — Staff/Admin with permissions scope see all; Students see only their own. */
+export const GET = handle(async (req: Request) => {
   const session = await requireSession();
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const isStaff = isStaffViewRequested(req, session.user, [
+    "permissions:read",
+    "permissions:approve",
+  ]);
 
   const permissions = await prisma.permission.findMany({
     where: isStaff ? undefined : { studentId: session.user.id },
@@ -26,16 +31,34 @@ export const GET = handle(async () => {
   });
 });
 
-/** POST /api/permissions — STUDENT creates own request, or ADMIN/STAFF creates on behalf of a student. */
+/** POST /api/permissions — STUDENT creates own request, or staff with `permissions:approve` creates on behalf of another student. */
 export const POST = handle(async (req: Request) => {
-  const session = await requireRole("STUDENT", "STAFF", "ADMIN");
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const session = await requireSession();
   const parsed = createPermissionSchema.parse(await readJson(req));
+  const viewStaff = (new URL(req.url).searchParams.get("view") ?? "").toLowerCase() === "staff";
+  const hasStaffFields =
+    Boolean(parsed.student_id) ||
+    parsed.status !== undefined ||
+    parsed.admin_note !== undefined ||
+    parsed.require_geofence !== undefined;
+  const isStaffAction =
+    session.user.role !== "STUDENT" || viewStaff || hasStaffFields;
 
-  const targetStudentId = isStaff ? parsed.student_id : session.user.id;
+  if (isStaffAction && !hasScope(session.user, "permissions:approve")) {
+    throw forbidden("Insufficient permissions");
+  }
+
+  const targetStudentId = isStaffAction ? parsed.student_id : session.user.id;
   if (!targetStudentId) {
     throw badRequest("Student is required");
   }
+
+  if (isStaffAction) {
+    const selfBlocked = assertNotSelfAction(session.user, targetStudentId);
+    if (selfBlocked) return selfBlocked;
+  }
+
+  const isStaff = isStaffAction;
 
   const student = await prisma.student.findUnique({
     where: { userId: targetStudentId },
