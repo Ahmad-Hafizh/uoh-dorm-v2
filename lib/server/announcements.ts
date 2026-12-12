@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hasScope } from "@/lib/rbac-shared";
 import prisma from "@/lib/prisma";
 import { badRequest } from "@/lib/server/http";
 import { scheduleState } from "@/lib/forms/schedule";
@@ -55,14 +56,20 @@ export async function assertAttachmentFilesExist(
   const existingSet = new Set(existingAttachmentIds);
   const newlyAttached = [...new Set(fileIds)].filter((id) => !existingSet.has(id));
   if (!newlyAttached.length) return;
-  const count = await prisma.fileRecord.count({
+  const records = await prisma.fileRecord.findMany({
     where: {
       id: { in: newlyAttached },
       kind: { in: ["announcement", "announcements"] },
-      uploadedBy: { is: { role: { in: ["ADMIN", "STAFF"] } } },
+    },
+    select: {
+      id: true,
+      uploadedBy: { select: { role: true, staffScopes: true } },
     },
   });
-  if (count !== newlyAttached.length) {
+  const authorizedCount = records.filter(
+    (r) => r.uploadedBy && hasScope(r.uploadedBy, "announcements:manage"),
+  ).length;
+  if (authorizedCount !== newlyAttached.length) {
     throw badRequest("One or more attachment files are invalid or not announcement attachments");
   }
 }

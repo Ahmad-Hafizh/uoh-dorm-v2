@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { handle, notFound, requireRole } from "@/lib/server/http";
+import { handle, notFound } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -9,7 +10,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * ADMIN & STAFF only.
  */
 export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireScope("transport:manage");
   const { id } = await params;
 
   const existing = await prisma.campusDayOverride.findUnique({

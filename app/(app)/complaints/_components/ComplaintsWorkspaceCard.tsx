@@ -78,7 +78,10 @@ export function ComplaintsWorkspaceCard({ state }: { state: ComplaintsPageState 
   const {
     t,
     lang,
+    user,
     isStaff,
+    canManageComplaints,
+    isAdmin,
     filteredRows,
     search,
     setSearch,
@@ -124,7 +127,9 @@ export function ComplaintsWorkspaceCard({ state }: { state: ComplaintsPageState 
 
   const renderActionButton = (r: Complaint) => {
     const isOpen = r.status !== "RESOLVED" && r.status !== "REJECTED";
-    const needsAssign = isStaff && isOpen && !r.assigned_to_id;
+    const isSelfRow = Boolean(!isAdmin && user && r.student_id === user.id);
+    const canMutateRow = isStaff && canManageComplaints && !isSelfRow;
+    const needsAssign = canMutateRow && isOpen && !r.assigned_to_id;
 
     if (needsAssign) {
       return (
@@ -152,7 +157,7 @@ export function ComplaintsWorkspaceCard({ state }: { state: ComplaintsPageState 
         data-testid={`complaint-action-${r.id}`}
         className="inline-flex h-9 sm:h-8 items-center rounded-full border border-slate-200 bg-white px-3.5 type-action font-semibold text-slate-700 transition-colors hover:bg-slate-50"
       >
-        {isStaff ? t("update") : t("view")}
+        {canMutateRow ? t("update") : t("view")}
       </button>
     );
   };

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { badRequest, handle, requireRole } from "@/lib/server/http";
+import { badRequest, handle } from "@/lib/server/http";
+import { requireAnyScope } from "@/lib/server/rbac";
 import { ALL_DAYS, type ScheduleDayOfWeek } from "@/lib/schedule/time";
 import {
   DEFAULT_BUS_CAPACITIES,
@@ -39,7 +40,7 @@ const autoSuggestQuerySchema = z.object({
  * (`?mode=EXAM&date=YYYY-MM-DD&direction=OUTBOUND|RETURN`). ADMIN & STAFF only.
  */
 export const GET = handle(async (req: Request) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireAnyScope("transport:read", "transport:manage");
   const { searchParams } = new URL(req.url);
 
   const raw = autoSuggestQuerySchema.parse({

@@ -22,10 +22,11 @@ import {
   ClipboardList,
   MoreVertical,
   Check,
+  Briefcase,
+  GraduationCap,
 } from "lucide-react";
-import { useSession, signOut } from "@/lib/auth-client"; // ✅ Better Auth
-import type { SessionUser } from "@/lib/auth-client";
-import { formatUniversityId } from "@/lib/university-id";
+import { useAuth } from "@/context/AuthContext";
+import { useWorkspaceMode } from "@/context/WorkspaceModeContext";
 import { useI18n } from "@/context/I18nContext";
 import { useNotifications } from "@/context/NotificationsContext";
 import { api } from "@/lib/api";
@@ -105,7 +106,6 @@ function SidebarContent({
   onNav,
   docsIncomplete,
   counts,
-  role,
   userName,
   userSubtitle,
   initials,
@@ -123,7 +123,6 @@ function SidebarContent({
     documents_updates?: number;
     documents_pending?: number;
   };
-  role?: string;
   userName: string;
   userSubtitle: string;
   initials: string;
@@ -131,9 +130,27 @@ function SidebarContent({
   onSignOut: () => void;
 }) {
   const { t, lang, setLang } = useI18n();
-  const isStaff = role === "ADMIN" || role === "STAFF";
-  const isAdmin = role === "ADMIN";
+  const { user, hasScope, hasAnyScope } = useAuth();
+  const { workspaceMode, canSwitchMode, setWorkspaceMode } = useWorkspaceMode();
+  const isStaffMode = workspaceMode === "staff";
+  const isAdmin = user ? user.role === "admin" : false;
   const isMobileDrawer = variant === "mobile";
+
+  const showSchedule = !isStaffMode && user !== false && user !== null && user.role === "student";
+  const showTransport = isStaffMode && hasAnyScope(["transport:read", "transport:manage"]);
+  const showCalendar = !isStaffMode || hasScope("calendar:manage");
+  const showPermissions =
+    !isStaffMode || hasAnyScope(["permissions:read", "permissions:approve"]);
+  const showComplaints = !isStaffMode || hasAnyScope(["complaints:read", "complaints:manage"]);
+  const showDocuments =
+    !isStaffMode ||
+    hasAnyScope(["documents:read", "documents:process", "documents:export", "travel:manage"]);
+  const showStudents = isStaffMode && hasScope("students:read_basic");
+  const showAnnouncements = !isStaffMode || hasScope("announcements:manage");
+  const showForms = !isStaffMode || hasAnyScope(["forms:read", "forms:manage"]);
+  const showStaff = isStaffMode && isAdmin;
+  const canReadDocCounts = hasAnyScope(["documents:read", "documents:process", "documents:export"]);
+  const canReadPermCounts = hasAnyScope(["permissions:read", "permissions:approve"]);
 
   return (
     <div className="flex h-full flex-col w-full min-w-0 overflow-hidden bg-white">
@@ -178,10 +195,55 @@ function SidebarContent({
         </div>
       )}
 
+      {/* Hybrid Student Mode Switcher (only shown for Hybrid Student Assistants) */}
+      {canSwitchMode && (
+        <div className="px-4 pb-3 shrink-0">
+          <div
+            role="group"
+            aria-label={t("workspace_mode_label")}
+            className="grid grid-cols-2 gap-1 rounded-full bg-slate-100 p-1"
+            data-testid="workspace-mode-switcher"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setWorkspaceMode("student");
+                onNav?.();
+              }}
+              data-testid="switch-mode-student"
+              className={`inline-flex h-8 min-w-0 items-center justify-center gap-1 rounded-full px-2 text-xs transition-all ${
+                workspaceMode === "student"
+                  ? "bg-white font-semibold text-slate-900 shadow-xs"
+                  : "font-medium text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <GraduationCap className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{t("workspace_mode_student")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setWorkspaceMode("staff");
+                onNav?.();
+              }}
+              data-testid="switch-mode-staff"
+              className={`inline-flex h-8 min-w-0 items-center justify-center gap-1 rounded-full px-2 text-xs transition-all ${
+                workspaceMode === "staff"
+                  ? "bg-white font-semibold text-[#1D4ED8] shadow-xs"
+                  : "font-medium text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <Briefcase className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{t("workspace_mode_staff")}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Navigation Links (FigCraft menu structure) */}
       <nav className="flex-1 space-y-1.5 px-4 py-1 overflow-y-auto min-h-0" onClick={onNav}>
         <NavItem to="/" icon={Home} label={t("dashboard")} testid="nav-dashboard" />
-        {role === "STUDENT" && (
+        {showSchedule && (
           <NavItem
             to="/schedule"
             icon={CalendarDays}
@@ -189,7 +251,7 @@ function SidebarContent({
             testid="nav-schedule"
           />
         )}
-        {isStaff && (
+        {showTransport && (
           <NavItem
             to="/transport"
             icon={Bus}
@@ -197,70 +259,96 @@ function SidebarContent({
             testid="nav-transport"
           />
         )}
-        <NavItem
-          to="/calendar"
-          icon={CalendarRange}
-          label={t("nav_calendar")}
-          testid="nav-calendar"
-        />
-        <NavItem
-          to="/permissions"
-          icon={CalendarCheck}
-          label={t("permissions")}
-          testid="nav-permissions"
-          badge={
-            <NumberBadge
-              count={role === "STUDENT" ? counts?.permissions_updates : counts?.permissions_pending}
-              testid="badge-permissions"
-            />
-          }
-        />
-        <NavItem
-          to="/complaints"
-          icon={MessageSquareWarning}
-          label={t("complaints")}
-          testid="nav-complaints"
-        />
-        <NavItem
-          to="/documents"
-          icon={FileText}
-          label={t("documents")}
-          testid="nav-documents"
-          badge={
-            (role === "STUDENT" ? counts?.documents_updates : counts?.documents_pending) ? (
+        {showCalendar && (
+          <NavItem
+            to="/calendar"
+            icon={CalendarRange}
+            label={t("nav_calendar")}
+            testid="nav-calendar"
+          />
+        )}
+        {showPermissions && (
+          <NavItem
+            to="/permissions"
+            icon={CalendarCheck}
+            label={t("permissions")}
+            testid="nav-permissions"
+            badge={
               <NumberBadge
-                count={role === "STUDENT" ? counts?.documents_updates : counts?.documents_pending}
-                testid="badge-documents"
+                count={
+                  !isStaffMode
+                    ? counts?.permissions_updates
+                    : canReadPermCounts
+                      ? counts?.permissions_pending
+                      : 0
+                }
+                testid="badge-permissions"
               />
-            ) : docsIncomplete ? (
-              <span
-                className="ms-auto grid h-5 w-5 place-items-center rounded-full bg-rose-500 text-white text-[0.625rem] font-bold shrink-0"
-                data-testid="profile-badge-missing"
-                title={t("missing_documents")}
-              >
-                !
-              </span>
-            ) : null
-          }
-        />
-        {isStaff && (
+            }
+          />
+        )}
+        {showComplaints && (
+          <NavItem
+            to="/complaints"
+            icon={MessageSquareWarning}
+            label={t("complaints")}
+            testid="nav-complaints"
+          />
+        )}
+        {showDocuments && (
+          <NavItem
+            to="/documents"
+            icon={FileText}
+            label={t("documents")}
+            testid="nav-documents"
+            badge={
+              (!isStaffMode ? counts?.documents_updates : canReadDocCounts ? counts?.documents_pending : 0) ? (
+                <NumberBadge
+                  count={!isStaffMode ? counts?.documents_updates : counts?.documents_pending}
+                  testid="badge-documents"
+                />
+              ) : !isStaffMode && docsIncomplete ? (
+                <span
+                  className="ms-auto grid h-5 w-5 place-items-center rounded-full bg-rose-500 text-white text-[0.625rem] font-bold shrink-0"
+                  data-testid="profile-badge-missing"
+                  title={t("missing_documents")}
+                >
+                  !
+                </span>
+              ) : null
+            }
+          />
+        )}
+        {showStudents && (
           <NavItem to="/students" icon={Users} label={t("students")} testid="nav-students" />
         )}
-        <NavItem
-          to="/announcements"
-          icon={Megaphone}
-          label={t("announcements")}
-          testid="nav-announcements"
-          badge={<NumberBadge count={counts?.announcements_unread} testid="badge-announcements" />}
-        />
-        <NavItem
-          to="/forms"
-          icon={ClipboardList}
-          label={t("forms")}
-          testid="nav-forms"
-          badge={<NumberBadge count={counts?.forms_unread} testid="badge-forms" />}
-        />
-        {isAdmin && (
+        {showAnnouncements && (
+          <NavItem
+            to="/announcements"
+            icon={Megaphone}
+            label={t("announcements")}
+            testid="nav-announcements"
+            badge={
+              !isStaffMode ? (
+                <NumberBadge count={counts?.announcements_unread} testid="badge-announcements" />
+              ) : undefined
+            }
+          />
+        )}
+        {showForms && (
+          <NavItem
+            to="/forms"
+            icon={ClipboardList}
+            label={t("forms")}
+            testid="nav-forms"
+            badge={
+              !isStaffMode ? (
+                <NumberBadge count={counts?.forms_unread} testid="badge-forms" />
+              ) : undefined
+            }
+          />
+        )}
+        {showStaff && (
           <NavItem
             to="/staff"
             icon={ShieldCheck}
@@ -445,7 +533,8 @@ function SidebarContent({
 
 // ─── Layout (default export) ──────────────────────────────────────────────────
 export default function Layout({ children }: { children: React.ReactNode }) {
-  const { data: session } = useSession(); // ✅ Better Auth
+  const { user, logout, isHybridStaff, staffTitle, staffPreset } = useAuth();
+  const { workspaceMode, canSwitchMode, setWorkspaceMode } = useWorkspaceMode();
   const { t, dir } = useI18n();
   const { counts } = useNotifications();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -455,27 +544,29 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   } | null>(null);
   const router = useRouter();
 
-  const sessionUser = session?.user as SessionUser | undefined;
-  const role = sessionUser?.role;
-
-  const userName = sessionUser?.name ?? "?";
-  const userEmail = sessionUser?.email ?? "";
+  const authUser = user || undefined;
+  const userName = authUser?.name ?? "?";
+  const userEmail = authUser?.email ?? "";
   const userSubtitle =
-    userEmail || formatUniversityId(sessionUser?.username) || role || "";
+    userEmail || authUser?.universityId || authUser?.role || "";
+
+  const isStudentMode = workspaceMode === "student";
 
   useEffect(() => {
-    if (role === "STUDENT") {
+    if (authUser?.role === "student" && isStudentMode) {
       api
         .get("/students/me")
         .then((r) => setStudentProfile(r.data))
         .catch(() => {});
     } else {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setStudentProfile(null);
     }
-  }, [role]);
+  }, [authUser?.role, isStudentMode]);
 
   const docsIncomplete =
-    role === "STUDENT" &&
+    authUser?.role === "student" &&
+    isStudentMode &&
     studentProfile != null &&
     (!studentProfile.passport_file_id || !studentProfile.iqomah_file_id);
 
@@ -487,13 +578,17 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     .toUpperCase();
 
   const handleSignOut = async () => {
-    await signOut();
+    await logout();
     router.push("/login");
   };
 
   const handleProfile = () => {
     router.push("/profile");
   };
+
+  const hybridBannerLabel =
+    staffTitle ||
+    (staffPreset ? t(`preset_${staffPreset.toLowerCase()}`) : t("workspace_mode_staff"));
 
   return (
     <div className="min-h-dvh bg-slate-50/80">
@@ -502,7 +597,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <SidebarContent
           docsIncomplete={docsIncomplete}
           counts={counts}
-          role={role}
           userName={userName}
           userSubtitle={userSubtitle}
           initials={initials}
@@ -556,7 +650,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 onNav={() => setMobileOpen(false)}
                 docsIncomplete={docsIncomplete}
                 counts={counts}
-                role={role}
                 userName={userName}
                 userSubtitle={userSubtitle}
                 initials={initials}
@@ -566,6 +659,30 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </SheetContent>
           </Sheet>
         </header>
+
+        {isHybridStaff && workspaceMode === "staff" && canSwitchMode && (
+          <div
+            className="mx-4 mt-2 sm:mx-6 lg:mx-8 lg:mt-6 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-blue-200/80 bg-blue-50/90 px-4 py-2.5 text-xs text-slate-700 print:hidden"
+            data-testid="hybrid-staff-banner"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-white px-2.5 font-semibold text-[#1D4ED8] shadow-xs shrink-0">
+                <Briefcase className="h-3 w-3" />
+                {t("workspace_mode_staff")}
+              </span>
+              <span className="truncate font-medium text-slate-700">{hybridBannerLabel}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setWorkspaceMode("student")}
+              className="inline-flex h-7 items-center gap-1.5 rounded-full border border-blue-200 bg-white px-3 text-xs font-semibold text-[#1D4ED8] transition-colors hover:bg-blue-100/60"
+              data-testid="banner-back-to-student"
+            >
+              <GraduationCap className="h-3.5 w-3.5" />
+              <span>{t("workspace_back_to_student")}</span>
+            </button>
+          </div>
+        )}
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 print:p-0 print:m-0">{children}</main>
       </div>

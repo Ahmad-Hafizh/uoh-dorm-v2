@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { badRequest, handle, readJson, requireRole, requireSession } from "@/lib/server/http";
+import { isStaffViewRequested } from "@/lib/server/rbac";
 import {
   assertComplaintAttachmentsAllowed,
   createComplaintSchema,
@@ -8,9 +9,12 @@ import {
 } from "@/lib/server/complaints";
 
 /** GET /api/complaints — Staff/Admin see all tickets; Students see only their own. */
-export const GET = handle(async () => {
+export const GET = handle(async (req: Request) => {
   const session = await requireSession();
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const isStaff = isStaffViewRequested(req, session.user, [
+    "complaints:read",
+    "complaints:manage",
+  ]);
 
   const complaints = await prisma.complaint.findMany({
     where: isStaff ? undefined : { studentId: session.user.id },

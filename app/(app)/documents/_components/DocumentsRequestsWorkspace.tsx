@@ -165,7 +165,12 @@ function RequestSplitAction({
   r: DocumentRequest;
   state: DocumentsPageState;
 }) {
-  const { t, updatingDocId, quickUpdateStatus, setEdit, handlePrintDossier } = state;
+  const { t, user, canProcessDocs, updatingDocId, quickUpdateStatus, setEdit, handlePrintDossier } =
+    state;
+  const currentUserId = user && typeof user === "object" ? user.id : null;
+  const isAdmin = Boolean(user && typeof user === "object" && user.role === "admin");
+  const isSelfRow = Boolean(!isAdmin && currentUserId && r.user_id === currentUserId);
+  const canMutate = canProcessDocs && !isSelfRow;
   const cfg = getNextStepConfig(r.status);
   const tone = SPLIT_TONE_CLASSES[cfg.tone];
   const isBusy = updatingDocId === r.id;
@@ -187,19 +192,20 @@ function RequestSplitAction({
     >
       <button
         type="button"
-        disabled={isBusy}
+        disabled={isBusy || (Boolean(cfg.nextStatus) && !canMutate)}
+        title={isSelfRow ? t("self_action_forbidden") : undefined}
         onClick={() => {
-          if (cfg.nextStatus) {
+          if (cfg.nextStatus && canMutate) {
             void quickUpdateStatus(r, cfg.nextStatus);
           } else {
             setEdit({ ...r });
           }
         }}
         data-testid={`quick-next-${r.id}`}
-        className="inline-flex items-center justify-center gap-1 px-2.5 sm:px-3 type-badge font-semibold whitespace-nowrap focus-visible:outline-none disabled:opacity-60"
+        className="inline-flex items-center justify-center gap-1 px-2.5 sm:px-3 type-badge font-semibold whitespace-nowrap focus-visible:outline-none disabled:opacity-50"
       >
         {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
-        <span>{t(cfg.labelKey)}</span>
+        <span>{cfg.nextStatus && !canMutate ? t("doc_action_view_details") : t(cfg.labelKey)}</span>
       </button>
 
       <span className={`my-1.5 w-px shrink-0 ${tone.divider}`} aria-hidden="true" />
@@ -217,32 +223,36 @@ function RequestSplitAction({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48 p-1.5">
-          <DropdownMenuLabel className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-            {t("doc_set_status_heading")}
-          </DropdownMenuLabel>
-          {statusOptions.map((opt) => {
-            const isNext = opt.value === cfg.nextStatus;
-            return (
-              <DropdownMenuItem
-                key={opt.value}
-                onSelect={() => void quickUpdateStatus(r, opt.value)}
-                className={`cursor-pointer gap-2 rounded-lg px-2 py-1.5 text-xs font-medium ${
-                  isNext ? "bg-sky-50/80 font-semibold text-slate-900" : ""
-                } ${opt.destructive ? "text-rose-600 focus:text-rose-700" : "text-slate-700"}`}
-              >
-                <span
-                  className={`h-2 w-2 rounded-full shrink-0 ${STATUS_DOT_COLOR[opt.value] || "bg-slate-400"}`}
-                />
-                <span className="flex-1 truncate">{opt.label}</span>
-                {isNext && (
-                  <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
-                    {t("doc_next_step_badge")}
-                  </span>
-                )}
-              </DropdownMenuItem>
-            );
-          })}
-          <DropdownMenuSeparator />
+          {canMutate && (
+            <>
+              <DropdownMenuLabel className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                {t("doc_set_status_heading")}
+              </DropdownMenuLabel>
+              {statusOptions.map((opt) => {
+                const isNext = opt.value === cfg.nextStatus;
+                return (
+                  <DropdownMenuItem
+                    key={opt.value}
+                    onSelect={() => void quickUpdateStatus(r, opt.value)}
+                    className={`cursor-pointer gap-2 rounded-lg px-2 py-1.5 text-xs font-medium ${
+                      isNext ? "bg-sky-50/80 font-semibold text-slate-900" : ""
+                    } ${opt.destructive ? "text-rose-600 focus:text-rose-700" : "text-slate-700"}`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full shrink-0 ${STATUS_DOT_COLOR[opt.value] || "bg-slate-400"}`}
+                    />
+                    <span className="flex-1 truncate">{opt.label}</span>
+                    {isNext && (
+                      <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
+                        {t("doc_next_step_badge")}
+                      </span>
+                    )}
+                  </DropdownMenuItem>
+                );
+              })}
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuItem
             onSelect={() => setEdit({ ...r })}
             className="cursor-pointer gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700"

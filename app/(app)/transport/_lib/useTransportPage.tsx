@@ -58,12 +58,13 @@ function todayRiyadhDateInput(): string {
 
 export function useTransportPage() {
   const { t, lang, dir } = useI18n();
-  const { user } = useAuth();
+  const { user, hasAnyScope, hasScope } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
 
   const authLoading = user === null;
-  const isStaff = Boolean(user && (user.role === "admin" || user.role === "staff"));
+  const isStaff = hasAnyScope(["transport:read", "transport:manage"]);
+  const canManageTransport = hasScope("transport:manage");
   const isAdmin = Boolean(user && user.role === "admin");
 
   const initialTab = useMemo<TransportTab>(() => {
@@ -215,7 +216,7 @@ export function useTransportPage() {
 
   const handleSwitchTransportMode = useCallback(
     async (nextMode: TransportScheduleModeValue) => {
-      if (!isAdmin || masterConfig?.config.activeMode === nextMode) return;
+      if (!canManageTransport || masterConfig?.config.activeMode === nextMode) return;
       setSwitchingMode(true);
       try {
         await api.patch("/transport/config", { activeMode: nextMode });
@@ -233,7 +234,7 @@ export function useTransportPage() {
         setSwitchingMode(false);
       }
     },
-    [fetchAll, isAdmin, masterConfig?.config.activeMode, t],
+    [canManageTransport, fetchAll, masterConfig?.config.activeMode, t],
   );
 
   const activeOperationalMode: TransportScheduleModeValue =
@@ -271,6 +272,7 @@ export function useTransportPage() {
     user,
     authLoading,
     isStaff,
+    canManageTransport,
     isAdmin,
     tab: effectiveTab,
     setTab,

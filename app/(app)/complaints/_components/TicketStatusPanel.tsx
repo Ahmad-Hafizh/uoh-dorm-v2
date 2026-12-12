@@ -48,7 +48,9 @@ export function TicketStatusPanel({
     ticket,
     lang,
     isStaff,
+    canManageComplaints,
     isAdmin,
+    isSelfTicket,
     t,
     statusVal,
     setStatusVal,
@@ -64,7 +66,8 @@ export function TicketStatusPanel({
   } = state;
 
   const canMarkResolved =
-    ticket.status !== "RESOLVED" && (isStaff || ticket.status !== "REJECTED");
+    ticket.status !== "RESOLVED" &&
+    (isStaff ? canManageComplaints && !isSelfTicket : ticket.status !== "REJECTED");
   const roomDisplay = ticket.location_details?.trim() || ticket.student_room?.trim();
   const initial = (ticket.student_name?.trim()[0] || "?").toUpperCase();
   const messageCount = ticket.messages?.length ?? ticket.messages_count ?? 0;
@@ -151,7 +154,7 @@ export function TicketStatusPanel({
       </div>
 
       {/* 3. Staff Triage Controls: Side-by-Side Status & Priority + Full-Width Assigned Staff */}
-      {isStaff && (
+      {canManageComplaints && (
         <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -162,7 +165,7 @@ export function TicketStatusPanel({
                   setStatusVal(v as ComplaintStatus);
                   void updateTicketMeta({ status: v as ComplaintStatus });
                 }}
-                disabled={updatingTicket}
+                disabled={updatingTicket || isSelfTicket}
               >
                 <SelectTrigger className="bg-white shadow-control">
                   <div className="flex min-w-0 items-center gap-2">
@@ -192,7 +195,7 @@ export function TicketStatusPanel({
                   setPriorityVal(v as ComplaintPriority);
                   void updateTicketMeta({ priority: v as ComplaintPriority });
                 }}
-                disabled={updatingTicket}
+                disabled={updatingTicket || isSelfTicket}
               >
                 <SelectTrigger className="bg-white shadow-control">
                   <div className="flex min-w-0 items-center gap-2">
@@ -216,14 +219,14 @@ export function TicketStatusPanel({
 
           <div className="space-y-1.5">
             <Label className="type-label font-semibold text-slate-600">{t("assigned_to")}</Label>
-            <Select
-              value={assignedVal}
-              onValueChange={(v) => {
-                setAssignedVal(v);
-                void updateTicketMeta({ assigned_to_id: v === "UNASSIGNED" ? null : v });
-              }}
-              disabled={updatingTicket}
-            >
+              <Select
+                value={assignedVal}
+                onValueChange={(v) => {
+                  setAssignedVal(v);
+                  void updateTicketMeta({ assigned_to_id: v === "UNASSIGNED" ? null : v });
+                }}
+                disabled={updatingTicket || isSelfTicket}
+              >
               <SelectTrigger className="bg-white shadow-control">
                 <SelectValue placeholder={t("unassigned")} />
               </SelectTrigger>

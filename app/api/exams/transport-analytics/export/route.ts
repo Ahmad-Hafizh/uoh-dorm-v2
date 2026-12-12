@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { badRequest, handle, requireRole } from "@/lib/server/http";
+import { badRequest, handle } from "@/lib/server/http";
+import { requireAnyScope } from "@/lib/server/rbac";
 import { buildMultiSheetExcelBuffer, type ExcelSheetSpec } from "@/lib/excel";
 import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import { getExamTransportAnalytics } from "@/lib/server/exams";
@@ -33,7 +34,7 @@ function statusLabel(status: "OK" | "NEAR_FULL" | "OVER_CAPACITY", lang: "en" | 
  * ADMIN & STAFF only.
  */
 export const GET = handle(async (req: Request) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireAnyScope("transport:read", "transport:manage");
   const { searchParams } = new URL(req.url);
 
   const termId = searchParams.get("termId")?.trim() || null;

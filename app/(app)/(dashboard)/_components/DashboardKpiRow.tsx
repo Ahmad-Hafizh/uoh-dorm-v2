@@ -13,13 +13,8 @@ export function DashboardKpiRow({
   data: DashboardData;
 }) {
   const { t, lang } = state;
-  const stats = data.student_stats ?? {
-    total: data.total_students,
-    active: data.total_students,
-    on_leave: 0,
-    inside_sakan: data.total_students,
-    outside_sakan: 0,
-  };
+  if (!data.student_stats) return null;
+  const stats = data.student_stats;
 
   const overstayCount = data.overstay_permissions?.length ?? 0;
   const pausedCount = Math.max(0, stats.total - stats.active);

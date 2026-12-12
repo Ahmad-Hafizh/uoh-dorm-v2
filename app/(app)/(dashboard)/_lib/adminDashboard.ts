@@ -61,6 +61,7 @@ export interface OverstayPermissionItem {
 
 export interface PendingPermissionItem {
   id: string;
+  user_id?: string;
   user_name: string;
   room_number?: string | null;
   phone?: string | null;
@@ -73,6 +74,7 @@ export interface PendingPermissionItem {
 
 export interface PendingDocumentRequestItem {
   id: string;
+  user_id?: string;
   user_name: string;
   room_number?: string | null;
   phone?: string | null;
@@ -87,6 +89,7 @@ export interface PendingDocumentRequestItem {
 
 export interface OpenComplaintItem {
   id: string;
+  user_id?: string;
   ticket_number: string;
   title: string;
   category_name: string;
@@ -150,11 +153,12 @@ export interface AdminScheduleSummary {
 }
 
 export interface DashboardData {
-  total_students: number;
-  student_stats: StudentStats;
-  complaints: { pending: number; in_progress: number; resolved: number };
-  documents: { pending: number; in_progress?: number; completed: number };
-  permissions_pending: number;
+  allowed_modules?: string[];
+  total_students: number | null;
+  student_stats: StudentStats | null;
+  complaints: { pending: number; in_progress: number; resolved: number } | null;
+  documents: { pending: number; in_progress?: number; completed: number } | null;
+  permissions_pending: number | null;
   activity_overview: ActivityOverview;
   task_progress?: TaskProgress;
   overstay_permissions?: OverstayPermissionItem[];

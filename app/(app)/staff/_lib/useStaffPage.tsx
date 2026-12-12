@@ -4,18 +4,44 @@ import { toast } from "sonner";
 import { api, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
-import { StaffFormValues, StaffMember, StaffRole, StaffRoleFilter } from "./types";
+import {
+  STAFF_PRESET_SCOPES,
+  sanitizeStaffScopes,
+  type StaffScope,
+} from "@/lib/rbac-shared";
+import {
+  StaffAccountRole,
+  StaffFormValues,
+  StaffMember,
+  StaffRole,
+  StaffRoleFilter,
+  StaffTab,
+} from "./types";
 import { EMPTY_STAFF_FORM, STAFF_PASSWORD_MIN_LENGTH } from "./constants";
 
-function normalizeRole(role: string | undefined): StaffRole {
-  return role?.toLowerCase() === "admin" ? "admin" : "staff";
+function normalizeAccountRole(role: string | undefined): StaffAccountRole {
+  const upper = role?.toUpperCase();
+  if (upper === "ADMIN") return "admin";
+  if (upper === "STUDENT") return "student";
+  return "staff";
+}
+
+function normalizeStaffItem(item: StaffMember): StaffMember {
+  return {
+    ...item,
+    role: normalizeAccountRole(item.role),
+    staff_scopes: sanitizeStaffScopes(item.staff_scopes),
+    banned: Boolean(item.banned),
+  };
 }
 
 export function useStaffPage() {
   const { t, lang, dir } = useI18n();
   const { user: me, reload: reloadAuth } = useAuth();
 
+  const [activeTab, setActiveTab] = useState<StaffTab>("staff");
   const [rows, setRows] = useState<StaffMember[]>([]);
+  const [delegations, setDelegations] = useState<StaffMember[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
@@ -29,25 +55,42 @@ export function useStaffPage() {
   const [form, setForm] = useState<StaffFormValues>(EMPTY_STAFF_FORM);
   const [saving, setSaving] = useState(false);
 
+  const [assignDialogOpen, setAssignDialogOpen] = useState(false);
+  const [editingDelegation, setEditingDelegation] = useState<StaffMember | null>(null);
+
   const [deleteTarget, setDeleteTarget] = useState<StaffMember | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const [revokeTarget, setRevokeTarget] = useState<StaffMember | null>(null);
+  const [revoking, setRevoking] = useState(false);
+
+  const [togglingBanId, setTogglingBanId] = useState<string | null>(null);
 
   const currentUserId = me ? me.id : null;
 
   const fetchStaff = useCallback(async () => {
     const res = await api.get("/staff");
-    const raw = Array.isArray(res.data) ? res.data : [];
-    return raw.map((item: StaffMember) => ({
-      ...item,
-      role: normalizeRole(item.role),
-    }));
+    const data = res.data;
+    if (Array.isArray(data)) {
+      return {
+        staff: data.map(normalizeStaffItem),
+        delegations: [] as StaffMember[],
+      };
+    }
+    const rawStaff = Array.isArray(data?.staff) ? data.staff : [];
+    const rawDelegations = Array.isArray(data?.delegations) ? data.delegations : [];
+    return {
+      staff: rawStaff.map(normalizeStaffItem),
+      delegations: rawDelegations.map(normalizeStaffItem),
+    };
   }, []);
 
   const load = useCallback(
     async (isRetry = false) => {
       try {
-        const normalized = await fetchStaff();
-        setRows(normalized);
+        const result = await fetchStaff();
+        setRows(result.staff);
+        setDelegations(result.delegations);
         setLoadError(null);
         hasLoadedDataRef.current = true;
       } catch (e) {
@@ -70,9 +113,10 @@ export function useStaffPage() {
     let active = true;
     (async () => {
       try {
-        const normalized = await fetchStaff();
+        const result = await fetchStaff();
         if (!active) return;
-        setRows(normalized);
+        setRows(result.staff);
+        setDelegations(result.delegations);
         setLoadError(null);
         hasLoadedDataRef.current = true;
       } catch (e) {
@@ -117,12 +161,26 @@ export function useStaffPage() {
       if (!query) return true;
       return (
         r.name.toLowerCase().includes(query) ||
-        r.email.toLowerCase().includes(query)
+        r.email.toLowerCase().includes(query) ||
+        (r.staff_title ?? "").toLowerCase().includes(query)
       );
     });
   }, [rows, roleFilter, search]);
 
-  const activeFilterCount = roleFilter !== "all" ? 1 : 0;
+  const filteredDelegations = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return delegations;
+    return delegations.filter(
+      (r) =>
+        r.name.toLowerCase().includes(query) ||
+        (r.arabic_name ?? "").toLowerCase().includes(query) ||
+        (r.university_id ?? "").toLowerCase().includes(query) ||
+        (r.room_number ?? "").toLowerCase().includes(query) ||
+        (r.staff_title ?? "").toLowerCase().includes(query),
+    );
+  }, [delegations, search]);
+
+  const activeFilterCount = activeTab === "staff" && roleFilter !== "all" ? 1 : 0;
   const hasAnyFilter = search.trim().length > 0 || activeFilterCount > 0;
 
   const clearAllFilters = useCallback(() => {
@@ -137,15 +195,33 @@ export function useStaffPage() {
   }, []);
 
   const openEdit = useCallback((r: StaffMember) => {
+    const normalizedRole: StaffRole = r.role === "admin" ? "admin" : "staff";
     setEditing(r);
     setForm({
       email: r.email,
       name: r.name,
-      role: normalizeRole(r.role),
+      role: normalizedRole,
+      staffScopes:
+        normalizedRole === "staff"
+          ? r.staff_scopes.length > 0
+            ? sanitizeStaffScopes(r.staff_scopes)
+            : sanitizeStaffScopes(STAFF_PRESET_SCOPES.MUSYRIF_SAKAN)
+          : [],
+      staffTitle: r.staff_title ?? "",
       currentPassword: "",
       password: "",
     });
     setOpen(true);
+  }, []);
+
+  const openAssignStudent = useCallback(() => {
+    setEditingDelegation(null);
+    setAssignDialogOpen(true);
+  }, []);
+
+  const openEditDelegation = useCallback((member: StaffMember) => {
+    setEditingDelegation(member);
+    setAssignDialogOpen(true);
   }, []);
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -177,6 +253,8 @@ export function useStaffPage() {
         const payload: {
           name: string;
           role?: StaffRole;
+          staffScopes?: StaffScope[];
+          staffTitle?: string | null;
           currentPassword?: string;
           password?: string;
         } = {
@@ -184,6 +262,10 @@ export function useStaffPage() {
         };
         if (!isSelfEditing) {
           payload.role = form.role;
+          payload.staffTitle = form.staffTitle.trim() || null;
+          if (form.role === "staff") {
+            payload.staffScopes = sanitizeStaffScopes(form.staffScopes);
+          }
         }
         if (form.password) {
           payload.password = form.password;
@@ -201,6 +283,9 @@ export function useStaffPage() {
           email: trimmedEmail,
           name: trimmedName,
           role: form.role,
+          staffTitle: form.staffTitle.trim() || null,
+          staffScopes:
+            form.role === "staff" ? sanitizeStaffScopes(form.staffScopes) : undefined,
           password: form.password,
         });
         toast.success(t("staff_created_toast"));
@@ -213,6 +298,25 @@ export function useStaffPage() {
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const toggleBan = async (member: StaffMember) => {
+    if (currentUserId && member.id === currentUserId) return;
+    const nextBanned = !member.banned;
+    setTogglingBanId(member.id);
+    try {
+      await api.patch(`/staff/${member.id}`, { banned: nextBanned });
+      toast.success(
+        nextBanned ? t("staff_suspended_toast") : t("staff_reactivated_toast"),
+      );
+      void load(false);
+    } catch (err) {
+      toast.error(
+        formatApiError(axios.isAxiosError(err) ? err.response?.data?.detail : undefined),
+      );
+    } finally {
+      setTogglingBanId(null);
     }
   };
 
@@ -248,18 +352,44 @@ export function useStaffPage() {
     }
   };
 
+  const requestRevoke = useCallback((member: StaffMember) => {
+    setRevokeTarget(member);
+  }, []);
+
+  const confirmRevoke = async () => {
+    if (!revokeTarget) return;
+    setRevoking(true);
+    try {
+      await api.delete(`/staff/delegations/${revokeTarget.id}`);
+      toast.success(t("staff_assistant_revoked_toast"));
+      setRevokeTarget(null);
+      void load(false);
+    } catch (err) {
+      toast.error(
+        formatApiError(axios.isAxiosError(err) ? err.response?.data?.detail : undefined),
+      );
+    } finally {
+      setRevoking(false);
+    }
+  };
+
   return {
     loaded,
     loadError,
     retrying,
     retryLoad,
+    load,
     t,
     lang,
     dir,
     me,
     currentUserId,
+    activeTab,
+    setActiveTab,
     rows,
+    delegations,
     filteredRows,
+    filteredDelegations,
     adminCount,
     staffCount,
     search,
@@ -275,15 +405,27 @@ export function useStaffPage() {
     form,
     setForm,
     saving,
+    assignDialogOpen,
+    setAssignDialogOpen,
+    editingDelegation,
+    openAssignStudent,
+    openEditDelegation,
     deleteTarget,
     setDeleteTarget,
     deleting,
+    revokeTarget,
+    setRevokeTarget,
+    revoking,
+    togglingBanId,
     openNew,
     openEdit,
     submit,
+    toggleBan,
     requestDelete,
     requestDeleteFromEdit,
     confirmDelete,
+    requestRevoke,
+    confirmRevoke,
   };
 }
 

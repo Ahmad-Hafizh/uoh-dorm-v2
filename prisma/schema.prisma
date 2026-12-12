@@ -37,6 +37,11 @@ model User {
   banReason  String?
   banExpires DateTime?
 
+  // Granular Staff RBAC scopes, preset & job title (server-set only)
+  staffScopes String[] @default([])
+  staffPreset String?
+  staffTitle  String?
+
   // Per-resource notification read cursors (used by /api/notifications/*)
   announcementsLastReadAt DateTime?
   documentsLastReadAt     DateTime?

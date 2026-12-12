@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { api, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
+import { useWorkspaceMode } from "@/context/WorkspaceModeContext";
 import { useNotifications } from "@/context/NotificationsContext";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -44,10 +45,16 @@ function isPast24Hours(startDateStr?: string | null): boolean {
 
 export function usePermissionsPage() {
   const { t, lang } = useI18n();
-  const { user } = useAuth();
+  const { user, hasAnyScope, hasScope } = useAuth();
+  const { workspaceMode } = useWorkspaceMode();
   const { markRead, refresh: refreshNotifications } = useNotifications();
-  const isStaff = !!user && (user.role === "admin" || user.role === "staff");
+  const isStaff =
+    workspaceMode === "staff" && hasAnyScope(["permissions:read", "permissions:approve"]);
+  const canApprovePermissions = workspaceMode === "staff" && hasScope("permissions:approve");
+  const canReadStudents = workspaceMode === "staff" && hasScope("students:read_basic");
+  const canDormSettings = workspaceMode === "staff" && hasScope("settings:dorm_manage");
   const isAdmin = !!user && user.role === "admin";
+  const currentUserId = user ? user.id : null;
   const [rows, setRows] = useState<Permission[]>([]);
   // true once the first load settled; until then pages show skeletons
   const [loaded, setLoaded] = useState(false);
@@ -178,7 +185,7 @@ export function usePermissionsPage() {
   // Fetch student profile for Iqomah Expiry validation
   useEffect(() => {
     loadSettings();
-    if (user && user.role === "student") {
+    if (user && user.role === "student" && !isStaff) {
       api
         .get("/students/me")
         .then((res) => {
@@ -197,7 +204,7 @@ export function usePermissionsPage() {
             .catch(() => {});
         });
     }
-  }, [user]);
+  }, [user, isStaff]);
   // Iqomah 3-month validation for VACATION
   const isIqomahExpiringSoon = useMemo(() => {
     if (watchedType !== "VACATION" || !iqomahExpiry) return false;
@@ -216,7 +223,9 @@ export function usePermissionsPage() {
     async (opts?: { silent?: boolean }) => {
       const silent = opts?.silent ?? false;
       try {
-        const res = await api.get<Permission[]>("/permissions");
+        const res = await api.get<Permission[]>("/permissions", {
+          params: isStaff ? { view: "staff" } : undefined,
+        });
         setRows(res.data);
         setLoadError(null);
         setLoaded(true);
@@ -233,7 +242,7 @@ export function usePermissionsPage() {
         }
       }
     },
-    [refreshNotifications],
+    [refreshNotifications, isStaff],
   );
 
   const retryLoad = useCallback(async () => {
@@ -251,15 +260,17 @@ export function usePermissionsPage() {
 
   useEffect(() => {
     void load();
-    if (user && user.role === "student") void markRead("permissions");
+    if (user && user.role === "student" && !isStaff) void markRead("permissions");
     if (!user) return;
 
-    if (user.role === "admin" || user.role === "staff") {
+    if (canApprovePermissions && canReadStudents) {
       api
         .get<
           { id: string; full_name: string; room_number?: string | null; university_id?: string | null }[]
         >("/students")
-        .then((res) => setStudents(res.data || []))
+        .then((res) =>
+          setStudents((res.data || []).filter((s) => isAdmin || s.id !== user.id)),
+        )
         .catch(() => {});
     }
 
@@ -277,15 +288,20 @@ export function usePermissionsPage() {
       window.removeEventListener("focus", refreshLive);
       document.removeEventListener("visibilitychange", refreshLive);
     };
-  }, [user, load, markRead]);
+  }, [user, isAdmin, isStaff, canApprovePermissions, canReadStudents, load, markRead]);
   const onSubmit = async (data: PermissionFormData) => {
-    if (isStaff && !selectedStudentId) {
+    const staffCreateOnBehalf = isStaff && canApprovePermissions;
+    if (staffCreateOnBehalf && !selectedStudentId) {
       toast.error(lang === "ar" ? "يرجى اختيار الطالب" : "Please select a student");
+      return;
+    }
+    if (staffCreateOnBehalf && !isAdmin && selectedStudentId === currentUserId) {
+      toast.error(t("self_action_forbidden"));
       return;
     }
     setSaving(true);
     try {
-      const payload = isStaff
+      const payload = staffCreateOnBehalf
         ? {
             ...data,
             student_id: selectedStudentId,
@@ -356,11 +372,15 @@ export function usePermissionsPage() {
     if (!edit) return;
     setSaving(true);
     try {
-      const res = await api.patch<Permission>(`/permissions/${edit.id}`, {
-        status: edit.status,
-        admin_note: edit.admin_note,
-        require_geofence: Boolean(edit.require_geofence),
-      });
+      const res = await api.patch<Permission>(
+        `/permissions/${edit.id}`,
+        {
+          status: edit.status,
+          admin_note: edit.admin_note,
+          require_geofence: Boolean(edit.require_geofence),
+        },
+        { params: { view: "staff" } },
+      );
       patchLocalRow(res.data);
       toast.success(t("permission_updated"));
       setEdit(null);
@@ -381,10 +401,14 @@ export function usePermissionsPage() {
         ? DEFAULT_NOTES[lang] || DEFAULT_NOTES.en
         : currentNote!;
 
-      const res = await api.patch<Permission>(`/permissions/${permissionId}`, {
-        status: "APPROVED",
-        admin_note: noteToSend,
-      });
+      const res = await api.patch<Permission>(
+        `/permissions/${permissionId}`,
+        {
+          status: "APPROVED",
+          admin_note: noteToSend,
+        },
+        { params: { view: "staff" } },
+      );
       patchLocalRow(res.data);
       toast.success(t("permission_approved_quick"));
       void refreshNotifications();
@@ -399,9 +423,13 @@ export function usePermissionsPage() {
   const handleQuickMarkReturned = async (permissionId: string) => {
     setActionLoadingId(permissionId);
     try {
-      const res = await api.patch<Permission>(`/permissions/${permissionId}`, {
-        status: "COMPLETED",
-      });
+      const res = await api.patch<Permission>(
+        `/permissions/${permissionId}`,
+        {
+          status: "COMPLETED",
+        },
+        { params: { view: "staff" } },
+      );
       patchLocalRow(res.data);
       toast.success(t("dash_overstay_resolved"));
       void refreshNotifications();
@@ -417,10 +445,14 @@ export function usePermissionsPage() {
     if (!rejectTarget) return;
     setSavingReject(true);
     try {
-      const res = await api.patch<Permission>(`/permissions/${rejectTarget.id}`, {
-        status: "REJECTED",
-        admin_note: rejectNote.trim(),
-      });
+      const res = await api.patch<Permission>(
+        `/permissions/${rejectTarget.id}`,
+        {
+          status: "REJECTED",
+          admin_note: rejectNote.trim(),
+        },
+        { params: { view: "staff" } },
+      );
       patchLocalRow(res.data);
       toast.success(t("permission_rejected_quick"));
       setRejectTarget(null);
@@ -875,12 +907,13 @@ export function usePermissionsPage() {
             {/* Staff Quick Action Shortcuts & Review */}
             {isStaff && (
               <>
-                {normStatus === "PENDING" && (
+                {normStatus === "PENDING" && canApprovePermissions && (
                   <>
                     <Button
                       size="sm"
                       className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
-                      disabled={isActionBusy}
+                      disabled={isActionBusy || (!isAdmin && r.user_id === currentUserId)}
+                      title={!isAdmin && r.user_id === currentUserId ? t("self_action_forbidden") : undefined}
                       onClick={() => handleQuickStaffApprove(r.id)}
                       data-testid={`quick-approve-${r.id}`}
                     >
@@ -895,7 +928,8 @@ export function usePermissionsPage() {
                       size="sm"
                       variant="destructive"
                       className="gap-1.5"
-                      disabled={isActionBusy}
+                      disabled={isActionBusy || (!isAdmin && r.user_id === currentUserId)}
+                      title={!isAdmin && r.user_id === currentUserId ? t("self_action_forbidden") : undefined}
                       onClick={() => {
                         setRejectTarget(r);
                         setRejectNote("");
@@ -907,14 +941,18 @@ export function usePermissionsPage() {
                     </Button>
                   </>
                 )}
-                <Button
-                  variant="pillSecondary"
-                  size="sm"
-                  onClick={() => setEdit({ ...r })}
-                  data-testid={`review-perm-${r.id}`}
-                >
-                  {t("update")}
-                </Button>
+                {canApprovePermissions && (
+                  <Button
+                    variant="pillSecondary"
+                    size="sm"
+                    disabled={!isAdmin && r.user_id === currentUserId}
+                    title={!isAdmin && r.user_id === currentUserId ? t("self_action_forbidden") : undefined}
+                    onClick={() => setEdit({ ...r })}
+                    data-testid={`review-perm-${r.id}`}
+                  >
+                    {t("update")}
+                  </Button>
+                )}
               </>
             )}
 
@@ -998,6 +1036,8 @@ export function usePermissionsPage() {
     markRead,
     refreshNotifications,
     isStaff,
+    canApprovePermissions,
+    canDormSettings,
     isAdmin,
     rows,
     setRows,

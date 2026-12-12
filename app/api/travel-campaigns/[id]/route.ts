@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { forbidden, handle, notFound, readJson, requireSession } from "@/lib/server/http";
-import { canManageDocuments } from "@/lib/server/documents-rbac";
+import { canManageTravelCampaigns } from "@/lib/server/documents-rbac";
 import { parseOptionalDeadline, updateCampaignSchema } from "../_lib";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -12,7 +12,7 @@ type Ctx = { params: Promise<{ id: string }> };
  */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   const session = await requireSession();
-  if (!canManageDocuments(session.user)) {
+  if (!canManageTravelCampaigns(session.user)) {
     throw forbidden("Only staff or administrators can update travel campaigns");
   }
 

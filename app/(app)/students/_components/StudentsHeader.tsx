@@ -37,7 +37,9 @@ export function StudentsHeader({ state }: { state: StudentsPageState }) {
     t,
     loadError,
     isAdmin,
-    isAdminOrStaff,
+    canManageStudents,
+    canExportStudents,
+    canDormSettings,
     selectedIds,
     openPrintBuilder,
     setPrintSettingsOpen,
@@ -62,7 +64,7 @@ export function StudentsHeader({ state }: { state: StudentsPageState }) {
         {!loadError && (
           <div className="flex items-center gap-2">
             {/* Desktop Print Table Circle Button */}
-            {isAdminOrStaff && (
+            {canExportStudents && (
               <button
                 type="button"
                 onClick={() => openPrintBuilder(selectedIds.size > 0 ? "selected" : "filtered")}
@@ -84,89 +86,95 @@ export function StudentsHeader({ state }: { state: StudentsPageState }) {
             )}
 
             {/* Consolidated Manage Dropdown (Desktop pill / Mobile circle icon) */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  data-testid="students-manage-menu-btn"
-                  aria-label={t("students_manage_menu")}
-                  className="inline-flex h-10 w-10 sm:h-9 sm:w-auto items-center justify-center sm:gap-1.5 rounded-full border border-slate-200 bg-white sm:px-3.5 text-slate-700 shadow-control type-action font-semibold transition-colors hover:bg-slate-50 hover:text-slate-900"
-                >
-                  <MoreHorizontal className="h-4 w-4 sm:hidden" />
-                  <SlidersHorizontal className="hidden sm:block h-3.5 w-3.5 text-slate-500" />
-                  <span className="hidden sm:inline">{t("students_manage_menu")}</span>
-                  <ChevronDown className="hidden sm:block h-3.5 w-3.5 opacity-60" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align={isRtl ? "start" : "end"} className="w-56">
-                {isAdminOrStaff && (
-                  <DropdownMenuItem
-                    onClick={() =>
-                      openPrintBuilder(selectedIds.size > 0 ? "selected" : "filtered")
-                    }
-                    className="sm:hidden gap-2 cursor-pointer type-action"
-                    data-testid="mobile-print-build-table-btn"
+            {(canExportStudents || canManageStudents || isAdmin || canDormSettings) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    data-testid="students-manage-menu-btn"
+                    aria-label={t("students_manage_menu")}
+                    className="inline-flex h-10 w-10 sm:h-9 sm:w-auto items-center justify-center sm:gap-1.5 rounded-full border border-slate-200 bg-white sm:px-3.5 text-slate-700 shadow-control type-action font-semibold transition-colors hover:bg-slate-50 hover:text-slate-900"
                   >
-                    <Printer className="h-3.5 w-3.5 text-primary shrink-0" />
-                    <span>{t("print_table_builder")}</span>
-                    {selectedIds.size > 0 && (
-                      <span
-                        dir="ltr"
-                        className="ms-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 type-badge font-bold tabular-nums text-white"
-                      >
-                        {selectedIds.size}
-                      </span>
-                    )}
-                  </DropdownMenuItem>
-                )}
-
-                <DropdownMenuItem
-                  onClick={() => setImportModalOpen(true)}
-                  className="gap-2 cursor-pointer type-action"
-                  data-testid="import-students-btn"
-                >
-                  <FileUp className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                  <span>{t("students_import_csv")}</span>
-                </DropdownMenuItem>
-
-                {isAdmin && (
-                  <DropdownMenuItem
-                    onClick={() => setProgramsModalOpen(true)}
-                    className="gap-2 cursor-pointer type-action"
-                    data-testid="manage-programs-btn"
-                  >
-                    <GraduationCap className="h-3.5 w-3.5 text-primary shrink-0" />
-                    <span>{t("manage_programs")}</span>
-                  </DropdownMenuItem>
-                )}
-
-                {isAdminOrStaff && (
-                  <>
-                    <DropdownMenuSeparator />
+                    <MoreHorizontal className="h-4 w-4 sm:hidden" />
+                    <SlidersHorizontal className="hidden sm:block h-3.5 w-3.5 text-slate-500" />
+                    <span className="hidden sm:inline">{t("students_manage_menu")}</span>
+                    <ChevronDown className="hidden sm:block h-3.5 w-3.5 opacity-60" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align={isRtl ? "start" : "end"} className="w-56">
+                  {canExportStudents && (
                     <DropdownMenuItem
-                      onClick={() => setPrintSettingsOpen(true)}
-                      className="gap-2 cursor-pointer type-action"
-                      data-testid="students-print-settings-btn"
+                      onClick={() =>
+                        openPrintBuilder(selectedIds.size > 0 ? "selected" : "filtered")
+                      }
+                      className="sm:hidden gap-2 cursor-pointer type-action"
+                      data-testid="mobile-print-build-table-btn"
                     >
-                      <Settings className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                      <span>{t("print_settings")}</span>
+                      <Printer className="h-3.5 w-3.5 text-primary shrink-0" />
+                      <span>{t("print_table_builder")}</span>
+                      {selectedIds.size > 0 && (
+                        <span
+                          dir="ltr"
+                          className="ms-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 type-badge font-bold tabular-nums text-white"
+                        >
+                          {selectedIds.size}
+                        </span>
+                      )}
                     </DropdownMenuItem>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  )}
+
+                  {canManageStudents && (
+                    <DropdownMenuItem
+                      onClick={() => setImportModalOpen(true)}
+                      className="gap-2 cursor-pointer type-action"
+                      data-testid="import-students-btn"
+                    >
+                      <FileUp className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                      <span>{t("students_import_csv")}</span>
+                    </DropdownMenuItem>
+                  )}
+
+                  {isAdmin && (
+                    <DropdownMenuItem
+                      onClick={() => setProgramsModalOpen(true)}
+                      className="gap-2 cursor-pointer type-action"
+                      data-testid="manage-programs-btn"
+                    >
+                      <GraduationCap className="h-3.5 w-3.5 text-primary shrink-0" />
+                      <span>{t("manage_programs")}</span>
+                    </DropdownMenuItem>
+                  )}
+
+                  {canDormSettings && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onClick={() => setPrintSettingsOpen(true)}
+                        className="gap-2 cursor-pointer type-action"
+                        data-testid="students-print-settings-btn"
+                      >
+                        <Settings className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                        <span>{t("print_settings")}</span>
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
 
             {/* Primary Add Student CTA */}
-            <Button
-              variant="pillPrimary"
-              onClick={openNew}
-              className="gap-1.5"
-              data-testid="add-student-btn"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span className="sm:hidden">{t("students_add_short")}</span>
-              <span className="hidden sm:inline">{t("add_student")}</span>
-            </Button>
+            {canManageStudents && (
+              <Button
+                variant="pillPrimary"
+                onClick={openNew}
+                className="gap-1.5"
+                data-testid="add-student-btn"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span className="sm:hidden">{t("students_add_short")}</span>
+                <span className="hidden sm:inline">{t("add_student")}</span>
+              </Button>
+            )}
           </div>
         )}
       </div>

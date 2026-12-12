@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { handle, readJson, requireRole } from "@/lib/server/http";
+import { handle, readJson } from "@/lib/server/http";
+import { requireAnyScope, requireScope } from "@/lib/server/rbac";
 import { createTransportZoneSchema } from "@/lib/schedule/transport-config-validation";
 import { ensureDefaultTransportSetup, toTransportZoneDto } from "@/lib/server/transport-config";
 
 /** GET /api/transport/zones — List transport zones (ADMIN & STAFF). */
 export const GET = handle(async () => {
-  await requireRole("ADMIN", "STAFF");
+  await requireAnyScope("transport:read", "transport:manage");
   const setup = await ensureDefaultTransportSetup();
   return NextResponse.json(
     { zones: setup.zones.map(toTransportZoneDto) },
@@ -16,7 +17,7 @@ export const GET = handle(async () => {
 
 /** POST /api/transport/zones — Create a new transport zone (ADMIN only). */
 export const POST = handle(async (req: Request) => {
-  await requireRole("ADMIN");
+  await requireScope("transport:manage");
   await ensureDefaultTransportSetup();
   const input = createTransportZoneSchema.parse(await readJson(req));
 

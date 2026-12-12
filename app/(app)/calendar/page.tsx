@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { api, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
+import { useWorkspaceMode } from "@/context/WorkspaceModeContext";
 import {
   ACADEMIC_CALENDAR_CATEGORIES,
   type AcademicCalendarCategoryValue,
@@ -87,10 +88,12 @@ interface FormOption {
 
 export default function AcademicCalendarPage() {
   const { t, lang, dir } = useI18n();
-  const { user } = useAuth();
-  const isStaff = Boolean(user && (user.role === "admin" || user.role === "staff"));
+  const { user, hasScope, hasAnyScope } = useAuth();
+  const { workspaceMode } = useWorkspaceMode();
+  const isStaff = workspaceMode === "staff" && hasScope("calendar:manage");
   const isAdmin = Boolean(user && user.role === "admin");
-  const isStudent = Boolean(user && user.role === "student");
+  const isStudent = !isStaff;
+  const canLoadStaffForms = workspaceMode === "staff" && hasAnyScope(["forms:read", "forms:manage"]);
 
   const [events, setEvents] = useState<AcademicCalendarEventDto[]>([]);
   const [academicYears, setAcademicYears] = useState<string[]>([]);
@@ -172,8 +175,10 @@ export default function AcademicCalendarPage() {
     if (!isStaff) return;
     let active = true;
     Promise.all([
-      api.get<{ terms?: TermOption[] }>("/academic-terms").catch(() => ({ data: { terms: [] } })),
-      api.get<FormOption[]>("/forms").catch(() => ({ data: [] })),
+      isAdmin ? api.get<{ terms?: TermOption[] }>("/academic-terms").catch(() => ({ data: { terms: [] } })) : Promise.resolve({ data: { terms: [] } }),
+      canLoadStaffForms
+        ? api.get<FormOption[]>("/forms", { params: { view: "staff" } }).catch(() => ({ data: [] }))
+        : Promise.resolve({ data: [] }),
     ]).then(([termsRes, formsRes]) => {
       if (!active) return;
       setTerms(Array.isArray(termsRes.data?.terms) ? termsRes.data.terms : []);
@@ -182,7 +187,7 @@ export default function AcademicCalendarPage() {
     return () => {
       active = false;
     };
-  }, [isStaff]);
+  }, [isStaff, isAdmin, canLoadStaffForms]);
 
   // Summary KPIs computed from loaded events
   const summaryStats = useMemo(() => {

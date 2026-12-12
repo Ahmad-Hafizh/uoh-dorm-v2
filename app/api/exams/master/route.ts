@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { badRequest, forbidden, handle, readJson, requireRole } from "@/lib/server/http";
+import { badRequest, forbidden, handle, readJson } from "@/lib/server/http";
+import { isAdminRole } from "@/lib/rbac-shared";
+import { requireAnyScope, requireScope } from "@/lib/server/rbac";
 import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import {
   EXAM_SLOT_TYPES,
@@ -22,7 +24,7 @@ import type { Prisma } from "@/prisma/generated/prisma/client";
  * Ordered by `examDate asc, startMinute asc`. ADMIN & STAFF only.
  */
 export const GET = handle(async (req: Request) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireAnyScope("transport:read", "transport:manage");
   const { searchParams } = new URL(req.url);
 
   const term = await resolveTargetTerm(searchParams.get("termId"));
@@ -112,7 +114,7 @@ export const GET = handle(async (req: Request) => {
  * ADMIN & STAFF only.
  */
 export const POST = handle(async (req: Request) => {
-  const session = await requireRole("ADMIN", "STAFF");
+  const session = await requireScope("transport:manage");
   const input = examMasterEntryInputSchema.parse(await readJson(req));
 
   const term = await resolveTargetTerm(input.termId);
@@ -190,7 +192,7 @@ export const POST = handle(async (req: Request) => {
  * Safe against `StudentExamOverride.masterEntryId` (`onDelete: SetNull`).
  */
 export const DELETE = handle(async (req: Request) => {
-  const session = await requireRole("ADMIN", "STAFF");
+  const session = await requireScope("transport:manage");
   const { searchParams } = new URL(req.url);
 
   const faculty = searchParams.get("faculty")?.trim() || undefined;
@@ -203,7 +205,7 @@ export const DELETE = handle(async (req: Request) => {
     slotType = rawSlotType as ExamSlotTypeValue;
   }
 
-  if (!faculty && !slotType && session.user.role !== "ADMIN") {
+  if (!faculty && !slotType && !isAdminRole(session.user)) {
     throw forbidden("Only administrators can clear all exam master entries for a term");
   }
 

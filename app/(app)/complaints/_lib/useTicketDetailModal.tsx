@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
+import { useWorkspaceMode } from "@/context/WorkspaceModeContext";
 import { toast } from "sonner";
 import { ComplaintStatus, ComplaintPriority, Complaint, StaffUser } from "./types";
 
@@ -20,9 +21,13 @@ export function useTicketDetailModal({
   onDeleted?: () => void | Promise<void>;
 }) {
   const { t, lang } = useI18n();
-  const { user } = useAuth();
-  const isStaff = !!user && (user.role === "admin" || user.role === "staff");
+  const { user, hasAnyScope, hasScope } = useAuth();
+  const { workspaceMode } = useWorkspaceMode();
+  const isStaff =
+    workspaceMode === "staff" && hasAnyScope(["complaints:read", "complaints:manage"]);
+  const canManageComplaints = workspaceMode === "staff" && hasScope("complaints:manage");
   const isAdmin = !!user && user.role === "admin";
+  const isSelfTicket = Boolean(!isAdmin && user && ticket.student_id === user.id);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deletingTicket, setDeletingTicket] = useState(false);
   const [message, setMessage] = useState("");
@@ -48,7 +53,9 @@ export function useTicketDetailModal({
   ) => {
     setUpdatingTicket(true);
     try {
-      const { data } = await api.patch<Complaint>(`/complaints/${ticket.id}`, patch);
+      const { data } = await api.patch<Complaint>(`/complaints/${ticket.id}`, patch, {
+        params: isStaff ? { view: "staff" } : undefined,
+      });
       toast.success(t("ticket_updated"));
       await onRefresh(data);
     } catch (e) {
@@ -81,9 +88,11 @@ export function useTicketDetailModal({
   const markResolved = async () => {
     setUpdatingTicket(true);
     try {
-      const { data } = await api.patch<Complaint>(`/complaints/${ticket.id}`, {
-        status: "RESOLVED",
-      });
+      const { data } = await api.patch<Complaint>(
+        `/complaints/${ticket.id}`,
+        { status: "RESOLVED" },
+        { params: isStaff ? { view: "staff" } : undefined },
+      );
       toast.success(t("status_resolved") + " ✓");
       await onRefresh(data);
     } catch (e) {
@@ -117,7 +126,9 @@ export function useTicketDetailModal({
     lang,
     user,
     isStaff,
+    canManageComplaints,
     isAdmin,
+    isSelfTicket,
     confirmDeleteOpen,
     setConfirmDeleteOpen,
     deletingTicket,

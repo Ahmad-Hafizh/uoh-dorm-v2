@@ -82,7 +82,9 @@ function truncateLabel(value: string, maxLen = 14) {
 export function ResponsesView({ form }: { form: AdminFormDto }) {
   const { t, lang, dir } = useI18n();
   const isRtl = dir === "rtl";
-  const { user } = useAuth();
+  const { user, hasScope } = useAuth();
+  const isAdmin = Boolean(user && user.role === "admin");
+  const canManageForms = hasScope("forms:manage");
   const isClient = useSyncExternalStore(emptySubscribe, getIsClient, getServerIsClient);
   const [rows, setRows] = useState<SubmissionDto[]>([]);
   const [nonResponders, setNonResponders] = useState<NonResponderDto[]>([]);
@@ -372,15 +374,17 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
                 </DropdownMenuContent>
               </DropdownMenu>
 
-              <Button
-                type="button"
-                variant="pillPrimary"
-                onClick={() => setManualOpen(true)}
-                className="gap-1.5"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>{t("form_manual_entry")}</span>
-              </Button>
+              {canManageForms && (
+                <Button
+                  type="button"
+                  variant="pillPrimary"
+                  onClick={() => setManualOpen(true)}
+                  className="gap-1.5"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{t("form_manual_entry")}</span>
+                </Button>
+              )}
             </>
           }
         />
@@ -684,19 +688,31 @@ export function ResponsesView({ form }: { form: AdminFormDto }) {
                               })}
                             </TableCell>
                             <TableCell className="pe-5 whitespace-nowrap text-end">
-                              <Button
-                                type="button"
-                                size="icon"
-                                variant="ghost"
-                                shape="pill"
-                                onClick={() => setResetTarget(r)}
-                                className="h-8 w-8 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                                aria-label={t("reset_response")}
-                                title={t("reset_response")}
-                                data-testid={`reset-response-${r.id}`}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
+                              {canManageForms && (() => {
+                                const isSelfRow = Boolean(
+                                  !isAdmin && user && r.studentId && r.studentId === user.id,
+                                );
+                                return (
+                                  <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="ghost"
+                                    shape="pill"
+                                    disabled={isSelfRow}
+                                    onClick={() => setResetTarget(r)}
+                                    className="h-8 w-8 text-rose-600 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40"
+                                    aria-label={
+                                      isSelfRow ? t("self_action_forbidden") : t("reset_response")
+                                    }
+                                    title={
+                                      isSelfRow ? t("self_action_forbidden") : t("reset_response")
+                                    }
+                                    data-testid={`reset-response-${r.id}`}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                );
+                              })()}
                             </TableCell>
                           </TableRow>
                         ))

@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { handle, notFound, readJson, requireRole } from "@/lib/server/http";
+import { hasScope } from "@/lib/rbac-shared";
+import { assertNotSelfAction, requireScope } from "@/lib/server/rbac";
 import { cleanupUserFilesBeforeDelete } from "@/lib/server/files";
 import { assertFilesOwnedBy } from "@/lib/server/documents";
 import { parseUpdateStudent, studentInclude, toStudentDto } from "@/lib/server/students";
@@ -24,17 +26,69 @@ async function findStudent(id: string) {
   return student;
 }
 
-/** GET /api/students/{id} (ADMIN, STAFF). */
+/** GET /api/students/{id} (`students:read_basic`, strips sensitive fields without `students:read_sensitive`). */
 export const GET = handle(async (_req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN", "STAFF");
-  return NextResponse.json(toStudentDto(await findStudent((await params).id)));
+  const session = await requireScope("students:read_basic");
+  const includeSensitive = hasScope(session.user, "students:read_sensitive");
+  return NextResponse.json(toStudentDto(await findStudent((await params).id), { includeSensitive }));
 });
 
-/** PATCH /api/students/{id} — update profile, including the optional email (ADMIN, STAFF). */
+/** PATCH /api/students/{id} — update profile (`students:manage`, anti-self-action enforced). */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
-  const session = await requireRole("ADMIN", "STAFF");
-  const current = await findStudent((await params).id);
-  const { data, user, referencedFileIds } = await parseUpdateStudent(await readJson(req), current, { self: false });
+  const session = await requireScope("students:manage");
+  const targetId = (await params).id;
+  const selfBlocked = assertNotSelfAction(session.user, targetId);
+  if (selfBlocked) return selfBlocked;
+
+  const current = await findStudent(targetId);
+  const rawBody = await readJson(req);
+  const canSensitive = hasScope(session.user, "students:read_sensitive");
+  const sanitizedBody = canSensitive
+    ? rawBody
+    : Object.fromEntries(
+        Object.entries(rawBody).filter(
+          ([key]) =>
+            ![
+              "adminNotes",
+              "passportNumber",
+              "passport_number",
+              "passportExpiry",
+              "passport_expiry",
+              "passportIssueDate",
+              "passport_issue_date",
+              "passportIssuingOffice",
+              "passport_issuing_office",
+              "passportFileUrl",
+              "passport_file_url",
+              "passport_file_id",
+              "residencyNumber",
+              "residency_number",
+              "iqomah_number",
+              "residencyExpiry",
+              "residency_expiry",
+              "iqomah_expiry",
+              "residencyFileUrl",
+              "residency_file_url",
+              "residency_file_id",
+              "iqomah_file_id",
+              "photoUrl",
+              "photo_url",
+              "highSchoolCertificateUrl",
+              "high_school_certificate_url",
+              "bankIbanLetterUrl",
+              "bank_iban_letter_url",
+              "universityCardUrl",
+              "university_card_url",
+              "universityCardIssueDate",
+              "university_card_issue_date",
+              "universityCardExpiry",
+              "university_card_expiry",
+            ].includes(key),
+        ),
+      );
+  const { data, user, referencedFileIds } = await parseUpdateStudent(sanitizedBody, current, {
+    self: false,
+  });
   if (referencedFileIds.length) {
     await assertFilesOwnedBy(referencedFileIds, session.user.id, true);
   }
@@ -43,7 +97,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
     prisma.student.update({ where: { userId: current.userId }, data, include: studentInclude }),
     ...(user ? [prisma.user.update({ where: { id: current.userId }, data: user })] : []),
   ]);
-  return NextResponse.json(toStudentDto(student));
+  return NextResponse.json(toStudentDto(student, { includeSensitive: canSensitive }));
 });
 
 /**

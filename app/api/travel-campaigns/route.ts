@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { forbidden, handle, readJson, requireSession } from "@/lib/server/http";
-import { canManageDocuments } from "@/lib/server/documents-rbac";
+import { canManageTravelCampaigns } from "@/lib/server/documents-rbac";
+import { isStaffViewRequested } from "@/lib/server/rbac";
 import {
   ACTIVE_STUDENT_WHERE,
   createCampaignSchema,
@@ -13,9 +14,9 @@ import {
  * - Student: active campaigns with the student's own `myResponse` (if any).
  * - Staff/Admin: all campaigns ordered active-first, newest-first, with active-student census counts.
  */
-export const GET = handle(async () => {
+export const GET = handle(async (req: Request) => {
   const session = await requireSession();
-  const isStaff = canManageDocuments(session.user);
+  const isStaff = isStaffViewRequested(req, session.user, ["travel:manage"]);
 
   if (!isStaff) {
     const campaigns = await prisma.travelCampaign.findMany({
@@ -120,7 +121,7 @@ export const GET = handle(async () => {
  */
 export const POST = handle(async (req: Request) => {
   const session = await requireSession();
-  if (!canManageDocuments(session.user)) {
+  if (!canManageTravelCampaigns(session.user)) {
     throw forbidden("Only staff or administrators can create travel campaigns");
   }
 

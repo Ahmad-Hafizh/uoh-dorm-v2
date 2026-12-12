@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { api, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
+import { useWorkspaceMode } from "@/context/WorkspaceModeContext";
 import { formStatus, type FormLifecycleStatus } from "@/lib/forms/schedule";
 import type { AdminFormDto, StudentFormDto } from "./_lib/types";
 import { FormsPageSkeleton } from "./_components/FormsPageSkeleton";
@@ -49,8 +50,10 @@ const DATE_LOCALE: Record<string, string> = {
 
 export default function FormsPage() {
   const { t, lang } = useI18n();
-  const { user } = useAuth();
-  const isStaff = !!user && (user.role === "admin" || user.role === "staff");
+  const { user, hasAnyScope, hasScope } = useAuth();
+  const { workspaceMode } = useWorkspaceMode();
+  const isStaff = workspaceMode === "staff" && hasAnyScope(["forms:read", "forms:manage"]);
+  const canManageForms = workspaceMode === "staff" && hasScope("forms:manage");
   const isAdmin = !!user && user.role === "admin";
 
   const [adminForms, setAdminForms] = useState<AdminFormDto[]>([]);
@@ -71,7 +74,9 @@ export default function FormsPage() {
     setRetrying(true);
     setLoadError(null);
     try {
-      const { data } = await api.get("/forms");
+      const { data } = await api.get("/forms", {
+        params: isStaff ? { view: "staff" } : undefined,
+      });
       if (isStaff) setAdminForms(data);
       else setStudentForms(data);
       setLoaded(true);
@@ -91,7 +96,9 @@ export default function FormsPage() {
     if (!user) return;
     let active = true;
     api
-      .get("/forms")
+      .get("/forms", {
+        params: isStaff ? { view: "staff" } : undefined,
+      })
       .then(({ data }) => {
         if (!active) return;
         if (isStaff) setAdminForms(data);
@@ -227,7 +234,7 @@ export default function FormsPage() {
       <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
         <h1 className="type-page-title font-bold tracking-tight text-slate-900">{t("forms")}</h1>
 
-        {isStaff && (
+        {canManageForms && (
           <Button asChild variant="pillPrimary" className="gap-1.5" data-testid="new-form-btn">
             <Link href="/forms/new">
               <Plus className="h-3.5 w-3.5" />
@@ -429,23 +436,27 @@ export default function FormsPage() {
 
                     {/* Clean Action Footer */}
                     <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3.5">
-                      <Button asChild variant="pillSecondary" size="sm">
-                        <Link href={`/forms/${f.id}`}>{t("form_manage")}</Link>
-                      </Button>
+                      {canManageForms && (
+                        <Button asChild variant="pillSecondary" size="sm">
+                          <Link href={`/forms/${f.id}`}>{t("form_manage")}</Link>
+                        </Button>
+                      )}
                       <Button asChild variant="pillSecondary" size="sm">
                         <Link href={`/forms/${f.id}/responses`}>{t("view_responses")}</Link>
                       </Button>
-                      <Button
-                        type="button"
-                        variant={st === "closed" ? "secondary" : "pillPrimary"}
-                        shape="pill"
-                        size="sm"
-                        disabled={st === "closed"}
-                        onClick={() => setSharing(f)}
-                        className={st === "closed" ? "text-slate-400" : undefined}
-                      >
-                        {t("form_share_native")}
-                      </Button>
+                      {canManageForms && (
+                        <Button
+                          type="button"
+                          variant={st === "closed" ? "secondary" : "pillPrimary"}
+                          shape="pill"
+                          size="sm"
+                          disabled={st === "closed"}
+                          onClick={() => setSharing(f)}
+                          className={st === "closed" ? "text-slate-400" : undefined}
+                        >
+                          {t("form_share_native")}
+                        </Button>
+                      )}
                       {isAdmin && (
                         <Button
                           type="button"

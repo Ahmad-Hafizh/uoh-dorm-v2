@@ -55,6 +55,9 @@ export const auth = betterAuth({
       // Server-set only (input: false); returned in the session so proxy.ts and requireSession
       // can send students to /change-password until they replace their initial password.
       mustChangePassword: { type: "boolean", input: false, required: false, defaultValue: false },
+      staffScopes: { type: "string[]", input: false, required: false, defaultValue: [] },
+      staffPreset: { type: "string", input: false, required: false },
+      staffTitle: { type: "string", input: false, required: false },
     },
   },
   plugins: [
@@ -99,6 +102,15 @@ export const auth = betterAuth({
           throw new APIError("FORBIDDEN", { message: "Password change required" });
         }
         if (ctx.path === "/update-user" && body) {
+          if (
+            Object.hasOwn(body, "staffScopes") ||
+            Object.hasOwn(body, "staffPreset") ||
+            Object.hasOwn(body, "staffTitle")
+          ) {
+            throw new APIError("FORBIDDEN", {
+              message: "Staff RBAC fields can only be modified by an administrator",
+            });
+          }
           if (Object.hasOwn(body, "image")) {
             throw new APIError("FORBIDDEN", {
               message: "Profile image cannot be modified",

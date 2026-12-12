@@ -4,6 +4,7 @@ import { api, formatApiError } from "@/lib/api";
 import { DEFAULT_SYSTEM_SETTINGS } from "@/lib/print-settings";
 import { useI18n } from "@/context/I18nContext";
 import { useAuth } from "@/context/AuthContext";
+import { useWorkspaceMode } from "@/context/WorkspaceModeContext";
 import { toast } from "sonner";
 import { useNotifications } from "@/context/NotificationsContext";
 import {
@@ -49,9 +50,18 @@ function sanitizeCsvCell(raw: string | null | undefined): string {
 
 export function useDocumentsPage() {
   const { t, lang } = useI18n();
-  const { user } = useAuth();
+  const { user, hasAnyScope, hasScope } = useAuth();
+  const { workspaceMode } = useWorkspaceMode();
   const { markRead, refresh: refreshNotifications } = useNotifications();
-  const isStaff = !!user && (user.role === "admin" || user.role === "staff");
+  const isStaffView = workspaceMode === "staff";
+  const canReadDocs =
+    isStaffView && hasAnyScope(["documents:read", "documents:process", "documents:export"]);
+  const canProcessDocs = isStaffView && hasScope("documents:process");
+  const canExportDocs = isStaffView && hasScope("documents:export");
+  const canManageTravel = isStaffView && hasScope("travel:manage");
+  const canReadStudents = isStaffView && hasScope("students:read_basic");
+  const canDormSettings = isStaffView && hasScope("settings:dorm_manage");
+  const isStaff = isStaffView && (canReadDocs || canManageTravel);
 
   const [rows, setRows] = useState<DocumentRequest[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -129,9 +139,18 @@ export function useDocumentsPage() {
 
   const load = useCallback(
     async (isRetry = false) => {
+      if (isStaffView && !canReadDocs) {
+        setRows([]);
+        setLoadError(null);
+        setLoaded(true);
+        if (isRetry) setRetrying(false);
+        return;
+      }
       if (isRetry) setRetrying(true);
       try {
-        const res = await api.get("/documents");
+        const res = await api.get("/documents", {
+          params: canReadDocs ? { view: "staff" } : undefined,
+        });
         setRows(res.data);
         setLoadError(null);
         void refreshNotifications();
@@ -147,7 +166,7 @@ export function useDocumentsPage() {
         if (isRetry) setRetrying(false);
       }
     },
-    [loaded, refreshNotifications],
+    [isStaffView, canReadDocs, loaded, refreshNotifications],
   );
 
   const loadSystemSettings = useCallback(async () => {
@@ -419,9 +438,13 @@ export function useDocumentsPage() {
   const retryLoad = () => {
     void load(true);
     void loadSystemSettings();
-    void loadDocumentTypes();
-    if (isStaff) {
-      void loadAllStudentsForStaff();
+    if (!isStaffView || canReadDocs) {
+      void loadDocumentTypes();
+    }
+    if (isStaffView) {
+      if (canReadDocs && canReadStudents) {
+        void loadAllStudentsForStaff();
+      }
     } else {
       void loadStudentProfile();
       void loadCustomDocuments();
@@ -432,9 +455,13 @@ export function useDocumentsPage() {
   useEffect(() => {
     void load();
     void loadSystemSettings();
-    void loadDocumentTypes();
-    if (isStaff) {
-      void loadAllStudentsForStaff();
+    if (!isStaffView || canReadDocs) {
+      void loadDocumentTypes();
+    }
+    if (isStaffView) {
+      if (canReadDocs && canReadStudents) {
+        void loadAllStudentsForStaff();
+      }
     } else {
       void loadStudentProfile();
       void loadCustomDocuments();
@@ -443,8 +470,8 @@ export function useDocumentsPage() {
         markRead("documents");
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- run initial data fetch when auth/role changes
-  }, [isStaff, user, markRead]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run initial data fetch when workspace mode/scopes change
+  }, [isStaffView, canReadDocs, canReadStudents, user, markRead]);
 
   // Check whether completing this request requires uploading a result PDF (mirrors backend rule)
   const requiresResultFileForDoc = useCallback(
@@ -861,6 +888,11 @@ export function useDocumentsPage() {
     filterType,
     searchQuery,
     isStaff,
+    canReadDocs,
+    canProcessDocs,
+    canExportDocs,
+    canManageTravel,
+    canDormSettings,
     user,
     getStudentForDoc,
     kpiFilter,
@@ -988,6 +1020,11 @@ export function useDocumentsPage() {
     user,
     markRead,
     isStaff,
+    canReadDocs,
+    canProcessDocs,
+    canExportDocs,
+    canManageTravel,
+    canDormSettings,
     rows,
     setRows,
     openNew,

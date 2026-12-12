@@ -49,6 +49,8 @@ export function DocumentReviewModal({ state }: { state: DocumentsPageState }) {
     setEdit,
     t,
     lang,
+    user,
+    canProcessDocs,
     submitEdit,
     saving,
     getStudentForDoc,
@@ -56,6 +58,10 @@ export function DocumentReviewModal({ state }: { state: DocumentsPageState }) {
     openStipendQmsPrint,
     requiresResultFileForDoc,
   } = state;
+  const currentUserId = user && typeof user === "object" ? user.id : null;
+  const isAdmin = Boolean(user && typeof user === "object" && user.role === "admin");
+  const isSelfRow = Boolean(edit && !isAdmin && currentUserId && edit.user_id === currentUserId);
+  const canSaveStatus = canProcessDocs && !isSelfRow;
 
   const student = edit ? getStudentForDoc(edit) : null;
   const snap = edit?.studentSnapshot ?? null;
@@ -428,7 +434,8 @@ export function DocumentReviewModal({ state }: { state: DocumentsPageState }) {
                   type="submit"
                   variant="pillPrimary"
                   className="w-full gap-1.5"
-                  disabled={saving || (isResultRequired && !edit.result_file_id)}
+                  disabled={saving || !canSaveStatus || (isResultRequired && !edit.result_file_id)}
+                  title={isSelfRow ? t("self_action_forbidden") : undefined}
                   data-testid="doc-update-submit"
                 >
                   {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Loader2, Lock, ShieldCheck, Trash2, User } from "lucide-react";
+import { Check, Loader2, Lock, ShieldAlert, ShieldCheck, Trash2, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { StaffRole } from "../_lib/types";
 import { STAFF_PASSWORD_MIN_LENGTH } from "../_lib/constants";
 import { StaffPageState } from "../_lib/useStaffPage";
+import { ScopeMatrixEditor } from "./ScopeMatrixEditor";
 import { StaffAvatar } from "./StaffAvatar";
 
 export function StaffFormDialog({ state }: { state: StaffPageState }) {
@@ -36,6 +37,7 @@ export function StaffFormDialog({ state }: { state: StaffPageState }) {
   const isEdit = Boolean(editing);
   const isSelf = Boolean(editing && currentUserId && editing.id === currentUserId);
   const canDelete = Boolean(editing && !isSelf);
+  const showScopeMatrix = form.role === "staff" && !isSelf;
 
   const handleOpenChange = (next: boolean) => {
     if (saving) return;
@@ -64,8 +66,11 @@ export function StaffFormDialog({ state }: { state: StaffPageState }) {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent size="md" className="gap-4">
-        <DialogHeader className="pe-8">
+      <DialogContent
+        size={showScopeMatrix ? "xl" : "md"}
+        className="gap-4 max-h-[90vh] flex flex-col"
+      >
+        <DialogHeader className="pe-8 shrink-0">
           <DialogTitle className="type-section-title font-bold text-slate-900">
             {isEdit ? t("staff_edit_member_title") : t("staff_add_member_title")}
           </DialogTitle>
@@ -74,7 +79,11 @@ export function StaffFormDialog({ state }: { state: StaffPageState }) {
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={submit} className="space-y-4" data-testid="staff-form">
+        <form
+          onSubmit={submit}
+          className="space-y-4 overflow-y-auto pe-1"
+          data-testid="staff-form"
+        >
           {/* Edit Mode Identity Summary Card */}
           {editing && (
             <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-slate-50/70 p-3.5">
@@ -92,7 +101,12 @@ export function StaffFormDialog({ state }: { state: StaffPageState }) {
                   </span>
                 </div>
               </div>
-              <StatusBadge status={editing.role} dot className="shrink-0" />
+              <div className="flex items-center gap-1.5 shrink-0">
+                {editing.banned && (
+                  <StatusBadge tone="destructive" label={t("staff_status_suspended")} dot />
+                )}
+                <StatusBadge status={editing.role} dot />
+              </div>
             </div>
           )}
 
@@ -102,18 +116,36 @@ export function StaffFormDialog({ state }: { state: StaffPageState }) {
               {isEdit ? t("staff_section_profile_role") : t("staff_section_account")}
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="staff-name" className="type-label font-semibold text-slate-700">
-                {t("staff_full_name")} <span className="text-rose-500">*</span>
-              </Label>
-              <Input
-                id="staff-name"
-                required
-                placeholder={t("staff_full_name_placeholder")}
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="bg-white"
-              />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="staff-name" className="type-label font-semibold text-slate-700">
+                  {t("staff_full_name")} <span className="text-rose-500">*</span>
+                </Label>
+                <Input
+                  id="staff-name"
+                  required
+                  placeholder={t("staff_full_name_placeholder")}
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  className="bg-white"
+                />
+              </div>
+
+              {!isSelf && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="staff-title" className="type-label font-semibold text-slate-700">
+                    {t("staff_title_label")}
+                  </Label>
+                  <Input
+                    id="staff-title"
+                    maxLength={80}
+                    placeholder={t("staff_title_placeholder")}
+                    value={form.staffTitle}
+                    onChange={(e) => setForm({ ...form, staffTitle: e.target.value })}
+                    className="bg-white"
+                  />
+                </div>
+              )}
             </div>
 
             {!isEdit && (
@@ -204,7 +236,30 @@ export function StaffFormDialog({ state }: { state: StaffPageState }) {
             </div>
           </div>
 
-          {/* Section 2: Security */}
+          {/* Section 2: RBAC Permissions Matrix OR Break-Glass Admin Notice */}
+          {form.role === "admin" ? (
+            <div className="flex items-start gap-3 rounded-2xl border border-blue-200 bg-blue-50/70 p-4 text-slate-900">
+              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+              <div className="space-y-0.5">
+                <div className="type-body font-semibold">
+                  {t("staff_admin_breakglass_title")}
+                </div>
+                <p className="type-meta text-slate-600 leading-relaxed">
+                  {t("staff_admin_breakglass_desc")}
+                </p>
+              </div>
+            </div>
+          ) : !isSelf ? (
+            <div className="rounded-2xl border border-border bg-slate-50/60 p-4">
+              <ScopeMatrixEditor
+                scopes={form.staffScopes}
+                onChange={(next) => setForm({ ...form, staffScopes: next })}
+                disabled={saving}
+              />
+            </div>
+          ) : null}
+
+          {/* Section 3: Security */}
           <div className="space-y-3 rounded-2xl border border-border bg-slate-50/60 p-4">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
               {t("staff_section_security")}
@@ -262,11 +317,8 @@ export function StaffFormDialog({ state }: { state: StaffPageState }) {
             </div>
           </div>
 
-          {/* Footer:
-              - Desktop (sm+): [Delete (start, if !isSelf)]  ...  [Cancel] [Save Changes / Create Account]
-              - Mobile (< sm): [Save Changes / Create Account] / [Cancel] / [Delete Account (bottom, if !isSelf)] */}
+          {/* Footer */}
           <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-            {/* Primary + Cancel group (renders first on mobile, pushed to end on desktop) */}
             <div className="flex flex-col gap-2 sm:order-2 sm:ms-auto sm:flex-row sm:items-center">
               <Button
                 type="submit"
@@ -294,7 +346,6 @@ export function StaffFormDialog({ state }: { state: StaffPageState }) {
               </Button>
             </div>
 
-            {/* Tucked-away Destructive Delete Pill (bottom on mobile, start on desktop) */}
             {canDelete && (
               <Button
                 type="button"

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { handle, requireRole } from "@/lib/server/http";
+import { handle } from "@/lib/server/http";
+import { hasAnyScope, hasScope } from "@/lib/rbac-shared";
+import { requireStaffDeskAccess } from "@/lib/server/rbac";
 import {
   formatIsoDateOnly,
   isPast24HoursSinceStart,
@@ -47,11 +49,33 @@ function computeDeltaPct(current: number, previous: number): number | null {
 }
 
 /**
- * GET /api/dashboard/admin — Aggregated metrics, switchable daily activity chart,
- * student status breakdown, and unified action queues for ADMIN / STAFF.
+ * GET /api/dashboard/admin — Scope-aware aggregated metrics, switchable daily activity chart,
+ * student status breakdown, and unified action queues for ADMIN / STAFF / Hybrid Student Desk.
+ * Queries and returns ONLY modules covered by `session.user.staffScopes`.
  */
 export const GET = handle(async (req: Request) => {
-  await requireRole("ADMIN", "STAFF");
+  const session = await requireStaffDeskAccess();
+
+  const canStudents = hasScope(session.user, "students:read_basic");
+  const canIqomah = hasScope(session.user, "students:read_sensitive");
+  const canComplaints = hasAnyScope(session.user, ["complaints:read", "complaints:manage"]);
+  const canDocuments = hasAnyScope(session.user, [
+    "documents:read",
+    "documents:process",
+    "documents:export",
+  ]);
+  const canPermissions = hasAnyScope(session.user, ["permissions:read", "permissions:approve"]);
+  const canTransport = hasAnyScope(session.user, ["transport:read", "transport:manage"]);
+  const canForms = hasAnyScope(session.user, ["forms:read", "forms:manage"]);
+
+  const allowed_modules: string[] = [];
+  if (canStudents) allowed_modules.push("students");
+  if (canIqomah) allowed_modules.push("iqomah");
+  if (canComplaints) allowed_modules.push("complaints");
+  if (canDocuments) allowed_modules.push("documents");
+  if (canPermissions) allowed_modules.push("permissions");
+  if (canTransport) allowed_modules.push("transport");
+  if (canForms) allowed_modules.push("forms");
 
   const url = new URL(req.url);
   const rangeParam = url.searchParams.get("range");
@@ -114,152 +138,185 @@ export const GET = handle(async (req: Request) => {
     formSubmissionTimestamps,
     scheduleSummary,
   ] = await Promise.all([
-    prisma.student.count(),
-    prisma.student.groupBy({
-      by: ["academicStatus"],
-      _count: { _all: true },
-    }),
-    prisma.student.groupBy({
-      by: ["residenceStatus"],
-      _count: { _all: true },
-    }),
-    prisma.complaint.groupBy({
-      by: ["status"],
-      _count: { _all: true },
-    }),
-    prisma.documentRequest.groupBy({
-      by: ["status"],
-      _count: { _all: true },
-    }),
-    prisma.permission.count({ where: { status: "PENDING" } }),
-    prisma.permission.findMany({
-      where: {
-        status: { in: ["ACTIVE", "APPROVED"] },
-        endDate: { lt: todayUtc },
-      },
-      orderBy: { endDate: "asc" },
-      take: 50,
-      include: {
-        student: {
-          select: {
-            roomNumber: true,
-            phone: true,
-            nationality: true,
-            user: { select: { name: true } },
+    canStudents ? prisma.student.count() : Promise.resolve(null),
+    canStudents
+      ? prisma.student.groupBy({
+          by: ["academicStatus"],
+          _count: { _all: true },
+        })
+      : Promise.resolve([]),
+    canStudents
+      ? prisma.student.groupBy({
+          by: ["residenceStatus"],
+          _count: { _all: true },
+        })
+      : Promise.resolve([]),
+    canComplaints
+      ? prisma.complaint.groupBy({
+          by: ["status"],
+          _count: { _all: true },
+        })
+      : Promise.resolve([]),
+    canDocuments
+      ? prisma.documentRequest.groupBy({
+          by: ["status"],
+          _count: { _all: true },
+        })
+      : Promise.resolve([]),
+    canPermissions ? prisma.permission.count({ where: { status: "PENDING" } }) : Promise.resolve(0),
+    canPermissions
+      ? prisma.permission.findMany({
+          where: {
+            status: { in: ["ACTIVE", "APPROVED"] },
+            endDate: { lt: todayUtc },
           },
-        },
-      },
-    }),
-    prisma.studentDocument.findMany({
-      where: {
-        isCurrent: true,
-        documentType: { code: "RESIDENCY" },
-        expiresAt: { not: null, lte: expiringCutoffUtc },
-      },
-      orderBy: { expiresAt: "asc" },
-      take: 50,
-      include: {
-        student: {
-          select: {
-            nationality: true,
-            roomNumber: true,
-            phone: true,
-            user: { select: { name: true } },
+          orderBy: { endDate: "asc" },
+          take: 50,
+          include: {
+            student: {
+              select: {
+                roomNumber: true,
+                phone: true,
+                nationality: true,
+                user: { select: { name: true } },
+              },
+            },
           },
-        },
-      },
-    }),
-    prisma.permission.findMany({
-      where: { status: "PENDING" },
-      orderBy: { createdAt: "desc" },
-      take: 20,
-      include: {
-        student: {
-          select: {
-            roomNumber: true,
-            phone: true,
-            user: { select: { name: true } },
+        })
+      : Promise.resolve([]),
+    canIqomah
+      ? prisma.studentDocument.findMany({
+          where: {
+            isCurrent: true,
+            documentType: { code: "RESIDENCY" },
+            expiresAt: { not: null, lte: expiringCutoffUtc },
           },
-        },
-      },
-    }),
-    prisma.documentRequest.findMany({
-      where: { status: { in: ["PENDING", "APPROVED", "IN_PROGRESS"] } },
-      orderBy: { createdAt: "desc" },
-      take: 20,
-      include: {
-        documentType: {
-          select: { code: true, nameEn: true, nameAr: true },
-        },
-        student: {
-          select: {
-            roomNumber: true,
-            phone: true,
-            user: { select: { name: true } },
+          orderBy: { expiresAt: "asc" },
+          take: 50,
+          include: {
+            student: {
+              select: {
+                nationality: true,
+                roomNumber: true,
+                phone: true,
+                user: { select: { name: true } },
+              },
+            },
           },
-        },
-      },
-    }),
-    prisma.complaint.findMany({
-      where: { status: { in: ["PENDING", "ASSIGNED", "IN_PROGRESS"] } },
-      orderBy: [{ createdAt: "desc" }],
-      take: 20,
-      include: {
-        category: { select: { name: true } },
-        student: {
-          select: {
-            roomNumber: true,
-            phone: true,
-            user: { select: { name: true } },
+        })
+      : Promise.resolve([]),
+    canPermissions
+      ? prisma.permission.findMany({
+          where: { status: "PENDING" },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          include: {
+            student: {
+              select: {
+                roomNumber: true,
+                phone: true,
+                user: { select: { name: true } },
+              },
+            },
           },
-        },
-      },
-    }),
-    prisma.permission.findMany({
-      where: { createdAt: { gte: queryStartDate } },
-      select: { createdAt: true, status: true },
-    }),
-    prisma.documentRequest.findMany({
-      where: { createdAt: { gte: queryStartDate } },
-      select: { createdAt: true, status: true },
-    }),
-    prisma.complaint.findMany({
-      where: { createdAt: { gte: queryStartDate } },
-      select: { createdAt: true, status: true },
-    }),
-    prisma.formSubmission.findMany({
-      where: { submittedAt: { gte: queryStartDate } },
-      select: { submittedAt: true },
-    }),
-    getAdminScheduleDashboardSummary(),
+        })
+      : Promise.resolve([]),
+    canDocuments
+      ? prisma.documentRequest.findMany({
+          where: { status: { in: ["PENDING", "APPROVED", "IN_PROGRESS"] } },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          include: {
+            documentType: {
+              select: { code: true, nameEn: true, nameAr: true },
+            },
+            student: {
+              select: {
+                roomNumber: true,
+                phone: true,
+                user: { select: { name: true } },
+              },
+            },
+          },
+        })
+      : Promise.resolve([]),
+    canComplaints
+      ? prisma.complaint.findMany({
+          where: { status: { in: ["PENDING", "ASSIGNED", "IN_PROGRESS"] } },
+          orderBy: [{ createdAt: "desc" }],
+          take: 20,
+          include: {
+            category: { select: { name: true } },
+            student: {
+              select: {
+                roomNumber: true,
+                phone: true,
+                user: { select: { name: true } },
+              },
+            },
+          },
+        })
+      : Promise.resolve([]),
+    canPermissions
+      ? prisma.permission.findMany({
+          where: { createdAt: { gte: queryStartDate } },
+          select: { createdAt: true, status: true },
+        })
+      : Promise.resolve([]),
+    canDocuments
+      ? prisma.documentRequest.findMany({
+          where: { createdAt: { gte: queryStartDate } },
+          select: { createdAt: true, status: true },
+        })
+      : Promise.resolve([]),
+    canComplaints
+      ? prisma.complaint.findMany({
+          where: { createdAt: { gte: queryStartDate } },
+          select: { createdAt: true, status: true },
+        })
+      : Promise.resolve([]),
+    canForms
+      ? prisma.formSubmission.findMany({
+          where: { submittedAt: { gte: queryStartDate } },
+          select: { submittedAt: true },
+        })
+      : Promise.resolve([]),
+    canTransport ? getAdminScheduleDashboardSummary() : Promise.resolve(null),
   ]);
 
   // Student breakdown
   const academicMap = new Map(academicGroups.map((g) => [g.academicStatus, g._count._all]));
   const residenceMap = new Map(residenceGroups.map((g) => [g.residenceStatus, g._count._all]));
-  const student_stats = {
-    total: totalStudents,
-    active: academicMap.get("ACTIVE") ?? 0,
-    on_leave: academicMap.get("ON_LEAVE") ?? 0,
-    inside_sakan: residenceMap.get("INSIDE_SAKAN") ?? 0,
-    outside_sakan: residenceMap.get("OUTSIDE_SAKAN") ?? 0,
-  };
+  const student_stats = canStudents
+    ? {
+        total: totalStudents ?? 0,
+        active: academicMap.get("ACTIVE") ?? 0,
+        on_leave: academicMap.get("ON_LEAVE") ?? 0,
+        inside_sakan: residenceMap.get("INSIDE_SAKAN") ?? 0,
+        outside_sakan: residenceMap.get("OUTSIDE_SAKAN") ?? 0,
+      }
+    : null;
 
   // Complaints breakdown: PENDING | ASSIGNED + IN_PROGRESS | RESOLVED
   const complaintMap = new Map(complaintGroups.map((g) => [g.status, g._count._all]));
-  const complaints = {
-    pending: complaintMap.get("PENDING") ?? 0,
-    in_progress: (complaintMap.get("ASSIGNED") ?? 0) + (complaintMap.get("IN_PROGRESS") ?? 0),
-    resolved: complaintMap.get("RESOLVED") ?? 0,
-  };
+  const complaints = canComplaints
+    ? {
+        pending: complaintMap.get("PENDING") ?? 0,
+        in_progress: (complaintMap.get("ASSIGNED") ?? 0) + (complaintMap.get("IN_PROGRESS") ?? 0),
+        resolved: complaintMap.get("RESOLVED") ?? 0,
+      }
+    : null;
 
   // Document requests breakdown
   const docMap = new Map(docGroups.map((g) => [g.status, g._count._all]));
-  const documents = {
-    pending: docMap.get("PENDING") ?? 0,
-    in_progress: (docMap.get("APPROVED") ?? 0) + (docMap.get("IN_PROGRESS") ?? 0),
-    completed: docMap.get("COMPLETED") ?? 0,
-  };
+  const documents = canDocuments
+    ? {
+        pending: docMap.get("PENDING") ?? 0,
+        in_progress: (docMap.get("APPROVED") ?? 0) + (docMap.get("IN_PROGRESS") ?? 0),
+        resolved: docMap.get("COMPLETED") ?? 0,
+        completed: docMap.get("COMPLETED") ?? 0,
+      }
+    : null;
 
   // Build activity buckets: 1d (8x3h), 7d (7 days), 30d (28-31 days of month), 1y (12 months)
   type CategoryKey = "permissions" | "documents" | "complaints" | "forms";
@@ -445,6 +502,7 @@ export const GET = handle(async (req: Request) => {
 
   const recent_permissions_pending = recentPendingPermissions.map((p) => ({
     id: p.id,
+    user_id: p.studentId,
     user_name: p.student.user.name,
     room_number: p.student.roomNumber,
     phone: p.student.phone,
@@ -457,6 +515,7 @@ export const GET = handle(async (req: Request) => {
 
   const pending_document_requests = pendingDocRequests.map((d) => ({
     id: d.id,
+    user_id: d.studentId,
     user_name: d.student.user.name,
     room_number: d.student.roomNumber,
     phone: d.student.phone,
@@ -471,6 +530,7 @@ export const GET = handle(async (req: Request) => {
 
   const open_complaints = openComplaints.map((c) => ({
     id: c.id,
+    user_id: c.studentId,
     ticket_number: c.ticketNumber,
     title: c.title,
     category_name: c.category.name,
@@ -485,18 +545,19 @@ export const GET = handle(async (req: Request) => {
 
   return NextResponse.json(
     {
+      allowed_modules,
       total_students: totalStudents,
       student_stats,
       complaints,
       documents,
-      permissions_pending: permissionsPending,
+      permissions_pending: canPermissions ? permissionsPending : null,
       activity_overview,
       task_progress,
-      overstay_permissions,
-      iqomah_expiring,
-      recent_permissions_pending,
-      pending_document_requests,
-      open_complaints,
+      overstay_permissions: canPermissions ? overstay_permissions : [],
+      iqomah_expiring: canIqomah ? iqomah_expiring : [],
+      recent_permissions_pending: canPermissions ? recent_permissions_pending : [],
+      pending_document_requests: canDocuments ? pending_document_requests : [],
+      open_complaints: canComplaints ? open_complaints : [],
       schedule_summary: scheduleSummary,
     },
     { headers: { "Cache-Control": "no-store" } },

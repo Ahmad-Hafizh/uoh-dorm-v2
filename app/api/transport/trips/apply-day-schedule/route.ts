@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
-import { badRequest, handle, readJson, requireRole } from "@/lib/server/http";
+import { badRequest, handle, readJson } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import { ALL_DAYS, type ScheduleDayOfWeek } from "@/lib/schedule/time";
 import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import {
@@ -37,7 +38,7 @@ const resetExamQuerySchema = z.object({
  * ADMIN only.
  */
 export const POST = handle(async (req: Request) => {
-  await requireRole("ADMIN");
+  await requireScope("transport:manage");
   await ensureDefaultTransportSetup();
   const input = applyDayScheduleSchema.parse(await readJson(req));
 
@@ -144,7 +145,7 @@ export const POST = handle(async (req: Request) => {
  * Refuses missing scope so Default trips are never accidentally wiped. ADMIN only.
  */
 export const DELETE = handle(async (req: Request) => {
-  await requireRole("ADMIN");
+  await requireScope("transport:manage");
   const { searchParams } = new URL(req.url);
 
   const rawMode = (searchParams.get("mode")?.toUpperCase() ?? "") as TransportScheduleModeValue;

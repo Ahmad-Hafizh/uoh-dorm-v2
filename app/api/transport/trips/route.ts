@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { badRequest, handle, readJson, requireRole } from "@/lib/server/http";
+import { badRequest, handle, readJson } from "@/lib/server/http";
+import { requireAnyScope, requireScope } from "@/lib/server/rbac";
 import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import { createTransportTripSchema } from "@/lib/schedule/transport-config-validation";
 import {
@@ -11,7 +12,7 @@ import {
 
 /** GET /api/transport/trips — List configured trips with assignments (ADMIN & STAFF). */
 export const GET = handle(async () => {
-  await requireRole("ADMIN", "STAFF");
+  await requireAnyScope("transport:read", "transport:manage");
   const setup = await ensureDefaultTransportSetup();
   return NextResponse.json(
     { trips: setup.trips.map(toTransportTripDto) },
@@ -23,7 +24,7 @@ export const GET = handle(async () => {
  * POST /api/transport/trips — Create a new trip and its bus/zone assignments atomically (ADMIN only).
  */
 export const POST = handle(async (req: Request) => {
-  await requireRole("ADMIN");
+  await requireScope("transport:manage");
   await ensureDefaultTransportSetup();
   const input = createTransportTripSchema.parse(await readJson(req));
 

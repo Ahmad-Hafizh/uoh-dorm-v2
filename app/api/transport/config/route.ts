@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { handle, readJson, requireRole } from "@/lib/server/http";
+import { handle, readJson } from "@/lib/server/http";
+import { requireAnyScope, requireScope } from "@/lib/server/rbac";
 import { updateTransportConfigSchema } from "@/lib/schedule/transport-config-validation";
 import {
   ensureDefaultTransportSetup,
@@ -15,7 +16,7 @@ import {
  * (with bus/zone assignments). Auto-seeds defaults on first access. ADMIN & STAFF only.
  */
 export const GET = handle(async () => {
-  await requireRole("ADMIN", "STAFF");
+  await requireAnyScope("transport:read", "transport:manage");
   const setup = await ensureDefaultTransportSetup();
 
   return NextResponse.json(
@@ -33,7 +34,7 @@ export const GET = handle(async () => {
  * PATCH /api/transport/config — Update global TransportConfig singleton. ADMIN only.
  */
 export const PATCH = handle(async (req: Request) => {
-  await requireRole("ADMIN");
+  await requireScope("transport:manage");
   await ensureDefaultTransportSetup();
   const input = updateTransportConfigSchema.parse(await readJson(req));
 

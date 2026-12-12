@@ -82,7 +82,7 @@ export function PermissionForm({
       data-testid={isEdit ? "student-edit-form" : "permission-form"}
     >
       {/* Staff/Admin: Select Student on whose behalf this permission is created */}
-      {!isEdit && isStaff && (
+      {!isEdit && state.canApprovePermissions && (
         <div className="space-y-1.5">
           <Label>
             {t("student")} <span className="text-rose-600">*</span>

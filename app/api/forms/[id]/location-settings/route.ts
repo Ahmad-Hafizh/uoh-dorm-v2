@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { badRequest, conflict, handle, notFound, readJson, requireRole } from "@/lib/server/http";
+import { badRequest, conflict, handle, notFound, readJson } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import { cleanRadius } from "@/lib/forms/geo";
 import { invalidateFormCache } from "@/lib/server/forms";
 
@@ -8,7 +9,7 @@ import { invalidateFormCache } from "@/lib/server/forms";
 type Ctx = { params: Promise<{ id: string }> };
 
 export const POST = handle(async (req: Request, ctx: Ctx) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireScope("forms:manage");
   const { id } = await ctx.params;
   const body = await readJson(req);
 

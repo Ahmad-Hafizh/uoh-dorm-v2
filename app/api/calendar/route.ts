@@ -8,6 +8,8 @@ import {
   requireRole,
   requireSession,
 } from "@/lib/server/http";
+import { hasScope } from "@/lib/rbac-shared";
+import { requireScope } from "@/lib/server/rbac";
 import { getRiyadhTodayIsoDate } from "@/lib/schedule/time";
 import { getRiyadhDateRange } from "@/lib/schedule/analytics-validation";
 import {
@@ -30,7 +32,7 @@ import type { Prisma } from "@/prisma/generated/prisma/client";
  */
 export const GET = handle(async (req: Request) => {
   const session = await requireSession();
-  const isStaffOrAdmin = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const canManageCalendar = hasScope(session.user, "calendar:manage");
   const isStudent = session.user.role === "STUDENT";
 
   const { searchParams } = new URL(req.url);
@@ -40,7 +42,7 @@ export const GET = handle(async (req: Request) => {
   const search = searchParams.get("search")?.trim() || null;
   const upcomingOnly = searchParams.get("upcomingOnly")?.toLowerCase() === "true";
   const includeUnpublished =
-    isStaffOrAdmin && searchParams.get("includeUnpublished")?.toLowerCase() === "true";
+    canManageCalendar && searchParams.get("includeUnpublished")?.toLowerCase() === "true";
 
   let category: AcademicCalendarCategoryValue | null = null;
   if (categoryRaw) {
@@ -122,7 +124,7 @@ export const GET = handle(async (req: Request) => {
  * POST /api/calendar — Create a single AcademicCalendarEvent. ADMIN & STAFF only.
  */
 export const POST = handle(async (req: Request) => {
-  const session = await requireRole("ADMIN", "STAFF");
+  const session = await requireScope("calendar:manage");
   const input = calendarEventInputSchema.parse(await readJson(req));
 
   const startRange = getRiyadhDateRange(input.startDate);

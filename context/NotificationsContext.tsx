@@ -12,6 +12,7 @@ import {
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { useWorkspaceMode } from "@/context/WorkspaceModeContext";
 import { useI18n } from "@/context/I18nContext";
 
 export interface NotificationCounts {
@@ -35,7 +36,8 @@ const EMPTY_COUNTS: NotificationCounts = { forms_unread: 0, announcements_unread
 const NotificationsContext = createContext<NotificationsValue | null>(null);
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, hasAnyScope } = useAuth();
+  const { workspaceMode } = useWorkspaceMode();
   const { lang } = useI18n();
   const [counts, setCounts] = useState<NotificationCounts>(EMPTY_COUNTS);
   const prevCountsRef = useRef<NotificationCounts | null>(null);
@@ -50,14 +52,17 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       setCounts(EMPTY_COUNTS);
       return;
     }
+    const isStaffView = workspaceMode === "staff";
     try {
-      const { data } = await api.get<NotificationCounts>("/notifications/counts");
+      const { data } = await api.get<NotificationCounts>("/notifications/counts", {
+        params: isStaffView ? { view: "staff" } : undefined,
+      });
       const prev = prevCountsRef.current;
 
       // Notify on live increases after the initial load completes.
       if (prev) {
         const ar = langRef.current === "ar";
-        if (user.role === "student") {
+        if (!isStaffView) {
           if (data.announcements_unread > prev.announcements_unread) {
             toast.info(ar ? "تم نشر إعلان جديد" : "New announcement published");
           } else if (data.forms_unread > prev.forms_unread) {
@@ -67,10 +72,16 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           } else if ((data.permissions_updates ?? 0) > (prev.permissions_updates ?? 0)) {
             toast.info(ar ? "تم تحديث حالة طلب الإذن" : "Leave permission status updated");
           }
-        } else if (user.role === "admin" || user.role === "staff") {
-          if ((data.documents_pending ?? 0) > (prev.documents_pending ?? 0)) {
+        } else {
+          if (
+            hasAnyScope(["documents:read", "documents:process", "documents:export"]) &&
+            (data.documents_pending ?? 0) > (prev.documents_pending ?? 0)
+          ) {
             toast.info(ar ? "وصل طلب وثيقة جديد" : "New document request received");
-          } else if ((data.permissions_pending ?? 0) > (prev.permissions_pending ?? 0)) {
+          } else if (
+            hasAnyScope(["permissions:read", "permissions:approve"]) &&
+            (data.permissions_pending ?? 0) > (prev.permissions_pending ?? 0)
+          ) {
             toast.info(ar ? "وصل طلب إذن جديد" : "New leave permission request received");
           }
         }
@@ -81,7 +92,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     } catch {
       /* Keep previous counts. */
     }
-  }, [user]);
+  }, [user, workspaceMode, hasAnyScope]);
 
   useEffect(() => {
     prevCountsRef.current = null;

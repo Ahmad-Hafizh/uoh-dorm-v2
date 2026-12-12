@@ -51,6 +51,9 @@ export interface Student {
   iqomah_number?: string;
   iqomah_expiry?: string;
   iqomah_file_id?: string | null;
+  isStaffAssistant?: boolean;
+  staffPreset?: string | null;
+  staffTitle?: string | null;
 }
 export interface StudyProgram {
   id: string;

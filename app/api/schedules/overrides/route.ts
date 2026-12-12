@@ -5,9 +5,9 @@ import {
   conflict,
   handle,
   readJson,
-  requireRole,
   requireSession,
 } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import {
   getRiyadhDateRange,
   normalizeBuildingKey,
@@ -79,7 +79,7 @@ export const GET = handle(async (req: Request) => {
  * (`Ta'liq Dirosah`). ADMIN & STAFF only.
  */
 export const POST = handle(async (req: Request) => {
-  const session = await requireRole("ADMIN", "STAFF");
+  const session = await requireScope("transport:manage");
   const input = createCampusOverrideSchema.parse(await readJson(req));
 
   const { targetTerm } = await resolveOptionalTerm(input.termId ?? null);

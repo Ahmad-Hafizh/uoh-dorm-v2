@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { handle, notFound, readJson, requireSession } from "@/lib/server/http";
+import { forbidden, handle, notFound, readJson, requireSession } from "@/lib/server/http";
+import { hasScope, isAdminRole } from "@/lib/rbac-shared";
+import { assertNotSelfAction } from "@/lib/server/rbac";
 import {
   assertComplaintAttachmentsAllowed,
   createMessageSchema,
@@ -15,23 +17,37 @@ type Ctx = { params: Promise<{ id: string }> };
  */
 export const POST = handle(async (req: Request, { params }: Ctx) => {
   const session = await requireSession();
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const canManage = hasScope(session.user, "complaints:manage");
   const { id } = await params;
 
   const complaint = await prisma.complaint.findUnique({
     where: { id },
     select: { id: true, studentId: true, status: true },
   });
-  if (!complaint || (!isStaff && complaint.studentId !== session.user.id)) {
+  const isOwner = complaint?.studentId === session.user.id;
+  if (!complaint || (!canManage && !isOwner)) {
     throw notFound("Ticket not found");
   }
 
   const parsed = createMessageSchema.parse(await readJson(req));
-  const uniqueAttachments = [...new Set(parsed.attachments)];
-  await assertComplaintAttachmentsAllowed(uniqueAttachments, session.user.id, isStaff);
+  const viewStaff = (new URL(req.url).searchParams.get("view") ?? "").toLowerCase() === "staff";
 
-  const isInternalNote = isStaff ? parsed.is_internal_note : false;
-  const shouldAutoStart = isStaff && !isInternalNote && complaint.status === "PENDING";
+  // Block non-ADMIN staff/hybrid from posting staff replies or internal notes on their own ticket.
+  if (isOwner && !isAdminRole(session.user) && (parsed.is_internal_note || viewStaff)) {
+    const selfBlocked = assertNotSelfAction(session.user, complaint.studentId);
+    if (selfBlocked) return selfBlocked;
+  }
+
+  const isStaffReply = canManage && (isAdminRole(session.user) || !isOwner);
+  if (!isOwner && !isStaffReply) {
+    throw forbidden("Insufficient permissions");
+  }
+
+  const uniqueAttachments = [...new Set(parsed.attachments)];
+  await assertComplaintAttachmentsAllowed(uniqueAttachments, session.user.id, isStaffReply);
+
+  const isInternalNote = isStaffReply ? parsed.is_internal_note : false;
+  const shouldAutoStart = isStaffReply && !isInternalNote && complaint.status === "PENDING";
 
   const [created] = await prisma.$transaction([
     prisma.complaintMessage.create({

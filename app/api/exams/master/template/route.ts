@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { handle, requireRole } from "@/lib/server/http";
+import { handle } from "@/lib/server/http";
+import { requireAnyScope } from "@/lib/server/rbac";
 import { buildExamMasterTemplateWorkbook } from "@/lib/server/exam-import";
 
 /**
@@ -7,7 +8,7 @@ import { buildExamMasterTemplateWorkbook } from "@/lib/server/exam-import";
  * for bulk importing official UoH ExamMasterEntry schedules. ADMIN & STAFF only.
  */
 export const GET = handle(async (req: Request) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireAnyScope("transport:read", "transport:manage");
   const { searchParams } = new URL(req.url);
   const lang: "en" | "ar" = searchParams.get("lang")?.toLowerCase() === "ar" ? "ar" : "en";
 

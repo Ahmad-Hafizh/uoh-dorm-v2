@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
-import { handle, readJson, requireRole, requireSession } from "@/lib/server/http";
+import { handle, readJson, requireSession } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 
 const FILE_ID_TOKEN = /^[a-zA-Z0-9_-]{1,128}$/;
 const safeAssetRef = z
@@ -65,9 +66,9 @@ export const GET = handle(async () => {
   return NextResponse.json(await getSettingsDto());
 });
 
-/** PATCH /api/settings/system — update print settings & return ticket window (ADMIN, STAFF). */
+/** PATCH /api/settings/system — update print settings & return ticket window (`settings:dorm_manage`). */
 export const PATCH = handle(async (req: Request) => {
-  await requireRole("ADMIN", "STAFF");
+  await requireScope("settings:dorm_manage");
   const data = updateSystemSettingsSchema.parse(await readJson(req));
 
   await prisma.$transaction(async (tx) => {

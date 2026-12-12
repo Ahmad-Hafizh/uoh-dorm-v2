@@ -25,7 +25,8 @@ export default function FormResponsesPage({ params }: { params: Promise<{ id: st
 
 function FormResponsesInner({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { user } = useAuth();
+  const { user, hasAnyScope } = useAuth();
+  const canAccess = Boolean(user && hasAnyScope(["forms:read", "forms:manage"]));
   const { t } = useI18n();
   const [form, setForm] = useState<AdminFormDto | null>(null);
   const [loading, setLoading] = useState(true);
@@ -41,7 +42,7 @@ function FormResponsesInner({ params }: { params: Promise<{ id: string }> }) {
   }, []);
 
   useEffect(() => {
-    if (!user || (user.role !== "admin" && user.role !== "staff")) return;
+    if (!canAccess) return;
     let active = true;
     api
       .get<AdminFormDto>(`/forms/${encodeURIComponent(id)}`)
@@ -71,7 +72,7 @@ function FormResponsesInner({ params }: { params: Promise<{ id: string }> }) {
   }, [id, user, reloadTick]);
 
   if (user === null) return <FormsPageSkeleton maxWidth="wide" />;
-  if (!user || (user.role !== "admin" && user.role !== "staff")) return null;
+  if (!canAccess) return null;
   if (loading) return <FormsPageSkeleton maxWidth="wide" />;
 
   if (loadError) {

@@ -8,6 +8,7 @@ import axios from "axios";
 import { toast } from "sonner";
 import { api, formatApiError } from "@/lib/api";
 import { useI18n } from "@/context/I18nContext";
+import { useAuth } from "@/context/AuthContext";
 import { hasChoices, type FormField } from "@/lib/forms/fields";
 import { DEFAULT_RADIUS, MAX_RADIUS, MIN_RADIUS } from "@/lib/forms/geo";
 import { formStatus } from "@/lib/forms/schedule";
@@ -73,9 +74,11 @@ const CATEGORY_DOT: Record<AnnounceCategory, string> = {
 export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
   const router = useRouter();
   const { t } = useI18n();
+  const { hasScope } = useAuth();
+  const canManageForms = hasScope("forms:manage");
   const isNew = !initial;
   const [form, setForm] = useState<AdminFormDto | null>(initial);
-  const locked = Boolean(form && !form.draft);
+  const locked = !canManageForms || Boolean(form && !form.draft);
   const status = form ? formStatus(form) : "draft";
 
   const [title, setTitle] = useState(form?.title ?? "");
@@ -433,37 +436,41 @@ export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {status === "closed" ? (
-              <Button
-                type="button"
-                variant="pillPrimary"
-                disabled={togglingClose}
-                onClick={() => toggleClosed(false)}
-              >
-                {togglingClose && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                <span>{t("form_reopen")}</span>
-              </Button>
-            ) : (
+            {canManageForms && (
+              status === "closed" ? (
+                <Button
+                  type="button"
+                  variant="pillPrimary"
+                  disabled={togglingClose}
+                  onClick={() => toggleClosed(false)}
+                >
+                  {togglingClose && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>{t("form_reopen")}</span>
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="pillSecondary"
+                  disabled={togglingClose}
+                  onClick={() => toggleClosed(true)}
+                  className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                >
+                  {togglingClose && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>{t("form_close_now")}</span>
+                </Button>
+              )
+            )}
+            {canManageForms && (
               <Button
                 type="button"
                 variant="pillSecondary"
-                disabled={togglingClose}
-                onClick={() => toggleClosed(true)}
-                className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                disabled={duplicating}
+                onClick={duplicateForm}
               >
-                {togglingClose && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                <span>{t("form_close_now")}</span>
+                {duplicating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>{t("form_duplicate")}</span>
               </Button>
             )}
-            <Button
-              type="button"
-              variant="pillSecondary"
-              disabled={duplicating}
-              onClick={duplicateForm}
-            >
-              {duplicating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              <span>{t("form_duplicate")}</span>
-            </Button>
           </div>
         </section>
       )}
@@ -587,7 +594,7 @@ export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
                   </span>
                   <Switch
                     checked={useLocation}
-                    disabled={savingLocation}
+                    disabled={savingLocation || !canManageForms}
                     onCheckedChange={handleLocationToggle}
                   />
                 </div>
@@ -624,16 +631,18 @@ export function FormEditorView({ initial }: { initial: AdminFormDto | null }) {
                       <p className="m-0 text-xs text-slate-500">{t("form_need_point")}</p>
                     )}
 
-                    <Button
-                      type="button"
-                      variant="pillPrimary"
-                      size="sm"
-                      disabled={savingLocation}
-                      onClick={() => setLocationDialog("menu")}
-                      className="shrink-0"
-                    >
-                      {point ? t("edit") : t("form_set_location")}
-                    </Button>
+                    {canManageForms && (
+                      <Button
+                        type="button"
+                        variant="pillPrimary"
+                        size="sm"
+                        disabled={savingLocation}
+                        onClick={() => setLocationDialog("menu")}
+                        className="shrink-0"
+                      >
+                        {point ? t("edit") : t("form_set_location")}
+                      </Button>
+                    )}
                   </div>
 
                   <div

@@ -10,6 +10,7 @@ import {
   resolveStudentPrefillProfile,
   withTransientRetry,
 } from "@/lib/server/forms";
+import { hasScope } from "@/lib/rbac-shared";
 import { assertFilesOwnedBy } from "@/lib/server/documents";
 import { deviceFor } from "@/lib/server/device";
 import { checkPosition, publicGeoFacts, radiusOf } from "@/lib/forms/geo";
@@ -171,7 +172,11 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
         { status: 401 },
       );
     }
-    await assertFilesOwnedBy(userUploadedFileIds, session.user.id, session.user.role !== "STUDENT");
+    await assertFilesOwnedBy(
+      userUploadedFileIds,
+      session.user.id,
+      hasScope(session.user, "forms:manage"),
+    );
   }
 
   // Check existing device cookie before DB student lookup to block probing from already-used devices.

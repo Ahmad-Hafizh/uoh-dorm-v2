@@ -27,8 +27,19 @@ import { PermissionsPageState } from "../_lib/usePermissionsPage";
 const BILINGUAL_APPROVAL_TEMPLATE = `${DEFAULT_NOTES.ar}\n${DEFAULT_NOTES.en}`;
 
 export function UpdatePermissionDialog({ state }: { state: PermissionsPageState }) {
-  const { edit, setEdit, t, lang, submitEdit, saving, permissionSettings, geofenceSettings } =
-    state;
+  const {
+    edit,
+    setEdit,
+    t,
+    lang,
+    submitEdit,
+    saving,
+    permissionSettings,
+    geofenceSettings,
+    isAdmin,
+    user,
+  } = state;
+  const isSelfRow = Boolean(edit && !isAdmin && user && edit.user_id === user.id);
 
   const handleFillTemplate = () => {
     if (!edit) return;
@@ -122,6 +133,11 @@ export function UpdatePermissionDialog({ state }: { state: PermissionsPageState 
             </div>
 
             <DialogFooter>
+              {isSelfRow && (
+                <p className="w-full text-xs font-medium text-amber-700 sm:me-auto sm:w-auto">
+                  {t("self_action_forbidden")}
+                </p>
+              )}
               <Button
                 type="button"
                 variant="outline"
@@ -133,7 +149,7 @@ export function UpdatePermissionDialog({ state }: { state: PermissionsPageState 
               </Button>
               <Button
                 type="submit"
-                disabled={saving}
+                disabled={saving || isSelfRow}
                 className="w-full sm:w-auto"
                 data-testid="perm-update-submit"
               >

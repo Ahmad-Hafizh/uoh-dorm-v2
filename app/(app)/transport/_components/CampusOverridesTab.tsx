@@ -41,6 +41,7 @@ interface CampusOverridesTabProps {
   availableBuildings: string[];
   overrides: CampusDayOverrideDto[];
   defaultDate?: string;
+  canManage?: boolean;
   onRefresh: () => Promise<void>;
 }
 
@@ -49,6 +50,7 @@ export function CampusOverridesTab({
   availableBuildings,
   overrides,
   defaultDate,
+  canManage = false,
   onRefresh,
 }: CampusOverridesTabProps) {
   const { t, lang, dir } = useI18n();
@@ -184,6 +186,7 @@ export function CampusOverridesTab({
           type="button"
           size="sm"
           variant="pillSecondary"
+          disabled={!canManage}
           onClick={applyWeatherPreset}
           className="w-full justify-center gap-1.5 border-amber-200 bg-amber-50/70 text-amber-900 hover:bg-amber-100/80"
           data-testid="override-weather-preset-btn"
@@ -333,7 +336,7 @@ export function CampusOverridesTab({
           <Button
             type="submit"
             variant="pillPrimary"
-            disabled={submitting || !termId}
+            disabled={!canManage || submitting || !termId}
             className="w-full gap-1.5"
             data-testid="override-submit-btn"
           >
@@ -413,17 +416,19 @@ export function CampusOverridesTab({
                     {ov.notes && <p className="text-xs text-slate-600">{ov.notes}</p>}
                   </div>
 
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setDeletingTarget(ov)}
-                    aria-label={t("delete")}
-                    className="h-8 w-8 shrink-0 text-slate-400 hover:text-rose-600"
-                    data-testid={`campus-override-delete-${ov.id}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
+                  {canManage && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setDeletingTarget(ov)}
+                      aria-label={t("delete")}
+                      className="h-8 w-8 shrink-0 text-slate-400 hover:text-rose-600"
+                      data-testid={`campus-override-delete-${ov.id}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  )}
                 </div>
               );
             })}

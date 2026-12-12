@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { handle, requireRole } from "@/lib/server/http";
+import { handle } from "@/lib/server/http";
+import { requireAnyScope } from "@/lib/server/rbac";
 import { getRiyadhTodayIsoDate } from "@/lib/schedule/time";
 import { formatDateOnlyUtc } from "@/lib/server/schedules";
 import { ensureDefaultTransportSetup } from "@/lib/server/transport-config";
@@ -12,7 +13,7 @@ import { computeCalendarTransportSuggestions } from "@/lib/calendar/transport-su
  * ADMIN & STAFF only.
  */
 export const GET = handle(async () => {
-  await requireRole("ADMIN", "STAFF");
+  await requireAnyScope("transport:read", "transport:manage", "calendar:manage");
 
   const todayDate = getRiyadhTodayIsoDate();
 

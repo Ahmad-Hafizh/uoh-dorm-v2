@@ -29,7 +29,12 @@ export default function StudentsPage() {
     t,
     lang,
     isAdmin,
-    isAdminOrStaff,
+    canManageStudents,
+    canExportStudents,
+    canReadSensitive,
+    canViewSchedule,
+    canDormSettings,
+    currentUserId,
     selectedIds,
     programs,
     systemSettings,
@@ -170,8 +175,8 @@ export default function StudentsPage() {
         )}
       </div>
 
-      {/* Student Table & Print Builder (ADMIN & STAFF) */}
-      {isAdminOrStaff && (
+      {/* Student Table & Print Builder (`students:export`) */}
+      {canExportStudents && (
         <StudentTablePrintBuilder
           open={printBuilderOpen}
           onOpenChange={setPrintBuilderOpen}
@@ -184,8 +189,8 @@ export default function StudentsPage() {
         />
       )}
 
-      {/* Inline Global Print Settings Modal (ADMIN & STAFF) */}
-      {isAdminOrStaff && printSettingsOpen && (
+      {/* Inline Global Print Settings Modal (`settings:dorm_manage`) */}
+      {canDormSettings && printSettingsOpen && (
         <PrintSettingsDialog
           open={printSettingsOpen}
           onOpenChange={setPrintSettingsOpen}
@@ -205,6 +210,12 @@ export default function StudentsPage() {
         onEdit={(student) => openEdit(student)}
         onCopyPhone={handleCopySinglePhone}
         isAdmin={isAdmin}
+        canManage={
+          canManageStudents &&
+          Boolean(quickViewStudent && (isAdmin || quickViewStudent.id !== currentUserId))
+        }
+        canReadSensitive={canReadSensitive}
+        canViewSchedule={canViewSchedule}
         onResetPassword={openResetPassword}
       />
     </>

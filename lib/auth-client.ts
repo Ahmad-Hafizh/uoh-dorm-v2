@@ -32,4 +32,7 @@ export type SessionUser = {
   createdAt: Date;
   updatedAt: Date;
   role: "ADMIN" | "STAFF" | "STUDENT";
+  staffScopes?: string[] | null;
+  staffPreset?: string | null;
+  staffTitle?: string | null;
 };

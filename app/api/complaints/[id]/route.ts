@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { badRequest, forbidden, handle, notFound, readJson, requireRole, requireSession } from "@/lib/server/http";
+import { hasAnyScope, hasScope, isAdminRole } from "@/lib/rbac-shared";
+import { assertNotSelfAction } from "@/lib/server/rbac";
 import { toComplaintDto, updateComplaintSchema } from "@/lib/server/complaints";
 import { removeFileIfUnreferenced } from "@/lib/server/files";
 
@@ -9,7 +11,7 @@ type Ctx = { params: Promise<{ id: string }> };
 /** GET /api/complaints/[id] — Ticket detail + conversation thread (IDOR + internal-note isolated). */
 export const GET = handle(async (_req: Request, { params }: Ctx) => {
   const session = await requireSession();
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const canReadComplaints = hasAnyScope(session.user, ["complaints:read", "complaints:manage"]);
   const { id } = await params;
 
   const complaint = await prisma.complaint.findUnique({
@@ -19,7 +21,6 @@ export const GET = handle(async (_req: Request, { params }: Ctx) => {
       student: { select: { roomNumber: true, user: { select: { name: true, email: true } } } },
       assignedTo: { select: { name: true } },
       messages: {
-        where: isStaff ? undefined : { isInternalNote: false },
         orderBy: { createdAt: "asc" },
         include: { sender: { select: { name: true, role: true } } },
       },
@@ -27,33 +28,61 @@ export const GET = handle(async (_req: Request, { params }: Ctx) => {
   });
 
   // Uniform 404 prevents cross-student ticket ID enumeration.
-  if (!complaint || (!isStaff && complaint.studentId !== session.user.id)) {
+  if (!complaint || (!canReadComplaints && complaint.studentId !== session.user.id)) {
     throw notFound("Ticket not found");
   }
 
-  return NextResponse.json(toComplaintDto(complaint, isStaff), {
+  // Never expose internal staff notes on a non-ADMIN user's own ticket.
+  const canViewInternalNotes =
+    isAdminRole(session.user) ||
+    (canReadComplaints && complaint.studentId !== session.user.id);
+
+  const scopedComplaint = canViewInternalNotes
+    ? complaint
+    : {
+        ...complaint,
+        messages: complaint.messages.filter((m) => !m.isInternalNote),
+      };
+
+  return NextResponse.json(toComplaintDto(scopedComplaint, canViewInternalNotes), {
     headers: { "Cache-Control": "no-store" },
   });
 });
 
 /**
  * PATCH /api/complaints/[id]
- * - ADMIN / STAFF: update status, priority, and assigned_to_id (validated as active staff/admin).
+ * - Staff with `complaints:manage` (non-self): update status, priority, and assigned_to_id.
  * - STUDENT (owner only): may only mark their own open ticket as RESOLVED.
  */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   const session = await requireSession();
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const canManage = hasScope(session.user, "complaints:manage");
   const { id } = await params;
 
   const existing = await prisma.complaint.findUnique({ where: { id } });
-  if (!existing || (!isStaff && existing.studentId !== session.user.id)) {
+  const isOwner = existing?.studentId === session.user.id;
+  if (!existing || (!canManage && !isOwner)) {
     throw notFound("Ticket not found");
   }
 
   const parsed = updateComplaintSchema.parse(await readJson(req));
+  const viewStaff = (new URL(req.url).searchParams.get("view") ?? "").toLowerCase() === "staff";
+  const hasStaffTriageFields =
+    parsed.priority !== undefined ||
+    parsed.assigned_to_id !== undefined ||
+    (parsed.status !== undefined && parsed.status !== "RESOLVED");
 
-  if (!isStaff) {
+  const isStaffAction = !isOwner || viewStaff || hasStaffTriageFields;
+
+  if (isStaffAction) {
+    if (!canManage) {
+      throw forbidden("Insufficient permissions to manage complaints");
+    }
+    const selfBlocked = assertNotSelfAction(session.user, existing.studentId);
+    if (selfBlocked) return selfBlocked;
+  }
+
+  if (!isStaffAction) {
     // Students can only confirm resolution on their own non-rejected ticket.
     if (
       parsed.status !== "RESOLVED" ||
@@ -78,14 +107,16 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
     return NextResponse.json(toComplaintDto(updated, false));
   }
 
-  // Staff / Admin path: verify assignee is an active staff/admin account.
+  // Staff / Admin path: verify assignee is active and holds ADMIN role or `complaints:manage`.
   let nextStatus = parsed.status;
   if (parsed.assigned_to_id) {
     const assignee = await prisma.user.findFirst({
       where: {
         id: parsed.assigned_to_id,
-        role: { in: ["ADMIN", "STAFF"] },
-        OR: [{ banned: false }, { banned: null }],
+        AND: [
+          { OR: [{ role: "ADMIN" }, { staffScopes: { has: "complaints:manage" } }] },
+          { OR: [{ banned: false }, { banned: null }] },
+        ],
       },
       select: { id: true },
     });

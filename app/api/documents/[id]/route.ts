@@ -22,7 +22,12 @@ import {
   toDocumentRequestDto,
   validateIqomahConstraint,
 } from "@/lib/server/documents";
-import { canDeleteDocumentRequest, canManageDocuments } from "@/lib/server/documents-rbac";
+import {
+  canDeleteDocumentRequest,
+  canManageDocuments,
+  canReadDocuments,
+} from "@/lib/server/documents-rbac";
+import { assertNotSelfAction } from "@/lib/server/rbac";
 import { extractDynamicFileIds } from "@/lib/documents/service-registry";
 import { removeFileIfUnreferenced } from "@/lib/server/files";
 
@@ -62,9 +67,9 @@ async function loadRequest(id: string) {
 /** GET /api/documents/[id] — IDOR-protected request detail. */
 export const GET = handle(async (_req: Request, { params }: Ctx) => {
   const session = await requireSession();
-  const isStaff = canManageDocuments(session.user);
+  const canRead = canReadDocuments(session.user);
   const row = await loadRequest((await params).id);
-  if (!isStaff && row.studentId !== session.user.id) {
+  if (!canRead && row.studentId !== session.user.id) {
     throw forbidden("You do not have access to this document request");
   }
   return NextResponse.json(toDocumentRequestDto(row));
@@ -78,16 +83,36 @@ export const GET = handle(async (_req: Request, { params }: Ctx) => {
  */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   const session = await requireSession();
-  const isStaff = canManageDocuments(session.user);
+  const canProcess = canManageDocuments(session.user);
   const existing = await loadRequest((await params).id);
+  const isOwner = existing.studentId === session.user.id;
 
-  if (!isStaff && existing.studentId !== session.user.id) {
+  if (!canProcess && !isOwner) {
     throw forbidden("You do not have access to this document request");
   }
 
   const body = patchSchema.parse(await readJson(req));
+  const url = new URL(req.url);
+  const viewStaffRequested = (url.searchParams.get("view") ?? "").toLowerCase() === "staff";
+  const hasStaffFields =
+    body.admin_note !== undefined ||
+    body.result_file_id !== undefined ||
+    body.new_expiry_date !== undefined;
+  const parsedStatus = body.status ? parseStatus(body.status) : undefined;
+  const isStaffStatusMutation = parsedStatus !== undefined && parsedStatus !== "CANCELLED";
 
-  if (!isStaff) {
+  // Determine whether caller is performing a staff processing action vs student self-edit/cancel
+  const isStaffAction = !isOwner || viewStaffRequested || hasStaffFields || isStaffStatusMutation;
+
+  if (isStaffAction) {
+    if (!canProcess) {
+      throw forbidden("Insufficient permissions to process document requests");
+    }
+    const selfBlocked = assertNotSelfAction(session.user, existing.studentId);
+    if (selfBlocked) return selfBlocked;
+  }
+
+  if (!isStaffAction) {
     if (
       body.admin_note !== undefined ||
       body.result_file_id !== undefined ||

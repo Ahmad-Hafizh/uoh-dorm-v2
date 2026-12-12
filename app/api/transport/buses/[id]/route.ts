@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { handle, notFound, readJson, requireRole } from "@/lib/server/http";
+import { handle, notFound, readJson } from "@/lib/server/http";
+import { requireScope } from "@/lib/server/rbac";
 import { updateTransportBusSchema } from "@/lib/schedule/transport-config-validation";
 import { toTransportBusDto } from "@/lib/server/transport-config";
 
@@ -8,7 +9,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 /** PATCH /api/transport/buses/[id] — Update a bus record (ADMIN only). */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN");
+  await requireScope("transport:manage");
   const { id } = await params;
   const input = updateTransportBusSchema.parse(await readJson(req));
 
@@ -35,7 +36,7 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
 
 /** DELETE /api/transport/buses/[id] — Delete a bus record (ADMIN only). */
 export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
-  await requireRole("ADMIN");
+  await requireScope("transport:manage");
   const { id } = await params;
 
   const existing = await prisma.transportBus.findUnique({ where: { id }, select: { id: true } });

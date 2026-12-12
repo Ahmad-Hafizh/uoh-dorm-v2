@@ -9,6 +9,8 @@ export function DocumentsHeader({ state }: { state: DocumentsPageState }) {
   const {
     t,
     isStaff,
+    canExportDocs,
+    canDormSettings,
     exportingCsv,
     handleOpenPrintSettings,
     handleHeaderExportCsv,
@@ -31,34 +33,38 @@ export function DocumentsHeader({ state }: { state: DocumentsPageState }) {
       <div className="flex flex-wrap items-center gap-2">
         {isStaff ? (
           <>
-            <Button
-              type="button"
-              variant="pillSecondary"
-              shape="pill"
-              onClick={handleHeaderExportCsv}
-              disabled={exportingCsv}
-              title={t("doc_export_requests_csv")}
-              aria-label={t("doc_export_requests_csv")}
-              data-testid="export-documents-csv-btn"
-              className="gap-1.5"
-            >
-              {exportingCsv ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-600" />
-              ) : (
-                <Download className="h-3.5 w-3.5 text-slate-600" />
-              )}
-              <span>{t("doc_export_csv")}</span>
-            </Button>
+            {canExportDocs && (
+              <Button
+                type="button"
+                variant="pillSecondary"
+                shape="pill"
+                onClick={handleHeaderExportCsv}
+                disabled={exportingCsv}
+                title={t("doc_export_requests_csv")}
+                aria-label={t("doc_export_requests_csv")}
+                data-testid="export-documents-csv-btn"
+                className="gap-1.5"
+              >
+                {exportingCsv ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-600" />
+                ) : (
+                  <Download className="h-3.5 w-3.5 text-slate-600" />
+                )}
+                <span>{t("doc_export_csv")}</span>
+              </Button>
+            )}
 
-            <Button
-              variant="pillSecondary"
-              onClick={handleOpenPrintSettings}
-              className="gap-1.5"
-              data-testid="print-settings-btn"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-slate-600" />
-              <span>{t("print_settings")}</span>
-            </Button>
+            {canDormSettings && (
+              <Button
+                variant="pillSecondary"
+                onClick={handleOpenPrintSettings}
+                className="gap-1.5"
+                data-testid="print-settings-btn"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 text-slate-600" />
+                <span>{t("print_settings")}</span>
+              </Button>
+            )}
           </>
         ) : (
           <>

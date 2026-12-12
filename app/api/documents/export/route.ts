@@ -6,7 +6,7 @@ import {
   parseStatus,
   type StudentRequestSnapshot,
 } from "@/lib/server/documents";
-import { canManageDocuments } from "@/lib/server/documents-rbac";
+import { canExportDocuments } from "@/lib/server/documents-rbac";
 import {
   formatDynamicDataSummary,
   toCatalogServiceCode,
@@ -72,7 +72,7 @@ function asSnapshot(raw: unknown): Partial<StudentRequestSnapshot> | null {
  */
 export const GET = handle(async (req: Request) => {
   const session = await requireSession();
-  if (!canManageDocuments(session.user)) {
+  if (!canExportDocuments(session.user)) {
     throw forbidden();
   }
 

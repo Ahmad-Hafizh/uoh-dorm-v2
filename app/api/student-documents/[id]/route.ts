@@ -9,6 +9,8 @@ import {
 } from "@/lib/server/documents";
 import { removeFileIfUnreferenced } from "@/lib/server/files";
 import { getProfileEditPolicy } from "@/lib/server/profile-edit-policy";
+import { hasAnyScope } from "@/lib/rbac-shared";
+import { assertNotSelfAction } from "@/lib/server/rbac";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -34,12 +36,19 @@ async function assertStudentCanMutateDoc(
 /** PATCH /api/student-documents/[id] — update file/details on a custom vault document (IDOR-protected). */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   const session = await requireSession();
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const canManage = hasAnyScope(session.user, ["documents:process", "students:manage"]);
+  const existing = await requireOwnStudentDoc((await params).id, session.user.id, canManage);
+  const viewStaff = (new URL(req.url).searchParams.get("view") ?? "").toLowerCase() === "staff";
+  const isStaffAction = existing.studentId !== session.user.id || viewStaff || session.user.role !== "STUDENT";
 
-  const existing = await requireOwnStudentDoc((await params).id, session.user.id, isStaff);
-  if (!isStaff) {
+  if (isStaffAction) {
+    if (!canManage) throw forbidden("Insufficient permissions");
+    const selfBlocked = assertNotSelfAction(session.user, existing.studentId);
+    if (selfBlocked) return selfBlocked;
+  } else {
     await assertStudentCanMutateDoc(existing);
   }
+  const isStaff = isStaffAction;
 
   const parsed = updateStudentDocSchema.parse(await readJson(req));
   if (parsed.fileId) {
@@ -76,12 +85,18 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
 });
 
 /** DELETE /api/student-documents/[id] — remove a custom vault document (IDOR-protected). */
-export const DELETE = handle(async (_req: Request, { params }: Ctx) => {
+export const DELETE = handle(async (req: Request, { params }: Ctx) => {
   const session = await requireSession();
-  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
-  const existing = await requireOwnStudentDoc((await params).id, session.user.id, isStaff);
+  const canManage = hasAnyScope(session.user, ["documents:process", "students:manage"]);
+  const existing = await requireOwnStudentDoc((await params).id, session.user.id, canManage);
+  const viewStaff = (new URL(req.url).searchParams.get("view") ?? "").toLowerCase() === "staff";
+  const isStaffAction = existing.studentId !== session.user.id || viewStaff || session.user.role !== "STUDENT";
 
-  if (!isStaff) {
+  if (isStaffAction) {
+    if (!canManage) throw forbidden("Insufficient permissions");
+    const selfBlocked = assertNotSelfAction(session.user, existing.studentId);
+    if (selfBlocked) return selfBlocked;
+  } else {
     await assertStudentCanMutateDoc(existing);
   }
 

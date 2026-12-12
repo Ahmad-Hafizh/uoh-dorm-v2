@@ -13,13 +13,19 @@ import {
   toDocumentRequestDto,
   validateNewRequest,
 } from "@/lib/server/documents";
-import { canManageDocuments } from "@/lib/server/documents-rbac";
+import { canReadDocuments } from "@/lib/server/documents-rbac";
+import { isStaffViewRequested } from "@/lib/server/rbac";
 import { extractDynamicFileIds, toCatalogServiceCode } from "@/lib/documents/service-registry";
 
-/** GET /api/documents — Student sees own requests only; Staff/Admin sees all. */
-export const GET = handle(async () => {
+/** GET /api/documents — Student sees own requests only; Staff/Admin with document scope sees all when requested. */
+export const GET = handle(async (req: Request) => {
   const session = await requireSession();
-  const isStaff = canManageDocuments(session.user);
+  const isStaff =
+    isStaffViewRequested(req, session.user, [
+      "documents:read",
+      "documents:process",
+      "documents:export",
+    ]) && canReadDocuments(session.user);
 
   const rows = await prisma.documentRequest.findMany({
     where: isStaff ? undefined : { studentId: session.user.id },

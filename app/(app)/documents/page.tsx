@@ -78,6 +78,9 @@ export default function DocumentsPage() {
   const {
     loaded,
     isStaff,
+    canReadDocs,
+    canManageTravel,
+    canDormSettings,
     loadError,
     retrying,
     retryLoad,
@@ -120,7 +123,11 @@ export default function DocumentsPage() {
 
   const [censusKpiSnapshot, setCensusKpiSnapshot] = useState<string | null>(null);
   const effectiveStaffTab =
-    censusKpiSnapshot !== null && kpiFilter === censusKpiSnapshot ? "census" : staffTab;
+    !canReadDocs && canManageTravel
+      ? "census"
+      : censusKpiSnapshot !== null && kpiFilter === censusKpiSnapshot
+        ? "census"
+        : staffTab;
 
   const hubContextValue = useMemo(
     () => ({
@@ -306,9 +313,9 @@ export default function DocumentsPage() {
           </Tabs>
         </div>
       ) : (
-        /* Admin / Staff v2.1 Operations Workspace: 4 KPIs + 3 Primary Tabs */
+        /* Admin / Staff v2.1 Operations Workspace: Scope-filtered KPIs & Tabs */
         <>
-          <DocumentsKpiRow state={state} />
+          {canReadDocs && <DocumentsKpiRow state={state} />}
 
           <Tabs
             value={effectiveStaffTab}
@@ -323,72 +330,88 @@ export default function DocumentsPage() {
             className="space-y-4 print:hidden"
           >
             <TabsList variant="pill" className="w-full sm:w-auto">
-              <TabsTrigger
-                value="requests"
-                data-testid="tab-staff-requests"
-                className="flex-1 sm:flex-initial"
-              >
-                <ClipboardList className="h-3.5 w-3.5" />
-                <span>{t("doc_staff_tab_requests")}</span>
-                <span className="rounded-full bg-slate-200/80 px-1.5 py-0.5 type-badge tabular-nums font-semibold text-slate-700">
-                  {activeRequestsTotal}
-                </span>
-              </TabsTrigger>
-              <TabsTrigger
-                value="students"
-                data-testid="tab-staff-student-docs"
-                className="flex-1 sm:flex-initial"
-              >
-                <Users className="h-3.5 w-3.5" />
-                <span>{t("doc_staff_tab_students")}</span>
-                <span className="rounded-full bg-slate-200/80 px-1.5 py-0.5 type-badge tabular-nums font-semibold text-slate-700">
-                  {studentsList.length}
-                </span>
-              </TabsTrigger>
-              <TabsTrigger
-                value="types"
-                data-testid="tab-staff-doc-types"
-                className="flex-1 sm:flex-initial"
-              >
-                <Layers className="h-3.5 w-3.5" />
-                <span>{t("doc_staff_tab_types")}</span>
-                {documentTypes.length > 0 && (
+              {canReadDocs && (
+                <TabsTrigger
+                  value="requests"
+                  data-testid="tab-staff-requests"
+                  className="flex-1 sm:flex-initial"
+                >
+                  <ClipboardList className="h-3.5 w-3.5" />
+                  <span>{t("doc_staff_tab_requests")}</span>
                   <span className="rounded-full bg-slate-200/80 px-1.5 py-0.5 type-badge tabular-nums font-semibold text-slate-700">
-                    {documentTypes.length}
+                    {activeRequestsTotal}
                   </span>
-                )}
-              </TabsTrigger>
-              <TabsTrigger
-                value="census"
-                data-testid="tab-staff-travel-census"
-                className="flex-1 sm:flex-initial"
-              >
-                <Plane className="h-3.5 w-3.5" />
-                <span>{t("census_tab_label")}</span>
-              </TabsTrigger>
+                </TabsTrigger>
+              )}
+              {canReadDocs && (
+                <TabsTrigger
+                  value="students"
+                  data-testid="tab-staff-student-docs"
+                  className="flex-1 sm:flex-initial"
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  <span>{t("doc_staff_tab_students")}</span>
+                  <span className="rounded-full bg-slate-200/80 px-1.5 py-0.5 type-badge tabular-nums font-semibold text-slate-700">
+                    {studentsList.length}
+                  </span>
+                </TabsTrigger>
+              )}
+              {canReadDocs && (
+                <TabsTrigger
+                  value="types"
+                  data-testid="tab-staff-doc-types"
+                  className="flex-1 sm:flex-initial"
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  <span>{t("doc_staff_tab_types")}</span>
+                  {documentTypes.length > 0 && (
+                    <span className="rounded-full bg-slate-200/80 px-1.5 py-0.5 type-badge tabular-nums font-semibold text-slate-700">
+                      {documentTypes.length}
+                    </span>
+                  )}
+                </TabsTrigger>
+              )}
+              {canManageTravel && (
+                <TabsTrigger
+                  value="census"
+                  data-testid="tab-staff-travel-census"
+                  className="flex-1 sm:flex-initial"
+                >
+                  <Plane className="h-3.5 w-3.5" />
+                  <span>{t("census_tab_label")}</span>
+                </TabsTrigger>
+              )}
             </TabsList>
 
-            <TabsContent value="requests" className="mt-0">
-              <DocumentsRequestsWorkspace state={state} />
-            </TabsContent>
+            {canReadDocs && (
+              <TabsContent value="requests" className="mt-0">
+                <DocumentsRequestsWorkspace state={state} />
+              </TabsContent>
+            )}
 
-            <TabsContent value="students" className="mt-0">
-              <StudentDocumentsDirectory state={state} />
-            </TabsContent>
+            {canReadDocs && (
+              <TabsContent value="students" className="mt-0">
+                <StudentDocumentsDirectory state={state} />
+              </TabsContent>
+            )}
 
-            <TabsContent value="types" className="mt-0">
-              <DocumentTypesTab state={state} />
-            </TabsContent>
+            {canReadDocs && (
+              <TabsContent value="types" className="mt-0">
+                <DocumentTypesTab state={state} />
+              </TabsContent>
+            )}
 
-            <TabsContent value="census" className="mt-0">
-              <TravelCensusTab />
-            </TabsContent>
+            {canManageTravel && (
+              <TabsContent value="census" className="mt-0">
+                <TravelCensusTab />
+              </TabsContent>
+            )}
           </Tabs>
         </>
       )}
 
       {/* Admin: Shared Global Print Settings Dialog */}
-      {isStaff && openPrintSettings && (
+      {(canDormSettings || isStaff) && openPrintSettings && (
         <PrintSettingsDialog
           open={openPrintSettings}
           onOpenChange={setOpenPrintSettings}
@@ -398,7 +421,7 @@ export default function DocumentsPage() {
       )}
 
       {/* Staff / Admin Split Review & Dossier Modal */}
-      {isStaff && <DocumentReviewModal state={state} />}
+      {canReadDocs && <DocumentReviewModal state={state} />}
 
       {/* Student: Edit Pending Document Request Dialog */}
       <EditDocumentRequest
