@@ -323,7 +323,8 @@
     overflow: visible !important;
   }
 
-  #stipend-qms-print-root {
+  #stipend-qms-print-root,
+  html[data-print-target="dossier"] #stipend-qms-print-root {
     display: none !important;
   }
 

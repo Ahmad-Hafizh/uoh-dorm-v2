@@ -23,6 +23,7 @@ import FileUpload from "@/components/shared/FileUpload";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { extractDynamicFileIds, toCatalogServiceCode } from "@/lib/documents/service-registry";
 import { STATUSES } from "../_lib/constants";
+import { isStipendDisbursementRequest } from "../_lib/requestHelpers";
 import { DocumentsPageState } from "../_lib/useDocumentsPage";
 import { AttachmentPill } from "./AttachmentPill";
 import { DocumentDynamicDetails } from "./DocumentDynamicDetails";
@@ -404,13 +405,13 @@ export function DocumentReviewModal({ state }: { state: DocumentsPageState }) {
 
               {/* Footer Actions */}
               <div className="mt-5 border-t border-slate-200/80 pt-4 space-y-2">
-                {canonicalCode === "STIPEND_DISBURSEMENT" && (
+                {isStipendDisbursementRequest(edit) && (
                   <Button
                     type="button"
                     variant="pillSecondary"
                     onClick={() => openStipendQmsPrint(edit)}
                     disabled={saving}
-                    className="w-full gap-1.5 border-emerald-200 bg-emerald-50/70 text-emerald-900 hover:bg-emerald-100"
+                    className="w-full gap-1.5 border-emerald-300 bg-emerald-50 font-semibold text-emerald-900 hover:bg-emerald-100"
                     data-testid="review-print-stipend-qms-btn"
                   >
                     <FileText className="h-3.5 w-3.5" />
@@ -427,7 +428,11 @@ export function DocumentReviewModal({ state }: { state: DocumentsPageState }) {
                   data-testid="review-print-dossier-btn"
                 >
                   <Printer className="h-3.5 w-3.5" />
-                  <span>{t("doc_action_print_dossier")}</span>
+                  <span>
+                    {isStipendDisbursementRequest(edit)
+                      ? t("doc_action_print_standard_dossier")
+                      : t("doc_action_print_dossier")}
+                  </span>
                 </Button>
 
                 <Button

@@ -719,6 +719,12 @@ export const documentRequestInclude = {
       phone: true,
       user: { select: { name: true, universityId: true } },
       program: { select: { id: true, nameEn: true, nameAr: true } },
+      documents: {
+        where: { isCurrent: true, documentType: { code: "RESIDENCY" } },
+        select: { number: true, expiresAt: true, fileId: true, fileUrl: true },
+        orderBy: { updatedAt: "desc" },
+        take: 1,
+      },
     },
   },
 } satisfies Prisma.DocumentRequestInclude;
@@ -728,6 +734,29 @@ export type DocumentRequestWithRelations = Prisma.DocumentRequestGetPayload<{
 }>;
 
 export function toDocumentRequestDto(r: DocumentRequestWithRelations) {
+  const liveResidency = r.student.documents?.[0] ?? null;
+  const fallbackSnapshot: StudentRequestSnapshot | null = r.studentSnapshot
+    ? null
+    : {
+        nameEn: r.student.user.name ?? null,
+        nameAr: r.student.arabicName ?? null,
+        universityId: r.student.user.universityId ?? null,
+        residencyNumber: liveResidency?.number ?? null,
+        residencyType: liveResidency?.number?.trim().startsWith("2")
+          ? "IQOMAH"
+          : liveResidency?.number?.trim()
+            ? "VISITOR"
+            : "NONE",
+        residencyExpiresAt: day(liveResidency?.expiresAt),
+        nationality: r.student.nationality ?? null,
+        phone: r.student.phone ?? null,
+        programName: r.student.program?.nameEn ?? null,
+        programNameAr: r.student.program?.nameAr ?? null,
+        passportFileId: null,
+        residencyFileId: liveResidency?.fileId ?? liveResidency?.fileUrl ?? null,
+        capturedAt: r.createdAt.toISOString(),
+      };
+
   return {
     id: r.id,
     user_id: r.studentId,
@@ -739,7 +768,7 @@ export function toDocumentRequestDto(r: DocumentRequestWithRelations) {
     notes: r.notes ?? "",
     attachment_file_ids: r.attachmentFileIds,
     dynamic_data: r.dynamicData ?? null,
-    studentSnapshot: r.studentSnapshot ?? null,
+    studentSnapshot: r.studentSnapshot ?? fallbackSnapshot,
     result_file_id: r.resultFileId ?? null,
     status: r.status.toLowerCase(),
     statusCode: r.status,

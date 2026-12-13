@@ -16,6 +16,20 @@ import type {
 } from "./types";
 import type { EditFormDataValues } from "./editDocumentRequest";
 
+export function isStipendDisbursementRequest(
+  req:
+    | {
+        request_type?: string | null;
+        documentType?: { code?: string | null } | null;
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!req) return false;
+  const code = req.documentType?.code || req.request_type || "";
+  return toCatalogServiceCode(code) === "STIPEND_DISBURSEMENT";
+}
+
 export interface CatalogServiceItem {
   id: string;
   code: string;
