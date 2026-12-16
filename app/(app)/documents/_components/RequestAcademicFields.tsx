@@ -37,6 +37,7 @@ import { useI18n } from "@/context/I18nContext";
 import {
   SAUDI_PUBLIC_UNIVERSITIES,
   toCatalogServiceCode,
+  UOH_STUDY_PROGRAMS,
 } from "@/lib/documents/service-registry";
 import type { DocumentsContextProgram } from "../_lib/types";
 
@@ -80,6 +81,25 @@ export function RequestAcademicFields({
   const { t, lang } = useI18n();
   const [uniPopoverOpen, setUniPopoverOpen] = React.useState(false);
 
+  const availableTargetPrograms = React.useMemo(() => {
+    const curr = currentMajor.trim().toLowerCase();
+    const dbFiltered = programs.filter((p) => {
+      const labelEn = p.nameEn.trim().toLowerCase();
+      const labelAr = (p.nameAr || "").trim().toLowerCase();
+      return labelEn !== curr && (!labelAr || labelAr !== curr);
+    });
+    if (dbFiltered.length > 0) return dbFiltered;
+    return UOH_STUDY_PROGRAMS.filter((p) => {
+      const labelEn = p.nameEn.trim().toLowerCase();
+      const labelAr = p.nameAr.trim().toLowerCase();
+      return labelEn !== curr && labelAr !== curr;
+    }).map((p) => ({
+      id: p.code,
+      nameEn: p.nameEn,
+      nameAr: p.nameAr,
+    }));
+  }, [programs, currentMajor]);
+
   const canonical = toCatalogServiceCode(requestType);
   if (
     canonical !== "SEMESTER_DEFERRAL" &&
@@ -91,12 +111,6 @@ export function RequestAcademicFields({
   }
 
   const selectedUniversity = SAUDI_PUBLIC_UNIVERSITIES.find((u) => u.code === targetUniversity);
-  const availableTargetPrograms = programs.filter((p) => {
-    const labelEn = p.nameEn.trim().toLowerCase();
-    const labelAr = (p.nameAr || "").trim().toLowerCase();
-    const curr = currentMajor.trim().toLowerCase();
-    return labelEn !== curr && (!labelAr || labelAr !== curr);
-  });
 
   return (
     <div

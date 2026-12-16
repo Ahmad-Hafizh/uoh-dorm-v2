@@ -28,6 +28,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogHeader,
+  DialogSheetGrabber,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -366,17 +367,20 @@ export function StudentTablePrintBuilder({
 
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent
-          className="max-w-5xl w-[calc(100vw-2rem)] h-[90dvh] flex flex-col p-0 gap-0 overflow-hidden print:hidden"
+          size="2xl"
+          hideGrabber
+          className="w-[calc(100vw-1.5rem)] sm:w-[calc(100vw-2rem)] sm:max-w-3xl lg:max-w-5xl max-h-[90vh] h-[90dvh] flex flex-col p-0 sm:p-0 gap-0 overflow-hidden print:hidden"
           data-testid="student-print-builder-dialog"
         >
+          <DialogSheetGrabber className="mt-0 bg-slate-50/70" />
           {/* Header */}
-          <div className="px-6 py-4 border-b border-border-subtle bg-slate-50/70 shrink-0 pe-12">
+          <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-border-subtle bg-slate-50/70 shrink-0 pe-12">
             <DialogHeader className="text-start space-y-1">
-              <DialogTitle className="flex items-center gap-2 text-lg">
+              <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
                 <Printer className="h-5 w-5 text-primary shrink-0" />
-                <span>{t("print_table_builder")}</span>
+                <span className="truncate">{t("print_table_builder")}</span>
               </DialogTitle>
-              <DialogDescription className="text-xs">
+              <DialogDescription className="text-xs leading-relaxed">
                 {t("print_table_builder_desc")}
               </DialogDescription>
             </DialogHeader>
@@ -388,14 +392,14 @@ export function StudentTablePrintBuilder({
             className="flex-1 flex flex-col min-h-0"
           >
             {/* Sticky Toolbar */}
-            <div className="px-6 py-2.5 border-b border-border-subtle bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <TabsList variant="pill">
+            <div className="px-4 sm:px-6 py-2.5 border-b border-border-subtle bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <TabsList variant="pill" className="shrink-0">
                 <TabsTrigger
                   value="settings"
                   className="gap-1.5 text-xs"
                   data-testid="builder-tab-settings"
                 >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
                   <span>{t("tab_builder_settings")}</span>
                 </TabsTrigger>
                 <TabsTrigger
@@ -403,7 +407,7 @@ export function StudentTablePrintBuilder({
                   className="gap-1.5 text-xs"
                   data-testid="builder-tab-preview"
                 >
-                  <Eye className="h-3.5 w-3.5" />
+                  <Eye className="h-3.5 w-3.5 shrink-0" />
                   <span>{t("tab_builder_preview")}</span>
                   <span className="ms-1 rounded-full bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-700">
                     {builderStudents.length}
@@ -414,7 +418,7 @@ export function StudentTablePrintBuilder({
               <div className="flex flex-wrap items-center gap-2">
                 <Badge
                   variant="outline"
-                  className="rounded-full text-[11px] border-slate-200 bg-slate-50 text-slate-700 tabular-nums hidden sm:inline-flex"
+                  className="rounded-full text-[11px] border-slate-200 bg-slate-50 text-slate-700 tabular-nums hidden md:inline-flex"
                 >
                   {t("total_students_summary").replace("{count}", String(builderStudents.length))}
                   {" · "}
@@ -429,7 +433,7 @@ export function StudentTablePrintBuilder({
                   className="gap-1.5"
                   data-testid="builder-export-csv-btn"
                 >
-                  <Download className="h-3.5 w-3.5" />
+                  <Download className="h-3.5 w-3.5 shrink-0" />
                   <span>{t("export_csv")}</span>
                 </Button>
 
@@ -441,7 +445,7 @@ export function StudentTablePrintBuilder({
                   className="gap-1.5 border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
                   data-testid="builder-export-xlsx-btn"
                 >
-                  <FileSpreadsheet className="h-3.5 w-3.5" />
+                  <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
                   <span>{t("export_xlsx")}</span>
                 </Button>
 
@@ -453,7 +457,7 @@ export function StudentTablePrintBuilder({
                   className="gap-1.5"
                   data-testid="builder-print-btn"
                 >
-                  <Printer className="h-3.5 w-3.5" />
+                  <Printer className="h-3.5 w-3.5 shrink-0" />
                   <span>{t("print_save_pdf")}</span>
                 </Button>
               </div>
@@ -462,15 +466,15 @@ export function StudentTablePrintBuilder({
             {/* TAB 1: CONFIGURATION */}
             <TabsContent
               value="settings"
-              className="flex-1 overflow-y-auto px-6 py-5 mt-0 space-y-5 bg-slate-50/40"
+              className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 mt-0 space-y-5 bg-slate-50/40"
             >
               {/* 1. Quick Presets */}
               <div className="bg-white rounded-2xl border border-border-subtle p-4 shadow-control space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                  <LayoutTemplate className="h-4 w-4 text-primary" />
+                  <LayoutTemplate className="h-4 w-4 text-primary shrink-0" />
                   <span>{t("quick_presets")}</span>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {(
                     [
                       {
@@ -504,20 +508,20 @@ export function StudentTablePrintBuilder({
                         onClick={() => applyPreset(p.id)}
                         data-testid={`preset-${p.id}`}
                         aria-pressed={active}
-                        className={`h-auto sm:h-auto min-h-0 w-full flex-col items-start justify-start gap-1.5 whitespace-normal rounded-2xl border p-3.5 text-start transition-all ${
+                        className={`min-w-0 h-full sm:h-full min-h-0 w-full flex flex-col items-start justify-start gap-2 whitespace-normal rounded-2xl border p-4 text-start transition-all ${
                           active
                             ? "border-primary bg-blue-50/40 ring-1 ring-primary/20 text-slate-900 hover:bg-blue-50/60"
                             : "border-border-subtle bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50/60"
                         }`}
                       >
-                        <div className="flex w-full items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                            <Icon className="h-4 w-4 text-primary shrink-0" />
-                            <span>{p.title}</span>
+                        <div className="flex w-full min-w-0 items-start justify-between gap-2">
+                          <div className="flex min-w-0 items-start gap-2 text-sm font-semibold text-slate-900 leading-snug">
+                            <Icon className="mt-0.5 h-4 w-4 text-primary shrink-0" />
+                            <span className="break-words">{p.title}</span>
                           </div>
-                          {active && <Check className="h-4 w-4 shrink-0 text-primary" />}
+                          {active && <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />}
                         </div>
-                        <p className="text-xs font-normal leading-relaxed text-slate-500">
+                        <p className="w-full break-words text-xs font-normal leading-relaxed text-slate-500">
                           {p.desc}
                         </p>
                       </Button>
@@ -529,12 +533,12 @@ export function StudentTablePrintBuilder({
               {/* 2. Document Details */}
               <div className="bg-white rounded-2xl border border-border-subtle p-4 shadow-control space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                  <PenLine className="h-4 w-4 text-primary" />
+                  <PenLine className="h-4 w-4 text-primary shrink-0" />
                   <span>{t("document_details")}</span>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="builder-doc-title" className="text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="min-w-0 space-y-1.5">
+                    <Label htmlFor="builder-doc-title" className="text-xs font-medium text-slate-700">
                       {t("document_title")}
                     </Label>
                     <Input
@@ -542,18 +546,18 @@ export function StudentTablePrintBuilder({
                       value={docTitle}
                       onChange={(e) => setDocTitleOverride(e.target.value)}
                       placeholder={t("document_title_placeholder")}
-                      className="h-9 text-sm"
+                      className="w-full min-w-0"
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="builder-doc-subtitle" className="text-xs">
+                  <div className="min-w-0 space-y-1.5">
+                    <Label htmlFor="builder-doc-subtitle" className="text-xs font-medium text-slate-700">
                       {t("document_subtitle")}
                     </Label>
                     <Input
                       id="builder-doc-subtitle"
                       value={docSubtitle}
                       onChange={(e) => setDocSubtitleOverride(e.target.value)}
-                      className="h-9 text-sm"
+                      className="w-full min-w-0"
                     />
                   </div>
                 </div>
@@ -562,17 +566,19 @@ export function StudentTablePrintBuilder({
               {/* 3. Data Scope, Quick Filters & Sort */}
               <div className="bg-white rounded-2xl border border-border-subtle p-4 shadow-control space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                  <Filter className="h-4 w-4 text-primary" />
+                  <Filter className="h-4 w-4 text-primary shrink-0" />
                   <span>{t("data_scope")}</span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                  <div className="space-y-1">
-                    <Label className="text-xs">{t("data_scope")}</Label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-end">
+                  <div className="min-w-0 space-y-1.5">
+                    <Label className="block text-xs font-medium text-slate-700 leading-snug">
+                      {t("data_scope")}
+                    </Label>
                     <Select
                       value={dataScope}
                       onValueChange={(v) => setUserScope(v as PrintDataScope)}
                     >
-                      <SelectTrigger className="h-9 text-xs">
+                      <SelectTrigger className="w-full min-w-0">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -591,15 +597,17 @@ export function StudentTablePrintBuilder({
                     </Select>
                   </div>
 
-                  <div className="space-y-1">
-                    <Label className="text-xs">{t("residence_status")}</Label>
+                  <div className="min-w-0 space-y-1.5">
+                    <Label className="block text-xs font-medium text-slate-700 leading-snug">
+                      {t("residence_status")}
+                    </Label>
                     <Select
                       value={residenceFilter}
                       onValueChange={(v) =>
                         setResidenceFilter(v as "ALL" | "INSIDE_SAKAN" | "OUTSIDE_SAKAN")
                       }
                     >
-                      <SelectTrigger className="h-9 text-xs">
+                      <SelectTrigger className="w-full min-w-0">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -610,10 +618,12 @@ export function StudentTablePrintBuilder({
                     </Select>
                   </div>
 
-                  <div className="space-y-1">
-                    <Label className="text-xs">{t("nationality")}</Label>
+                  <div className="min-w-0 space-y-1.5">
+                    <Label className="block text-xs font-medium text-slate-700 leading-snug">
+                      {t("nationality")}
+                    </Label>
                     <Select value={nationalityFilter} onValueChange={setNationalityFilter}>
-                      <SelectTrigger className="h-9 text-xs">
+                      <SelectTrigger className="w-full min-w-0">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -627,15 +637,17 @@ export function StudentTablePrintBuilder({
                     </Select>
                   </div>
 
-                  <div className="space-y-1">
-                    <Label className="text-xs">{t("residency_document")}</Label>
+                  <div className="min-w-0 space-y-1.5">
+                    <Label className="block text-xs font-medium text-slate-700 leading-snug">
+                      {t("residency_document")}
+                    </Label>
                     <Select
                       value={residencyTypeFilter}
                       onValueChange={(v) =>
                         setResidencyTypeFilter(v as "ALL" | "IQOMAH" | "STUDENT_VISA")
                       }
                     >
-                      <SelectTrigger className="h-9 text-xs">
+                      <SelectTrigger className="w-full min-w-0">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -646,10 +658,12 @@ export function StudentTablePrintBuilder({
                     </Select>
                   </div>
 
-                  <div className="space-y-1">
-                    <Label className="text-xs">{t("sort_by")}</Label>
+                  <div className="min-w-0 space-y-1.5">
+                    <Label className="block text-xs font-medium text-slate-700 leading-snug">
+                      {t("sort_by")}
+                    </Label>
                     <Select value={sortBy} onValueChange={(v) => setSortBy(v as PrintSortBy)}>
-                      <SelectTrigger className="h-9 text-xs">
+                      <SelectTrigger className="w-full min-w-0">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -664,9 +678,9 @@ export function StudentTablePrintBuilder({
 
               {/* 4. Columns & Custom Blank Columns */}
               <div className="bg-white rounded-2xl border border-border-subtle p-4 shadow-control space-y-4">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                    <Columns3 className="h-4 w-4 text-primary" />
+                    <Columns3 className="h-4 w-4 text-primary shrink-0" />
                     <span>{t("select_columns")}</span>
                   </div>
                   <Badge variant="secondary" className="text-[11px] tabular-nums">
@@ -674,11 +688,11 @@ export function StudentTablePrintBuilder({
                   </Badge>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
                   {columnCheckboxes.map((col) => (
                     <label
                       key={col.key}
-                      className="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-xs cursor-pointer hover:bg-slate-50"
+                      className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs cursor-pointer hover:bg-slate-50"
                     >
                       <Checkbox
                         checked={selectedColumns[col.key]}
@@ -693,8 +707,8 @@ export function StudentTablePrintBuilder({
                   <div className="text-xs font-semibold text-slate-700">
                     {t("custom_blank_columns")}
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
-                    <label className="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-xs cursor-pointer hover:bg-slate-50">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+                    <label className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs cursor-pointer hover:bg-slate-50">
                       <Checkbox
                         checked={includeSignature}
                         onCheckedChange={(v) => {
@@ -702,10 +716,10 @@ export function StudentTablePrintBuilder({
                           setIncludeSignature(Boolean(v));
                         }}
                       />
-                      <span>{t("signature_column")}</span>
+                      <span className="truncate">{t("signature_column")}</span>
                     </label>
 
-                    <label className="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-xs cursor-pointer hover:bg-slate-50">
+                    <label className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs cursor-pointer hover:bg-slate-50">
                       <Checkbox
                         checked={includeNotes}
                         onCheckedChange={(v) => {
@@ -713,7 +727,7 @@ export function StudentTablePrintBuilder({
                           setIncludeNotes(Boolean(v));
                         }}
                       />
-                      <span>{t("notes_column")}</span>
+                      <span className="truncate">{t("notes_column")}</span>
                     </label>
 
                     <Input
@@ -724,7 +738,7 @@ export function StudentTablePrintBuilder({
                       }}
                       placeholder={t("custom_blank_column_placeholder")}
                       aria-label={t("custom_blank_column")}
-                      className="h-9 text-xs"
+                      className="w-full min-w-0"
                     />
                   </div>
                 </div>
@@ -733,13 +747,15 @@ export function StudentTablePrintBuilder({
               {/* 5. Layout & Print Options */}
               <div className="bg-white rounded-2xl border border-border-subtle p-4 shadow-control space-y-4">
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                  <SlidersHorizontal className="h-4 w-4 text-primary" />
+                  <SlidersHorizontal className="h-4 w-4 text-primary shrink-0" />
                   <span>{t("layout_print_options")}</span>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs">{t("paper_orientation")}</Label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="min-w-0 space-y-1.5">
+                    <Label className="text-xs font-medium text-slate-700">
+                      {t("paper_orientation")}
+                    </Label>
                     <div className="grid grid-cols-2 gap-2">
                       {(["portrait", "landscape"] as const).map((dirOpt) => (
                         <Button
@@ -765,8 +781,10 @@ export function StudentTablePrintBuilder({
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <Label className="text-xs">{t("row_density")}</Label>
+                  <div className="min-w-0 space-y-1.5">
+                    <Label className="text-xs font-medium text-slate-700">
+                      {t("row_density")}
+                    </Label>
                     <div className="grid grid-cols-2 gap-2">
                       {(["compact", "spacious"] as const).map((d) => (
                         <Button
@@ -789,8 +807,8 @@ export function StudentTablePrintBuilder({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-                  <div className="flex items-center justify-between rounded-md border border-slate-200 px-3 py-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2.5">
                     <Label htmlFor="toggle-letterhead" className="text-xs font-medium cursor-pointer">
                       {t("show_letterhead")}
                     </Label>
@@ -801,7 +819,7 @@ export function StudentTablePrintBuilder({
                     />
                   </div>
 
-                  <div className="flex items-center justify-between rounded-md border border-slate-200 px-3 py-2.5">
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2.5">
                     <Label
                       htmlFor="toggle-footer-signature"
                       className="text-xs font-medium cursor-pointer"
@@ -821,7 +839,7 @@ export function StudentTablePrintBuilder({
             {/* TAB 2: LIVE PREVIEW A4 */}
             <TabsContent
               value="preview"
-              className="flex-1 overflow-auto p-6 mt-0 bg-slate-200/70"
+              className="flex-1 min-h-0 overflow-auto p-3 sm:p-6 mt-0 bg-slate-200/70"
               data-testid="builder-live-preview"
             >
               <div className="min-w-fit pb-6">

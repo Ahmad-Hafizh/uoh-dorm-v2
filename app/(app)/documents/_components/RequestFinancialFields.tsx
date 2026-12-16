@@ -21,7 +21,9 @@ import {
   buildDefaultStipendPetitionAr,
   toCatalogServiceCode,
   UOH_COLLEGES,
+  UOH_STUDY_PROGRAMS,
 } from "@/lib/documents/service-registry";
+import { findUohStudyProgramByName } from "@/lib/catalog/study-programs";
 import type { StudentVaultDoc } from "../_lib/types";
 import { IbanVaultField } from "./IbanVaultField";
 
@@ -244,13 +246,31 @@ export function RequestFinancialFields({
               </Label>
               <Input
                 id={`${idPrefix}-stipend-major`}
+                list={`${idPrefix}-uoh-programs-list`}
                 maxLength={120}
                 value={major}
-                onChange={(e) => onMajorChange(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  onMajorChange(val);
+                  if (!college.trim()) {
+                    const matched = findUohStudyProgramByName(val);
+                    if (matched) {
+                      onCollegeChange(lang === "ar" ? matched.collegeAr : matched.collegeEn);
+                    }
+                  }
+                }}
                 placeholder={t("doc_stipend_major_placeholder")}
                 className="bg-white"
                 data-testid={`${idPrefix}-stipend-major-input`}
               />
+              <datalist id={`${idPrefix}-uoh-programs-list`}>
+                {UOH_STUDY_PROGRAMS.map((p) => (
+                  <option
+                    key={p.code}
+                    value={lang === "ar" ? p.nameAr : p.nameEn}
+                  />
+                ))}
+              </datalist>
             </div>
           </div>
 
