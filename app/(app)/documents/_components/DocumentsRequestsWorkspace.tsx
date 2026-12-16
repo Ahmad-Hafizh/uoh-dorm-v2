@@ -49,6 +49,7 @@ import {
   getServiceMeta,
   toCatalogServiceCode,
 } from "@/lib/documents/service-registry";
+import { isStipendDisbursementRequest } from "../_lib/requestHelpers";
 import { ALL_TYPES, STATUSES } from "../_lib/constants";
 import { DocumentRequest } from "../_lib/types";
 import { DocumentCategoryFilter, DocumentsPageState } from "../_lib/useDocumentsPage";
@@ -260,24 +261,27 @@ function RequestSplitAction({
             <Eye className="h-3.5 w-3.5 text-slate-500" />
             <span>{t("doc_action_view_details")}</span>
           </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => handlePrintDossier(r)}
-            className="cursor-pointer gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700"
-          >
-            <Printer className="h-3.5 w-3.5 text-slate-500" />
-            <span>{t("doc_action_print_dossier")}</span>
-          </DropdownMenuItem>
-          {toCatalogServiceCode(r.documentType?.code || r.request_type) ===
-            "STIPEND_DISBURSEMENT" && (
+          {isStipendDisbursementRequest(r) && (
             <DropdownMenuItem
               onSelect={() => state.openStipendQmsPrint(r)}
-              className="cursor-pointer gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-emerald-800"
+              className="cursor-pointer gap-2 rounded-lg px-2 py-1.5 text-xs font-semibold text-emerald-800"
               data-testid={`split-print-qms-${r.id}`}
             >
               <FileText className="h-3.5 w-3.5 text-emerald-700" />
               <span>{t("qms_print_btn")}</span>
             </DropdownMenuItem>
           )}
+          <DropdownMenuItem
+            onSelect={() => handlePrintDossier(r)}
+            className="cursor-pointer gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700"
+          >
+            <Printer className="h-3.5 w-3.5 text-slate-500" />
+            <span>
+              {isStipendDisbursementRequest(r)
+                ? t("doc_action_print_standard_dossier")
+                : t("doc_action_print_dossier")}
+            </span>
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
@@ -656,8 +660,7 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="inline-flex items-center justify-end gap-1.5">
-                            {toCatalogServiceCode(r.documentType?.code || r.request_type) ===
-                              "STIPEND_DISBURSEMENT" && (
+                            {isStipendDisbursementRequest(r) && (
                               <Button
                                 type="button"
                                 variant="pillSecondary"
@@ -827,12 +830,28 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              handlePrintDossier(r);
+                              if (isStipendDisbursementRequest(r)) {
+                                openStipendQmsPrint(r);
+                              } else {
+                                handlePrintDossier(r);
+                              }
                             }}
-                            title={t("print_report")}
-                            aria-label={t("print_report")}
+                            title={
+                              isStipendDisbursementRequest(r)
+                                ? t("qms_print_btn")
+                                : t("print_report")
+                            }
+                            aria-label={
+                              isStipendDisbursementRequest(r)
+                                ? t("qms_print_btn")
+                                : t("print_report")
+                            }
                             data-testid={`print-doc-${r.id}`}
-                            className="hidden md:inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+                            className={`hidden md:inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
+                              isStipendDisbursementRequest(r)
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                            }`}
                           >
                             <Printer className="h-3.5 w-3.5" />
                           </button>
@@ -947,9 +966,7 @@ export function DocumentsRequestsWorkspace({ state }: { state: DocumentsPageStat
                     </div>
                   )}
 
-                  {toCatalogServiceCode(
-                    previewDoc.documentType?.code || previewDoc.request_type,
-                  ) === "STIPEND_DISBURSEMENT" && (
+                  {isStipendDisbursementRequest(previewDoc) && (
                     <Button
                       type="button"
                       variant="pillSecondary"

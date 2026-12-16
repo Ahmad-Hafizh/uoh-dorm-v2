@@ -12,6 +12,7 @@ import {
   toCatalogServiceCode,
   type ServiceCategory,
 } from "@/lib/documents/service-registry";
+import { isStipendDisbursementRequest } from "./requestHelpers";
 import type { StipendQmsVariant } from "../_components/PrintableStipendQmsForms";
 import {
   DocumentRequest,
@@ -576,6 +577,7 @@ export function useDocumentsPage() {
   const handlePrintDossier = (doc: DocumentRequest) => {
     if (!isStaff) return;
     const student = getStudentForDoc(doc);
+    setStipendQmsPrintJob(null);
     setPrintableDoc({ doc, student });
     if (typeof document !== "undefined") {
       document.documentElement.dataset.printTarget = "dossier";
@@ -587,17 +589,18 @@ export function useDocumentsPage() {
     };
     window.addEventListener("afterprint", cleanup, { once: true });
     toast.info(t("doc_preparing_dossier_print"));
-    setTimeout(() => {
-      window.print();
-    }, 350);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        window.print();
+      });
+    });
   };
 
   const currentUserId = user && typeof user === "object" ? user.id : null;
 
   const openStipendQmsPrint = useCallback(
     (doc: DocumentRequest) => {
-      const canonical = toCatalogServiceCode(doc.documentType?.code || doc.request_type);
-      if (canonical !== "STIPEND_DISBURSEMENT") return;
+      if (!isStipendDisbursementRequest(doc)) return;
       if (!isStaff && doc.user_id !== currentUserId) return;
       setStipendQmsDialogDoc(doc);
     },
@@ -607,13 +610,11 @@ export function useDocumentsPage() {
   const handlePrintStipendQms = useCallback(
     (variant: StipendQmsVariant, includeHeaderFooter: boolean) => {
       if (!stipendQmsDialogDoc) return;
-      const canonical = toCatalogServiceCode(
-        stipendQmsDialogDoc.documentType?.code || stipendQmsDialogDoc.request_type,
-      );
-      if (canonical !== "STIPEND_DISBURSEMENT") return;
+      if (!isStipendDisbursementRequest(stipendQmsDialogDoc)) return;
       if (!isStaff && stipendQmsDialogDoc.user_id !== currentUserId) return;
 
       const student = getStudentForDoc(stipendQmsDialogDoc);
+      setPrintableDoc(null);
       setStipendQmsPrintJob({
         doc: stipendQmsDialogDoc,
         student,
@@ -631,9 +632,11 @@ export function useDocumentsPage() {
       };
       window.addEventListener("afterprint", cleanup, { once: true });
       toast.info(t("qms_preparing_print"));
-      setTimeout(() => {
-        window.print();
-      }, 280);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          window.print();
+        });
+      });
     },
     [stipendQmsDialogDoc, isStaff, currentUserId, getStudentForDoc, t],
   );
