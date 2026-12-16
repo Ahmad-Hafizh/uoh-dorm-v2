@@ -38,6 +38,8 @@ export interface RequestTicketFieldsProps {
 export function RequestTicketFields({
   requestType,
   destination,
+  destinationCountry = "",
+  destinationAirportCode = "",
   itinerary = "",
   departureDate,
   returnDate,
@@ -62,15 +64,26 @@ export function RequestTicketFields({
 
   const isRoundTrip = canonical === "RETURN_TICKET";
   const todayISO = new Date().toISOString().split("T")[0];
+  const matchedAirport = findAirportByValue(destination);
+  const isManualDestination = Boolean(destination.trim()) && !matchedAirport;
 
   const handleSelectAirport = (formatted: string) => {
     onDestinationChange(formatted);
+    onTripTypeChange(isRoundTrip ? "round_trip" : "one_way");
     const airport = findAirportByValue(formatted);
     if (airport) {
-      onDestinationCountryChange?.(airport.country);
-      onDestinationAirportCodeChange?.(airport.iata);
-      onTripTypeChange(isRoundTrip ? "round_trip" : "one_way");
+      onDestinationCountryChange?.(airport.countryEn);
+      onDestinationAirportCodeChange?.(airport.code);
       const suggested = buildSuggestedItinerary(airport, canonical, formatted);
+      if (suggested) {
+        onItineraryChange?.(suggested);
+      }
+    } else {
+      const iataMatch = formatted.trim().toUpperCase().match(/\b([A-Z]{3})\b/);
+      if (iataMatch) {
+        onDestinationAirportCodeChange?.(iataMatch[1]);
+      }
+      const suggested = buildSuggestedItinerary(null, canonical, formatted.trim());
       if (suggested) {
         onItineraryChange?.(suggested);
       }
@@ -151,6 +164,42 @@ export function RequestTicketFields({
               <p className="type-meta text-rose-600">{t("select_destination")}</p>
             )}
           </div>
+
+          {/* Manual Destination Details (only when custom airport not in catalog) */}
+          {isManualDestination && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-xl border border-slate-200 bg-white p-3">
+              <div className="space-y-1">
+                <Label htmlFor={`${idPrefix}-manual-iata`} className="text-xs">
+                  {t("doc_airport_iata_code")} <span className="text-rose-500">*</span>
+                </Label>
+                <Input
+                  id={`${idPrefix}-manual-iata`}
+                  dir="ltr"
+                  maxLength={3}
+                  value={destinationAirportCode}
+                  onChange={(e) =>
+                    onDestinationAirportCodeChange?.(
+                      e.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase(),
+                    )
+                  }
+                  placeholder="CGK"
+                  className="font-mono uppercase text-start"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor={`${idPrefix}-manual-country`} className="text-xs">
+                  {t("doc_destination_country")} <span className="text-rose-500">*</span>
+                </Label>
+                <Input
+                  id={`${idPrefix}-manual-country`}
+                  maxLength={120}
+                  value={destinationCountry}
+                  onChange={(e) => onDestinationCountryChange?.(e.target.value)}
+                  placeholder={t("doc_destination_country_placeholder")}
+                />
+              </div>
+            </div>
+          )}
 
           {/* Editable Arabic Itinerary */}
           <div className="space-y-1.5">
