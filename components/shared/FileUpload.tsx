@@ -9,6 +9,19 @@ import { toast } from "sonner";
 import { useI18n } from "@/context/I18nContext";
 import { FileViewButton } from "@/components/shared/FilePreview";
 
+const MAX_IMAGE_PRE_COMPRESS_BYTES = 25 * 1024 * 1024; // 25 MB pre-compression safety cap
+const MAX_FINAL_UPLOAD_BYTES = Math.floor(4.5 * 1024 * 1024); // 4.5 MB Netlify-safe final cap
+const MAX_SCHEDULE_BYTES = 2 * 1024 * 1024; // 2 MB schedule PDF cap
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|heic|heif)$/i;
+const HEIC_EXT_RE = /\.(heic|heif)$/i;
+
+function normalizeImageFilename(originalName: string, mimeType: string): string {
+  const ext = mimeType === "image/png" ? ".png" : ".jpg";
+  if (!originalName) return `upload-${Date.now()}${ext}`;
+  const replaced = originalName.replace(IMAGE_EXT_RE, ext);
+  return replaced.endsWith(ext) ? replaced : `${replaced}${ext}`;
+}
+
 export function fileDownloadUrl(fileId: string) {
   return `${API}/files/${encodeURIComponent(fileId)}/download`;
 }
@@ -63,52 +76,115 @@ export default function FileUpload({
   const onSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     let file = e.target.files?.[0];
     if (!file) return;
-    const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+
+    const lowerName = file.name.toLowerCase();
+    const isPdf = file.type === "application/pdf" || lowerName.endsWith(".pdf");
+    const isHeic =
+      file.type === "image/heic" ||
+      file.type === "image/heif" ||
+      HEIC_EXT_RE.test(lowerName);
+    const isImage = !isPdf && (file.type.startsWith("image/") || IMAGE_EXT_RE.test(lowerName));
+    const finalCap = kind === "schedule" ? MAX_SCHEDULE_BYTES : MAX_FINAL_UPLOAD_BYTES;
+    const originalName = file.name;
+
     if (isPdf) {
-      const maxPdfBytes =
-        kind === "schedule" ? 2 * 1024 * 1024 : Math.floor(4.5 * 1024 * 1024);
-      if (file.size > maxPdfBytes) {
-        toast.error(t("file_too_large"));
+      if (file.size > finalCap) {
+        toast.error(
+          t(kind === "schedule" ? "file_too_large_schedule" : "file_too_large_pdf"),
+        );
         e.target.value = "";
         return;
       }
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error(t("file_too_large"));
+    } else if (isImage) {
+      if (file.size > MAX_IMAGE_PRE_COMPRESS_BYTES) {
+        toast.error(t("file_too_large_image_pre"));
+        e.target.value = "";
+        return;
+      }
+    } else if (file.size > finalCap) {
+      toast.error(
+        t(kind === "schedule" ? "file_too_large_schedule" : "file_too_large_4_5mb"),
+      );
       e.target.value = "";
       return;
     }
+
     setUploading(true);
     try {
+      let outName = originalName || `upload-${Date.now()}.jpg`;
+
       // Client-side compression + EXIF rotation for images (never PDFs)
-      if (file.type.startsWith("image/")) {
+      if (isImage) {
         setPhase("compressing");
+        const isPng = file.type === "image/png" || /\.png$/i.test(lowerName);
+        const outputType = isPng ? "image/png" : "image/jpeg";
+        const baseOptions = {
+          maxSizeMB: 0.5,
+          maxWidthOrHeight: 1920,
+          fileType: outputType,
+          initialQuality: 0.85,
+        };
+        let compressed: File | null = null;
         try {
-          file = await imageCompression(file, {
-            maxSizeMB: 0.5,
-            maxWidthOrHeight: 2000,
-            useWebWorker: true,
-            fileType: "image/jpeg",
-            initialQuality: 0.85,
-          });
-        } catch (compErr) {
-          // If compression fails, upload original
-          console.warn("compression failed, uploading original", compErr);
+          compressed = await imageCompression(file, { ...baseOptions, useWebWorker: true });
+        } catch {
+          try {
+            compressed = await imageCompression(file, { ...baseOptions, useWebWorker: false });
+          } catch (fallbackErr) {
+            console.warn("image compression failed", fallbackErr);
+          }
+        }
+
+        if (compressed) {
+          file = compressed;
+          outName = normalizeImageFilename(originalName, outputType);
+        } else if (isHeic) {
+          toast.error(t("file_heic_unsupported"));
+          return;
         }
       }
+
+      // Enforce final Netlify-safe size cap after compression
+      if (file.size > finalCap) {
+        toast.error(
+          t(kind === "schedule" ? "file_too_large_schedule" : "file_too_large_4_5mb"),
+        );
+        return;
+      }
+
       setPhase("uploading");
       const fd = new FormData();
-      const outName = file.name || `upload-${Date.now()}.jpg`;
       fd.append("file", file, outName);
       fd.append("kind", kind);
       const { data } = await api.post("/files/upload", fd, {
         headers: { "Content-Type": "multipart/form-data" },
+        timeout: 30_000,
       });
       setMeta(data);
-      onChange && onChange(data.id);
+      onChange?.(data.id);
       toast.success(t("upload") + " ✓");
     } catch (err) {
-      toast.error(formatApiError(axios.isAxiosError(err) ? err.response?.data?.detail : undefined));
+      if (axios.isAxiosError(err)) {
+        const status = err.response?.status;
+        if (err.code === "ECONNABORTED" || status === 504) {
+          toast.error(t("upload_timeout_error"));
+        } else if (status === 413) {
+          toast.error(
+            t(kind === "schedule" ? "file_too_large_schedule" : "file_too_large_4_5mb"),
+          );
+        } else if (!err.response) {
+          toast.error(t("upload_network_error"));
+        } else {
+          const respData = err.response.data;
+          const detail =
+            respData && typeof respData === "object" && "detail" in respData
+              ? (respData as { detail?: unknown }).detail
+              : undefined;
+          toast.error(formatApiError(detail, t("something_went_wrong")));
+        }
+      } else {
+        toast.error(t("something_went_wrong"));
+      }
     } finally {
       setUploading(false);
       setPhase("");
@@ -160,7 +236,7 @@ export default function FileUpload({
         <FileText className="h-4 w-4 text-primary shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="text-xs font-medium truncate">{meta.original_filename}</div>
-          <div className="text-[10px] text-muted-foreground tabular-nums">
+          <div className="type-meta text-muted-foreground tabular-nums">
             {Math.max(1, Math.round(meta.size / 1024))} KB
           </div>
         </div>

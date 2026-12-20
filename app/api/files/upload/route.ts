@@ -19,7 +19,7 @@ import {
 /**
  * POST /api/files/upload — multipart/form-data upload (`file` + optional `kind`).
  * Rejects oversized requests before buffering, enforces per-student storage quotas,
- * validates magic bytes + 10 MB cap, writes to active storage adapter (GDrive or Local),
+ * validates magic bytes + 4.5 MB cap, writes to active storage adapter (GDrive or Local),
  * and rolls back the storage object if DB recording fails.
  */
 export const POST = handle(async (req: Request) => {
@@ -37,7 +37,7 @@ export const POST = handle(async (req: Request) => {
   if (!(entry instanceof File)) throw badRequest("file: required");
   if (entry.size <= 0) throw badRequest("file: empty file");
   if (entry.size > MAX_FILE_BYTES) {
-    throw badRequest("file: exceeds 10 MB maximum size");
+    throw badRequest("file: exceeds 4.5 MB maximum size");
   }
 
   const rawKind = typeof form.get("kind") === "string" ? String(form.get("kind")) : "general";

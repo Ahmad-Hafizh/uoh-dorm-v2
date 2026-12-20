@@ -1,12 +1,19 @@
 import axios from "axios";
+import { translations } from "@/i18n/translations";
 
 export const API = "/api";
 export const api = axios.create({ baseURL: API, withCredentials: true, timeout: 15000 });
 
-export function formatApiError(detail: unknown): string {
-  if (detail == null) return "Something went wrong.";
+function getFallbackErrorMessage(): string {
+  const lang =
+    typeof document !== "undefined" && document.documentElement.lang === "en" ? "en" : "ar";
+  return translations[lang].something_went_wrong;
+}
+
+export function formatApiError(detail: unknown, fallback?: string): string {
+  if (detail == null || detail === "") return fallback ?? getFallbackErrorMessage();
   if (typeof detail === "string") return detail;
-  if (Array.isArray(detail)) return detail.map(formatApiError).join(" ");
+  if (Array.isArray(detail)) return detail.map((item) => formatApiError(item, fallback)).join(" ");
   if (typeof detail === "object" && "msg" in detail && typeof detail.msg === "string") return detail.msg;
   return String(detail);
 }

@@ -22,7 +22,7 @@ export const GET = handle(async (_req: Request, { params }: Ctx) => {
     "Cache-Control": "private, max-age=300",
     "Content-Security-Policy":
       file.contentType === "application/pdf"
-        ? "default-src 'none'; script-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox"
+        ? "default-src 'none'; script-src 'none'; object-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
         : "default-src 'none'; frame-ancestors 'self'",
   });
   if (contentLength !== undefined) {
