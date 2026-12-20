@@ -37,11 +37,13 @@ import { TravelCensusTab } from "./_components/TravelCensusTab";
 
 function DocumentsDeepLinkListener({
   loaded,
+  contextLoaded,
   isStaff,
   documentTypes,
   openNewRequestWithCode,
 }: {
   loaded: boolean;
+  contextLoaded: boolean;
   isStaff: boolean;
   documentTypes: DocumentTypeItem[];
   openNewRequestWithCode: (code: string) => void;
@@ -51,7 +53,7 @@ function DocumentsDeepLinkListener({
   const requestParam = searchParams.get("request")?.trim() || "";
 
   useEffect(() => {
-    if (!loaded || isStaff || !requestParam) return;
+    if (!loaded || !contextLoaded || isStaff || !requestParam) return;
     if (triggeredParamRef.current === requestParam) return;
 
     const canonical = toCatalogServiceCode(requestParam);
@@ -68,7 +70,7 @@ function DocumentsDeepLinkListener({
       triggeredParamRef.current = requestParam;
       openNewRequestWithCode(matchedInCatalog?.code ?? canonical);
     }
-  }, [loaded, isStaff, requestParam, documentTypes, openNewRequestWithCode]);
+  }, [loaded, contextLoaded, isStaff, requestParam, documentTypes, openNewRequestWithCode]);
 
   return null;
 }
@@ -91,6 +93,7 @@ export default function DocumentsPage() {
     studentsList,
     documentTypes,
     documentsContext,
+    contextLoaded,
     reloadContext,
     preselectedServiceCode,
     preselectedPrefill,
@@ -159,6 +162,7 @@ export default function DocumentsPage() {
       <Suspense fallback={null}>
         <DocumentsDeepLinkListener
           loaded={loaded}
+          contextLoaded={contextLoaded}
           isStaff={isStaff}
           documentTypes={documentTypes}
           openNewRequestWithCode={openNewRequestWithCode}
@@ -200,14 +204,14 @@ export default function DocumentsPage() {
           <TravelCensusBanner onRequestTicket={() => openNewRequestWithCode("RETURN_TICKET")} />
 
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-            <div className="flex flex-col justify-between rounded-card border border-border bg-white p-4 sm:p-5 shadow-card">
+            <div className="min-w-0 flex flex-col justify-between rounded-card border border-border bg-white p-4 sm:p-5 shadow-card">
               <div className="flex items-center gap-2 min-w-0">
                 <FolderOpen className="h-[1.125em] w-[1.125em] shrink-0 text-slate-600" />
                 <span className="truncate text-sm sm:text-base font-semibold text-slate-600">
                   {t("doc_kpi_student_vault")}
                 </span>
               </div>
-              <div className="mt-3 flex items-baseline gap-2.5">
+              <div className="mt-3 flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 <span
                   dir="ltr"
                   className="type-kpi font-bold tracking-tight text-slate-900 tabular-nums"
@@ -225,14 +229,14 @@ export default function DocumentsPage() {
               </div>
             </div>
 
-            <div className="flex flex-col justify-between rounded-card border border-border bg-white p-4 sm:p-5 shadow-card">
+            <div className="min-w-0 flex flex-col justify-between rounded-card border border-border bg-white p-4 sm:p-5 shadow-card">
               <div className="flex items-center gap-2 min-w-0">
                 <CreditCard className="h-[1.125em] w-[1.125em] shrink-0 text-slate-600" />
                 <span className="truncate text-sm sm:text-base font-semibold text-slate-600">
                   {t("doc_kpi_student_iqomah")}
                 </span>
               </div>
-              <div className="mt-3 flex items-baseline gap-2.5">
+              <div className="mt-3 flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 <span
                   dir="ltr"
                   className={`type-kpi font-bold tracking-tight tabular-nums ${

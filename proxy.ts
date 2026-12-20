@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCookieCache, getSessionCookie } from "better-auth/cookies";
 import { canAccessStaffRoute } from "@/lib/rbac-shared";
+import { CALLBACK_URL_HEADER, sanitizeCallbackUrl, withCallbackUrl } from "@/lib/callback-url";
 
 /**
  * Optimistic route protection (replaces the client-side redirects in AuthGuard/GuestGuard).
@@ -66,13 +67,19 @@ async function getUser(
 }
 
 export async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, search } = request.nextUrl;
+  const currentTarget = `${pathname}${search}`;
   const redirect = (to: string) =>
     NextResponse.redirect(new URL(to, request.url));
+  const nextWithPath = () => {
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set(CALLBACK_URL_HEADER, currentTarget);
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  };
 
   // Public QR form pages: always accessible to guests and signed-in users alike.
   if (OPEN_ROUTES.some((r) => matches(pathname, r))) {
-    return NextResponse.next();
+    return nextWithPath();
   }
 
   // Guest-only pages: send signed-in users home. Validates live DB session (bypassing cookie cache)
@@ -80,23 +87,29 @@ export async function proxy(request: NextRequest) {
   if (PUBLIC_ROUTES.some((r) => matches(pathname, r))) {
     const user = await getUser(request, { bypassCache: true });
     if (!user) return NextResponse.next();
-    return redirect(user.mustChangePassword ? CHANGE_PASSWORD : "/");
+    const cb = sanitizeCallbackUrl(request.nextUrl.searchParams.get("callbackUrl"));
+    return redirect(user.mustChangePassword ? withCallbackUrl(CHANGE_PASSWORD, cb) : cb);
   }
 
   // Everything else needs a session. Presence of the cookie is enough here;
   // AuthGuard sends the user back to /login if it turns out to be invalid.
-  if (!getSessionCookie(request)) return redirect("/login");
+  if (!getSessionCookie(request)) {
+    const cb = matches(pathname, CHANGE_PASSWORD)
+      ? request.nextUrl.searchParams.get("callbackUrl")
+      : currentTarget;
+    return redirect(withCallbackUrl("/login", cb));
+  }
 
   // Initial password still in use: only the change-password page is reachable
   // (the API enforces the same through requireSession).
-  if (matches(pathname, CHANGE_PASSWORD)) return NextResponse.next();
+  if (matches(pathname, CHANGE_PASSWORD)) return nextWithPath();
   const user = await getUser(request);
-  if (user?.mustChangePassword) return redirect(CHANGE_PASSWORD);
+  if (user?.mustChangePassword) return redirect(withCallbackUrl(CHANGE_PASSWORD, currentTarget));
 
   // Scope- and role-restricted pages: fail closed when user or required scope is missing.
   const restricted = RESTRICTED_PREFIXES.find((r) => matches(pathname, r));
   if (restricted) {
-    if (!user) return redirect("/login");
+    if (!user) return redirect(withCallbackUrl("/login", currentTarget));
     if (!canAccessStaffRoute(user, pathname)) {
       if (restricted === "/transport" && user.role === "STUDENT") {
         return redirect("/schedule");
@@ -105,7 +118,7 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  return NextResponse.next();
+  return nextWithPath();
 }
 
 export const config = {

@@ -1,5 +1,6 @@
 import axios from "axios";
 import { translations } from "@/i18n/translations";
+import { withCallbackUrl } from "@/lib/callback-url";
 
 export const API = "/api";
 export const api = axios.create({ baseURL: API, withCredentials: true, timeout: 15000 });
@@ -32,8 +33,9 @@ api.interceptors.response.use(undefined, (error) => {
     window.location.pathname !== "/change-password"
   ) {
     // Full load on purpose: this runs outside React, and proxy.ts re-checks the session.
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.assign("/change-password");
+    window.location.assign(
+      withCallbackUrl("/change-password", window.location.pathname + window.location.search),
+    );
   }
   return Promise.reject(error);
 });

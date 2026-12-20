@@ -118,6 +118,7 @@ export function useDocumentsPage() {
   const [documentTypes, setDocumentTypes] = useState<DocumentTypeItem[]>([]);
   const [customDocuments, setCustomDocuments] = useState<StudentVaultDoc[]>([]);
   const [documentsContext, setDocumentsContext] = useState<DocumentsContextData | null>(null);
+  const [contextLoaded, setContextLoaded] = useState(false);
   const [preselectedServiceCode, setPreselectedServiceCode] = useState<string | null>(null);
   const [preselectedPrefill, setPreselectedPrefill] = useState<Partial<FormDataValues> | null>(
     null,
@@ -198,6 +199,8 @@ export function useDocumentsPage() {
       setDocumentsContext(res.data);
     } catch {
       // Silent error if context unavailable
+    } finally {
+      setContextLoaded(true);
     }
   }, []);
 
@@ -460,10 +463,12 @@ export function useDocumentsPage() {
       void loadDocumentTypes();
     }
     if (isStaffView) {
+      setContextLoaded(true);
       if (canReadDocs && canReadStudents) {
         void loadAllStudentsForStaff();
       }
     } else {
+      setContextLoaded(false);
       void loadStudentProfile();
       void loadCustomDocuments();
       void loadDocumentsContext();
@@ -1099,6 +1104,7 @@ export function useDocumentsPage() {
     setStaffTab,
     studentsList,
     documentsContext,
+    contextLoaded,
     reloadContext,
     preselectedServiceCode,
     preselectedPrefill,

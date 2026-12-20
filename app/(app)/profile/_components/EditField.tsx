@@ -17,6 +17,9 @@ export function EditField({
   required = false,
   dir,
   lockedLabel,
+  placeholder,
+  inputMode,
+  error,
 }: {
   label: string;
   value: string;
@@ -26,6 +29,9 @@ export function EditField({
   required?: boolean;
   dir?: "ltr" | "rtl";
   lockedLabel?: string;
+  placeholder?: string;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
+  error?: string | null;
 }) {
   const { t } = useI18n();
   const resolvedLockedLabel = lockedLabel ?? t("profile_locked_badge");
@@ -36,7 +42,7 @@ export function EditField({
       <div className="flex items-center justify-between gap-2">
         <Label className="type-label font-semibold text-slate-700">{label}</Label>
         {disabled && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 type-badge font-semibold text-slate-500">
             <Lock className="h-2.5 w-2.5" />
             {resolvedLockedLabel}
           </span>
@@ -45,16 +51,21 @@ export function EditField({
       <Input
         type={type}
         dir={resolvedDir}
+        inputMode={inputMode}
+        placeholder={placeholder}
         required={required && !disabled}
         disabled={disabled}
         value={value || ""}
         onChange={(e) => onChange(e.target.value)}
+        aria-invalid={error ? true : undefined}
         className={cn(
           "bg-white",
           resolvedDir === "ltr" && "text-start tabular-nums",
           disabled && "bg-slate-50 cursor-not-allowed opacity-75",
+          error && "border-rose-400 focus-visible:ring-rose-400",
         )}
       />
+      {error && <p className="type-meta text-rose-600">{error}</p>}
     </div>
   );
 }

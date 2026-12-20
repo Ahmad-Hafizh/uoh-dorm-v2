@@ -133,7 +133,7 @@ export function RequestTicketFields({
             <Label>{t("origin")}</Label>
             <Input
               dir="ltr"
-              value="Hail (HAS)"
+              value={t("ticket_origin_hail")}
               disabled
               readOnly
               className="bg-slate-100 font-medium cursor-not-allowed text-slate-700 text-start"
@@ -164,8 +164,8 @@ export function RequestTicketFields({
               onChange={(e) => onItineraryChange?.(e.target.value)}
               placeholder={
                 isRoundTrip
-                  ? "حائل - الرياض - القاهرة (مصر) - الرياض - حائل"
-                  : "حائل - الرياض - القاهرة (مصر)"
+                  ? t("ticket_itinerary_placeholder_round")
+                  : t("ticket_itinerary_placeholder_one_way")
               }
               data-testid={`${idPrefix}-ticket-itinerary-input`}
             />

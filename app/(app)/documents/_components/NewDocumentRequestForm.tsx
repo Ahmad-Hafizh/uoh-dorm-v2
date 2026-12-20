@@ -84,7 +84,7 @@ export function NewDocumentRequestForm({ state }: { state: NewDocumentRequestSta
                 className="inline-flex flex-wrap items-center gap-2 rounded-full bg-white border border-emerald-200 px-3 py-1 type-meta font-semibold text-emerald-800 tabular-nums mt-1"
               >
                 <span>{postTicketSuccess.exit_date}</span>
-                <span>→</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 rtl:rotate-180" aria-hidden="true" />
                 <span>{postTicketSuccess.return_date}</span>
               </div>
             </div>

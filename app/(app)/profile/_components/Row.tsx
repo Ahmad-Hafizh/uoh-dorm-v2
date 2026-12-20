@@ -18,7 +18,7 @@ export function Row({
 }) {
   return (
     <div className={cn("min-w-0 space-y-1", className)}>
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+      <div className="flex items-center gap-1.5 type-badge font-semibold uppercase tracking-wider text-slate-500">
         <span className="truncate">{label}</span>
         {locked && <Lock className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />}
       </div>

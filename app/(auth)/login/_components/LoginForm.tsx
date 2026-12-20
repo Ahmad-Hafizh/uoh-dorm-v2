@@ -57,7 +57,7 @@ export function LoginForm({ state }: { state: LoginPageState }) {
       <div className="flex flex-1 items-center justify-center py-8">
         <Card className="w-full max-w-md rounded-card border-border-subtle p-6 sm:p-8 shadow-card space-y-6">
           <div className="space-y-1">
-            <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-slate-900">
+            <h1 className="type-page-title font-bold tracking-tight text-slate-900">
               {t("login_title")}
             </h1>
             <p className="text-xs sm:text-sm text-slate-500">{t("login_subtitle")}</p>

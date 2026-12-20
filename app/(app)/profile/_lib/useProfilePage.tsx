@@ -2,6 +2,7 @@ import axios from "axios";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { api, formatApiError } from "@/lib/api";
+import { normalizeSaudiMobile } from "@/lib/phone";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { toast } from "sonner";
@@ -102,6 +103,7 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
     iqamahExpiry: "",
   });
   const [savingProfile, setSavingProfile] = useState(false);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [programs, setPrograms] = useState<
     { id: string; nameEn: string; nameAr: string | null; active?: boolean }[]
   >([]);
@@ -401,18 +403,32 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
           ? String(profile.residencyExpiry).split("T")[0]
           : "",
     });
+    setPhoneError(null);
     setEditModalOpen(true);
   };
 
   // Submit profile edit — send only permitted profile fields (never document metadata)
   const submitProfileEdit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPhoneError(null);
+
+    let normalizedPhone = editForm.phone.trim();
+    if (canEditField("allowPhone") && normalizedPhone) {
+      const parsedPhone = normalizeSaudiMobile(normalizedPhone);
+      if (!parsedPhone) {
+        setPhoneError(t("invalid_saudi_phone"));
+        toast.error(t("invalid_saudi_phone"));
+        return;
+      }
+      normalizedPhone = parsedPhone;
+    }
+
     setSavingProfile(true);
     try {
       const payload: Record<string, unknown> = {};
       if (canEditField("allowArabicName")) payload.arabicName = editForm.arabicName;
       if (canEditField("allowEnglishName")) payload.englishName = editForm.englishName;
-      if (canEditField("allowPhone")) payload.phone = editForm.phone;
+      if (canEditField("allowPhone")) payload.phone = normalizedPhone;
       if (canEditField("allowNationality")) payload.nationality = editForm.nationality;
       if (canEditField("allowUniversityId")) payload.universityId = editForm.universityId;
       if (canEditField("allowProgramStudy")) {
@@ -561,6 +577,8 @@ export function useProfilePage({ initialProfile }: ProfileProps = {}) {
     setEditForm,
     savingProfile,
     setSavingProfile,
+    phoneError,
+    setPhoneError,
     programs,
     setPrograms,
     patchFile,

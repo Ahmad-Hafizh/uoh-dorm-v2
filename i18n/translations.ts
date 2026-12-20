@@ -2777,6 +2777,15 @@ export const translations = {
     file_pdf_document: "PDF Document",
     open_in_new_tab: "Open in new tab",
     download: "Download",
+    // Onboarding, Phone Validation, Residency Labels & Ticket Route i18n
+    invalid_saudi_phone: "Please enter a valid Saudi mobile number (e.g. +966 5X XXX XXXX or 05XXXXXXXX).",
+    doc_residency_scan_label: "Residency / Visitor ID scan",
+    doc_upload_residency_now: "Upload residency document",
+    doc_residency_number_label: "Residency / Visitor ID number",
+    doc_residency_expiry_label: "Residency expiry date",
+    ticket_origin_hail: "Hail (HAS)",
+    ticket_itinerary_placeholder_round: "Hail - Riyadh - Cairo (Egypt) - Riyadh - Hail",
+    ticket_itinerary_placeholder_one_way: "Hail - Riyadh - Cairo (Egypt)",
   },
   ar: {
     app_name: "سكن حائل",
@@ -5535,5 +5544,14 @@ export const translations = {
     file_pdf_document: "مستند PDF",
     open_in_new_tab: "فتح في تبويب جديد",
     download: "تنزيل",
+    // Onboarding, Phone Validation, Residency Labels & Ticket Route i18n
+    invalid_saudi_phone: "يرجى إدخال رقم جوال سعودي صحيح (مثال: ‎+966 5X XXX XXXX أو 05XXXXXXXX).",
+    doc_residency_scan_label: "صورة الإقامة / هوية الزائر",
+    doc_upload_residency_now: "رفع مستند الهوية / الإقامة",
+    doc_residency_number_label: "رقم الإقامة / هوية الزائر",
+    doc_residency_expiry_label: "تاريخ انتهاء الإقامة / الهوية",
+    ticket_origin_hail: "حائل (HAS)",
+    ticket_itinerary_placeholder_round: "حائل - الرياض - القاهرة (مصر) - الرياض - حائل",
+    ticket_itinerary_placeholder_one_way: "حائل - الرياض - القاهرة (مصر)",
   },
 };

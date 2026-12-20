@@ -99,6 +99,7 @@ function docTypeConnectOrCreate(code: CoreDocumentCode) {
 }
 import { readProgramRef, resolveProgramRefs } from "@/lib/server/programs";
 import { DEFAULT_PROFILE_EDIT_POLICY, type ProfileEditPolicy } from "@/lib/profile-edit-policy";
+import { normalizeSaudiMobile } from "@/lib/phone";
 import { getProfileEditPolicy } from "@/lib/server/profile-edit-policy";
 import {
   UNIVERSITY_ID_ERROR,
@@ -628,7 +629,28 @@ export async function parseUpdateStudent(
       if (STAFF_ONLY_FIELDS.includes(f) || !sw || !policy[sw]) delete raw[f];
     }
   }
-  const { universityId, englishName, ...p } = updateProfileSchema.parse(raw);
+  const updateSchema = opts.self
+    ? updateProfileSchema
+    : updateProfileSchema.extend({ phone: optText });
+  if (has(raw, "phone")) {
+    const rawPhone = raw.phone;
+    if (typeof rawPhone === "string") {
+      const normalizedPhone = normalizeSaudiMobile(rawPhone);
+      if (normalizedPhone) {
+        raw.phone = normalizedPhone;
+      } else if (rawPhone !== current.phone) {
+        throw new z.ZodError([
+          {
+            code: "custom",
+            path: ["phone"],
+            message: "must be a valid Saudi mobile number (+966 5X XXX XXXX)",
+            input: rawPhone,
+          },
+        ]);
+      }
+    }
+  }
+  const { universityId, englishName, ...p } = updateSchema.parse(raw);
 
   const data: Prisma.StudentUpdateInput = { ...p };
   const residence = p.residenceStatus ?? current.residenceStatus;

@@ -190,7 +190,9 @@ function SidebarContent({
           </Avatar>
           <div className="min-w-0 flex-1 leading-tight">
             <div className="text-sm font-semibold text-slate-900 truncate">{userName}</div>
-            <div className="text-xs text-slate-400 truncate mt-0.5">{userSubtitle}</div>
+            <div dir="ltr" className="text-xs text-slate-400 truncate text-start mt-0.5">
+              {userSubtitle}
+            </div>
           </div>
         </div>
       )}
@@ -409,9 +411,9 @@ function SidebarContent({
             type="button"
             onClick={onSignOut}
             data-testid="user-menu-logout"
-            className="mt-1 flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-red-600 transition-colors hover:bg-red-50/70"
+            className="mt-1 flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-rose-600 transition-colors hover:bg-rose-50/70"
           >
-            <LogOut className="h-[1.125rem] w-[1.125rem] text-red-600 shrink-0 rtl-flip" />
+            <LogOut className="h-[1.125rem] w-[1.125rem] text-rose-600 shrink-0 rtl-flip" />
             <span>{t("sign_out")}</span>
           </button>
         </div>
@@ -433,7 +435,7 @@ function SidebarContent({
                   <div className="text-[0.8125rem] font-semibold text-slate-900 truncate">
                     {userName}
                   </div>
-                  <div className="text-[0.6875rem] text-slate-400 truncate mt-0.5">
+                  <div dir="ltr" className="text-[0.6875rem] text-slate-400 truncate text-start mt-0.5">
                     {userSubtitle}
                   </div>
                 </div>
@@ -453,7 +455,7 @@ function SidebarContent({
                 <div className="truncate text-base font-bold leading-snug text-slate-900">
                   {userName}
                 </div>
-                <div className="mt-0.5 truncate text-xs font-normal text-slate-500">
+                <div dir="ltr" className="mt-0.5 truncate text-start text-xs font-normal text-slate-500">
                   {userSubtitle}
                 </div>
               </DropdownMenuLabel>
@@ -516,10 +518,10 @@ function SidebarContent({
               <div className="p-1.5">
                 <DropdownMenuItem
                   onClick={onSignOut}
-                  className="gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-red-600 focus:bg-red-50/70 focus:text-red-700"
+                  className="gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 focus:bg-rose-50/70 focus:text-rose-700"
                   data-testid="user-menu-logout"
                 >
-                  <LogOut className="h-4 w-4 text-red-600 rtl-flip" />
+                  <LogOut className="h-4 w-4 text-rose-600 rtl-flip" />
                   <span>{t("sign_out")}</span>
                 </DropdownMenuItem>
               </div>
@@ -606,7 +608,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* ── Content wrapper ──────────────────────────────── */}
-      <div className="lg:ps-[18rem] min-h-dvh flex flex-col print:ps-0 print:m-0">
+      <div className="lg:ps-[18rem] min-h-dvh min-w-0 flex flex-col print:ps-0 print:m-0">
         {/* Mobile / Tablet sticky topbar with white-to-bg gradient fade (hidden on desktop) */}
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 bg-gradient-to-b from-white via-white/90 to-slate-50/0 px-4 sm:px-6 lg:hidden print:hidden">
           <Link
@@ -684,7 +686,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 print:p-0 print:m-0">{children}</main>
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 print:p-0 print:m-0">{children}</main>
       </div>
     </div>
   );

@@ -13,7 +13,7 @@ import { ProfilePageState } from "../_lib/useProfilePage";
 import { EditField } from "./EditField";
 
 export function PersonalInfoFields({ state }: { state: ProfilePageState }) {
-  const { lang, t, editForm, setEditForm, canEditField } = state;
+  const { lang, t, editForm, setEditForm, canEditField, phoneError, setPhoneError } = state;
 
   const showArabic = canEditField("allowArabicName");
   const showEnglish = canEditField("allowEnglishName");
@@ -24,7 +24,7 @@ export function PersonalInfoFields({ state }: { state: ProfilePageState }) {
 
   return (
     <div className="space-y-3 rounded-2xl border border-border bg-slate-50/60 p-4">
-      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+      <div className="type-badge font-bold uppercase tracking-wider text-slate-500">
         {t("personal_info")}
       </div>
       <div className="grid gap-3.5 sm:grid-cols-2">
@@ -47,9 +47,15 @@ export function PersonalInfoFields({ state }: { state: ProfilePageState }) {
           <EditField
             label={t("phone")}
             type="tel"
+            inputMode="tel"
             dir="ltr"
+            placeholder="+966 5X XXX XXXX"
             value={editForm.phone}
-            onChange={(v) => setEditForm({ ...editForm, phone: v })}
+            error={phoneError}
+            onChange={(v) => {
+              if (phoneError) setPhoneError(null);
+              setEditForm({ ...editForm, phone: v });
+            }}
           />
         )}
         {showNationality && (
