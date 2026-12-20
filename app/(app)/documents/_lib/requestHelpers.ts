@@ -111,12 +111,21 @@ export function findAirportByValue(value?: string | null): Airport | null {
   if (!value) return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
+  const upper = trimmed.toUpperCase();
+  const prefixMatch = upper.match(/^([A-Z]{3})(?:\s|-|$)/);
+  if (prefixMatch) {
+    const code = prefixMatch[1];
+    const byCode = AIRPORTS.find(
+      (a) => a.code === code || a.aliases?.some((al) => al.toUpperCase() === code),
+    );
+    if (byCode) return byCode;
+  }
   return (
     AIRPORTS.find(
       (a) =>
-        a.iata.toLowerCase() === trimmed.toLowerCase() ||
-        trimmed.toUpperCase().startsWith(`${a.iata} `) ||
-        trimmed.toUpperCase().includes(a.iata),
+        a.code === upper ||
+        a.aliases?.some((al) => al.toUpperCase() === upper) ||
+        upper.includes(`(${a.code})`),
     ) || null
   );
 }
@@ -127,9 +136,7 @@ export function buildSuggestedItinerary(
   fallbackDestination?: string,
 ): string {
   const cityOrCountry = airport
-    ? airport.country_ar
-      ? `${airport.city} (${airport.country_ar})`
-      : `${airport.city} (${airport.country})`
+    ? `${airport.cityAr} (${airport.countryAr})`
     : fallbackDestination || "";
   if (!cityOrCountry) return "";
   if (canonicalCode === "ONE_WAY_TICKET") {

@@ -571,29 +571,12 @@ const graduationAllowanceSchema = z.object({
   save_iban_to_vault: z.boolean().optional(),
 });
 
-export interface UohCollegeOption {
-  nameEn: string;
-  nameAr: string;
-}
-
-/** Major colleges at University of Ha'il for quick-select in Stipend QMS forms (free text also allowed). */
-export const UOH_COLLEGES: readonly UohCollegeOption[] = [
-  { nameEn: "College of Sharia and Law", nameAr: "كلية الشريعة والقانون" },
-  { nameEn: "College of Arts", nameAr: "كلية الآداب" },
-  { nameEn: "College of Education", nameAr: "كلية التربية" },
-  { nameEn: "College of Sciences", nameAr: "كلية العلوم" },
-  { nameEn: "College of Engineering", nameAr: "كلية الهندسة" },
-  { nameEn: "College of Computer Science and Engineering", nameAr: "كلية علوم وهندسة الحاسب الآلي" },
-  { nameEn: "College of Business Administration", nameAr: "كلية إدارة الأعمال" },
-  { nameEn: "College of Medicine", nameAr: "كلية الطب" },
-  { nameEn: "College of Dentistry", nameAr: "كلية طب الأسنان" },
-  { nameEn: "College of Pharmacy", nameAr: "كلية الصيدلة" },
-  { nameEn: "College of Applied Medical Sciences", nameAr: "كلية العلوم الطبية التطبيقية" },
-  { nameEn: "College of Nursing", nameAr: "كلية التمريض" },
-  { nameEn: "College of Public Health and Health Informatics", nameAr: "كلية الصحة العامة والمعلوماتية الصحية" },
-  { nameEn: "Applied College", nameAr: "الكلية التطبيقية" },
-  { nameEn: "Arabic Language Institute for Non-Native Speakers", nameAr: "معهد اللغة العربية لغير الناطقين بها" },
-] as const;
+export {
+  UOH_COLLEGES,
+  UOH_STUDY_PROGRAMS,
+  type UohCollegeOption,
+  type UohStudyProgramOption,
+} from "@/lib/catalog/study-programs";
 
 export interface StipendPetitionDraftParams {
   stipendReason?: "NEW_STUDENT_MONTHLY" | "BACKPAY_MULTI_MONTH" | string | null;
