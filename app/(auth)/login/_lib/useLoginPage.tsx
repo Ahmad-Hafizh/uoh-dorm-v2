@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { signInWithIdentifier } from "@/lib/auth-client";
+import { sanitizeCallbackUrl } from "@/lib/callback-url";
 import { useI18n } from "@/context/I18nContext";
 
 export function useLoginPage() {
@@ -10,6 +11,8 @@ export function useLoginPage() {
   const [loading, setLoading] = useState(false);
   const { t, lang, setLang } = useI18n();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const callbackUrl = sanitizeCallbackUrl(searchParams.get("callbackUrl"));
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
@@ -30,7 +33,8 @@ export function useLoginPage() {
         }
       } else {
         toast.success(t("sign_in") + " ✓");
-        router.push("/");
+        router.push(callbackUrl);
+        router.refresh();
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message.trim() : "";

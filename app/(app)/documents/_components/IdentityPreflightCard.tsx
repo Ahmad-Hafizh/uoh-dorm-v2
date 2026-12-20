@@ -264,14 +264,22 @@ export function IdentityPreflightCard({
                     <div className="flex items-center gap-1.5 type-label font-medium text-slate-700">
                       <ShieldCheck className="h-3.5 w-3.5 text-primary" />
                       <span>
-                        {residencyType === "VISITOR" ? t("doc_student_visa_scan") : t("iqomah_file")}
+                        {residencyType === "IQOMAH"
+                          ? t("iqomah_file")
+                          : residencyType === "VISITOR"
+                            ? t("doc_student_visa_scan")
+                            : t("doc_residency_scan_label")}
                       </span>
                     </div>
                     <FileUpload
                       kind="iqomah"
                       value={residencyFileId}
                       onChange={(fid) => void handleQuickPatch("residency", fid)}
-                      label={t("upload_iqomah_now")}
+                      label={
+                        residencyType === "IQOMAH"
+                          ? t("upload_iqomah_now")
+                          : t("doc_upload_residency_now")
+                      }
                     />
                     {savingField === "residency" && (
                       <p className="type-meta text-primary">{t("updating")}</p>

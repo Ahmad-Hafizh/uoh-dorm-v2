@@ -115,9 +115,10 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
   const residencyExpiry = formatDateInput(
     studentProfile.residencyExpiry || studentProfile.residency_expiry,
   );
-  const residencyType =
-    studentProfile.residencyType || studentProfile.residency_type || "IQOMAH";
-  const isVisa = residencyType === "STUDENT_VISA";
+  const rawResidencyType =
+    studentProfile.residencyType || studentProfile.residency_type || "NONE";
+  const isVisa = rawResidencyType === "STUDENT_VISA" || rawResidencyType === "VISITOR";
+  const isIqomah = rawResidencyType === "IQOMAH" && residencyNumber !== "—";
 
   const universityCardIssue = formatDateInput(
     studentProfile.universityCardIssueDate || studentProfile.university_card_issue_date,
@@ -166,8 +167,8 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
             <VaultStatusPill hasFile={Boolean(passportFile)} expiry={passportExpiry} t={t} />
           </div>
 
-          <div className="grid gap-3 grid-cols-2">
-            <div className="space-y-1">
+          <div className="grid gap-3 grid-cols-1 sm:grid-cols-2">
+            <div className="min-w-0 space-y-1">
               <Label className="type-meta text-slate-500">{t("passport_number")}</Label>
               <div
                 dir="ltr"
@@ -177,7 +178,7 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
               </div>
             </div>
 
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label className="type-meta text-slate-500">{t("passport_expiry")}</Label>
               {policy.allowPassportInfo ? (
                 <Input
@@ -230,10 +231,14 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
             <VaultStatusPill hasFile={Boolean(residencyFile)} expiry={residencyExpiry} t={t} />
           </div>
 
-          <div className="grid gap-3 grid-cols-2">
-            <div className="space-y-1">
+          <div className="grid gap-3 grid-cols-1 sm:grid-cols-2">
+            <div className="min-w-0 space-y-1">
               <Label className="type-meta text-slate-500">
-                {isVisa ? t("doc_visa_number") : t("iqomah_number")}
+                {isVisa
+                  ? t("doc_visa_number")
+                  : isIqomah
+                    ? t("iqomah_number")
+                    : t("doc_residency_number_label")}
               </Label>
               <div
                 dir="ltr"
@@ -243,9 +248,13 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
               </div>
             </div>
 
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label className="type-meta text-slate-500">
-                {isVisa ? t("doc_visa_expiry") : t("iqomah_expiry")}
+                {isVisa
+                  ? t("doc_visa_expiry")
+                  : isIqomah
+                    ? t("iqomah_expiry")
+                    : t("doc_residency_expiry_label")}
               </Label>
               {policy.allowIqamahInfo ? (
                 <Input
@@ -271,7 +280,11 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
 
           <div className="space-y-1.5 pt-0.5">
             <Label className="type-label text-slate-600">
-              {isVisa ? t("doc_student_visa_scan") : t("iqomah_file")}
+              {isVisa
+                ? t("doc_student_visa_scan")
+                : isIqomah
+                  ? t("iqomah_file")
+                  : t("doc_residency_scan_label")}
             </Label>
             <FileUpload
               kind="iqomah"
@@ -283,7 +296,7 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
                   toast.error(t("doc_upload_locked_admin"));
                 }
               }}
-              label={t("upload_iqomah_now")}
+              label={isIqomah ? t("upload_iqomah_now") : t("doc_upload_residency_now")}
             />
           </div>
         </Card>
@@ -306,8 +319,8 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
             />
           </div>
 
-          <div className="grid gap-3 grid-cols-2">
-            <div className="space-y-1">
+          <div className="grid gap-3 grid-cols-1 sm:grid-cols-2">
+            <div className="min-w-0 space-y-1">
               <Label className="type-meta text-slate-500">{t("doc_issue_date")}</Label>
               <div
                 dir="ltr"
@@ -316,7 +329,7 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
                 {universityCardIssue || "—"}
               </div>
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label className="type-meta text-slate-500">{t("doc_expiry_date")}</Label>
               <div
                 dir="ltr"
@@ -388,9 +401,9 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
                 </div>
 
                 {(doc.number || doc.issuedAt || doc.expiresAt) && (
-                  <div className="grid gap-3 grid-cols-2">
+                  <div className="grid gap-3 grid-cols-1 sm:grid-cols-2">
                     {doc.number && (
-                      <div className="space-y-1 col-span-2">
+                      <div className="min-w-0 space-y-1 sm:col-span-2">
                         <Label className="type-meta text-slate-500">{t("doc_number_label")}</Label>
                         <div
                           dir="ltr"
@@ -401,7 +414,7 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
                       </div>
                     )}
                     {doc.issuedAt && (
-                      <div className="space-y-1">
+                      <div className="min-w-0 space-y-1">
                         <Label className="type-meta text-slate-500">{t("doc_issue_date")}</Label>
                         <div
                           dir="ltr"
@@ -412,7 +425,7 @@ export function MyOfficialDocumentsCard({ state }: { state: DocumentsPageState }
                       </div>
                     )}
                     {doc.expiresAt && (
-                      <div className="space-y-1">
+                      <div className="min-w-0 space-y-1">
                         <Label className="type-meta text-slate-500">{t("doc_expiry_date")}</Label>
                         <div
                           dir="ltr"

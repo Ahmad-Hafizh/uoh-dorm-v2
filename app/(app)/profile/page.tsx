@@ -126,7 +126,7 @@ export default function ProfilePage({ initialProfile }: ProfileProps = {}) {
           if (!savingProfile) setEditModalOpen(next);
         }}
       >
-        <DialogContent size="lg" className="gap-4 sm:max-w-[640px]">
+        <DialogContent size="lg" className="gap-4">
           <DialogHeader className="pe-8">
             <DialogTitle className="type-section-title font-bold text-slate-900">
               {t("edit_profile")}

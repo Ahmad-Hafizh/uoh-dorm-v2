@@ -6,6 +6,12 @@ const TOKEN_ALLOWED_HOSTS = new Set(["oauth2.googleapis.com"]);
 const DRIVE_ALLOWED_HOSTS = new Set(["www.googleapis.com", "googleapis.com"]);
 const DRIVE_ID_RE = /^[a-zA-Z0-9_-]{10,128}$/;
 
+const DEFAULT_GDRIVE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+const DEFAULT_GDRIVE_UPLOAD_URL =
+  "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true";
+const DEFAULT_GDRIVE_FILES_URL = "https://www.googleapis.com/drive/v3/files";
+const DEFAULT_GDRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+
 const TOKEN_TIMEOUT_MS = 10_000;
 const UPLOAD_TIMEOUT_MS = 30_000;
 const DOWNLOAD_TIMEOUT_MS = 30_000;
@@ -17,8 +23,8 @@ function requireEnv(name: string): string {
   return value;
 }
 
-function requireGoogleUrl(name: string, allowedHosts: Set<string>): string {
-  const raw = requireEnv(name);
+function requireGoogleUrl(name: string, allowedHosts: Set<string>, fallback: string): string {
+  const raw = process.env[name]?.trim() || fallback;
   let parsed: URL;
   try {
     parsed = new URL(raw);
@@ -40,10 +46,14 @@ function assertDriveId(id: string, label: string): string {
 
 function getGdriveConfig() {
   return {
-    tokenUrl: requireGoogleUrl("GDRIVE_TOKEN_URL", TOKEN_ALLOWED_HOSTS),
-    uploadUrl: requireGoogleUrl("GDRIVE_UPLOAD_URL", DRIVE_ALLOWED_HOSTS),
-    filesUrl: requireGoogleUrl("GDRIVE_FILES_URL", DRIVE_ALLOWED_HOSTS).replace(/\/+$/, ""),
-    scope: requireEnv("GDRIVE_SCOPE"),
+    tokenUrl: requireGoogleUrl("GDRIVE_TOKEN_URL", TOKEN_ALLOWED_HOSTS, DEFAULT_GDRIVE_TOKEN_URL),
+    uploadUrl: requireGoogleUrl("GDRIVE_UPLOAD_URL", DRIVE_ALLOWED_HOSTS, DEFAULT_GDRIVE_UPLOAD_URL),
+    filesUrl: requireGoogleUrl(
+      "GDRIVE_FILES_URL",
+      DRIVE_ALLOWED_HOSTS,
+      DEFAULT_GDRIVE_FILES_URL,
+    ).replace(/\/+$/, ""),
+    scope: process.env.GDRIVE_SCOPE?.trim() || DEFAULT_GDRIVE_SCOPE,
   };
 }
 

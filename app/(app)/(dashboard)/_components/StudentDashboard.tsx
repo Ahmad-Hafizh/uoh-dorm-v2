@@ -184,13 +184,13 @@ export function StudentDashboard() {
                   </span>
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     {missingPassport && (
-                      <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-medium text-rose-800">
+                      <span className="rounded-full bg-white/80 px-2 py-0.5 type-badge font-medium text-rose-800">
                         • {t("passport")}
                       </span>
                     )}
                     {missingIqomah && (
-                      <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-medium text-rose-800">
-                        • {t("iqomah_number")}
+                      <span className="rounded-full bg-white/80 px-2 py-0.5 type-badge font-medium text-rose-800">
+                        • {t("doc_residency_scan_label")}
                       </span>
                     )}
                   </div>

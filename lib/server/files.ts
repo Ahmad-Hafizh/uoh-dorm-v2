@@ -5,16 +5,17 @@ import { getStorage } from "@/lib/server/storage";
 import type { FileRecord } from "@/prisma/generated/prisma/client";
 import { hasAnyScope, hasAnyStaffAccess, isAdminRole } from "@/lib/rbac-shared";
 
-export const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
-export const MAX_PDF_FILE_BYTES = Math.floor(4.5 * 1024 * 1024); // 4.5 MB Netlify-safe PDF cap
+export const MAX_FILE_BYTES = Math.floor(4.5 * 1024 * 1024); // 4.5 MB Netlify-safe cap
+export const MAX_PDF_FILE_BYTES = MAX_FILE_BYTES; // 4.5 MB Netlify-safe PDF cap
 export const MAX_SCHEDULE_FILE_BYTES = 2 * 1024 * 1024; // 2 MB for schedule PDFs
-export const MAX_UPLOAD_BODY_BYTES = MAX_FILE_BYTES + 256 * 1024; // 10 MB + multipart overhead
+export const MAX_UPLOAD_BODY_BYTES = MAX_FILE_BYTES + 256 * 1024; // 4.5 MB + multipart overhead
 export const MAX_STUDENT_FILES = 100;
 export const MAX_STUDENT_STORAGE_BYTES = 150 * 1024 * 1024; // 150 MB per student
 
 const ALLOWED_KINDS = new Set([
   "passport",
   "iqomah",
+  "iban_letter",
   "document",
   "general",
   "request_attachment",
@@ -290,38 +291,53 @@ export async function removeFileIfUnreferenced(fileId: string | null | undefined
   });
   if (!file || file.kind === "letterhead" || file.kind === "logo") return;
 
-  const [docCount, reqCount, annCount, cmpCount, cmpMsgCount, permCount, scheduleCount, formRefs] =
-    await Promise.all([
-      prisma.studentDocument.count({
-        where: { OR: [{ fileId: file.id }, { fileUrl: file.id }] },
-      }),
-      prisma.documentRequest.count({
-        where: { OR: [{ resultFileId: file.id }, { attachmentFileIds: { has: file.id } }] },
-      }),
-      prisma.announcement.count({
-        where: { attachmentFileIds: { has: file.id } },
-      }),
-      prisma.complaint.count({
-        where: { attachments: { has: file.id } },
-      }),
-      prisma.complaintMessage.count({
-        where: { attachments: { has: file.id } },
-      }),
-      prisma.permission.count({
-        where: { ticketAttachmentId: file.id },
-      }),
-      prisma.studentSchedule.count({
-        where: { sourceFileId: file.id },
-      }),
-      prisma.$queryRaw<Array<{ id: string }>>`
-        SELECT "id" FROM "form_submission"
-        WHERE "answers"::text LIKE ${`%${file.id}%`}
-        LIMIT 1
-      `,
-    ]);
+  const [
+    docCount,
+    reqCount,
+    dynamicReqRefs,
+    annCount,
+    cmpCount,
+    cmpMsgCount,
+    permCount,
+    scheduleCount,
+    formRefs,
+  ] = await Promise.all([
+    prisma.studentDocument.count({
+      where: { OR: [{ fileId: file.id }, { fileUrl: file.id }] },
+    }),
+    prisma.documentRequest.count({
+      where: { OR: [{ resultFileId: file.id }, { attachmentFileIds: { has: file.id } }] },
+    }),
+    prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "document_request"
+      WHERE "dynamicData"::text LIKE ${`%${file.id}%`}
+      LIMIT 1
+    `,
+    prisma.announcement.count({
+      where: { attachmentFileIds: { has: file.id } },
+    }),
+    prisma.complaint.count({
+      where: { attachments: { has: file.id } },
+    }),
+    prisma.complaintMessage.count({
+      where: { attachments: { has: file.id } },
+    }),
+    prisma.permission.count({
+      where: { ticketAttachmentId: file.id },
+    }),
+    prisma.studentSchedule.count({
+      where: { sourceFileId: file.id },
+    }),
+    prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "form_submission"
+      WHERE "answers"::text LIKE ${`%${file.id}%`}
+      LIMIT 1
+    `,
+  ]);
   if (
     docCount > 0 ||
     reqCount > 0 ||
+    dynamicReqRefs.length > 0 ||
     annCount > 0 ||
     cmpCount > 0 ||
     cmpMsgCount > 0 ||

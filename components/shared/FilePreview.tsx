@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Download, FileText, FileWarning, Loader2 } from "lucide-react";
+import { Download, ExternalLink, FileText, FileWarning, Loader2 } from "lucide-react";
 import { useI18n } from "@/context/I18nContext";
 function PreviewBody({ meta, fileId }: { meta: FileMeta | null; fileId: string }) {
   const { t } = useI18n();
@@ -96,7 +96,7 @@ export function FileThumb({
           <FileText className="h-3.5 w-3.5" />
         </span>
       )}
-      <span className="text-[10px] font-medium">{label}</span>
+      <span className="type-badge font-medium">{label}</span>
     </FileViewButton>
   );
 }
@@ -144,9 +144,9 @@ export function FileViewButton({
         {children}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-4xl">
+        <DialogContent size="xl">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 truncate">
+            <DialogTitle className="flex items-center gap-2 truncate pe-8">
               <FileText className="h-4 w-4 text-primary shrink-0" />
               <span className="truncate">{meta?.original_filename || t("view")}</span>
             </DialogTitle>
@@ -161,22 +161,39 @@ export function FileViewButton({
           ) : (
             <PreviewBody meta={meta} fileId={fileId} />
           )}
-          <div className="flex items-center justify-between text-xs text-muted-foreground pt-2 border-t border-slate-100">
-            <span className="tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+            <span dir="ltr" className="type-meta text-muted-foreground tabular-nums">
               {meta ? `${Math.max(1, Math.round(meta.size / 1024))} KB · ${meta.content_type}` : ""}
             </span>
-            <a
-              href={fileDownloadUrl(fileId)}
-              target="_blank"
-              rel="noreferrer"
-              download
-              data-testid="preview-download"
-              onClick={() => toast.success(t("downloading_file"))}
-            >
-              <Button variant="outline" size="sm" className="gap-2">
-                <Download className="h-3.5 w-3.5" /> {t("view")}
+            <div className="flex flex-wrap items-center gap-2 ms-auto w-full sm:w-auto">
+              <Button asChild variant="outline" size="sm" className="flex-1 sm:flex-initial gap-1.5">
+                <a
+                  href={fileDownloadUrl(fileId)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="preview-open-tab"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>{t("open_in_new_tab")}</span>
+                </a>
               </Button>
-            </a>
+              <Button
+                asChild
+                variant="secondary"
+                size="sm"
+                className="flex-1 sm:flex-initial gap-1.5"
+              >
+                <a
+                  href={fileDownloadUrl(fileId)}
+                  download={meta?.original_filename || true}
+                  data-testid="preview-download"
+                  onClick={() => toast.success(t("downloading_file"))}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>{t("download")}</span>
+                </a>
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
@@ -240,7 +257,7 @@ export function FilePreview({ fileId, className = "" }: { fileId: string; classN
             <span className="text-xs font-medium truncate max-w-[80%]">
               {meta.original_filename}
             </span>
-            <span className="text-[10px] bg-white/20 px-1.5 py-0.5 rounded backdrop-blur-xs shrink-0">
+            <span className="type-badge bg-white/20 px-1.5 py-0.5 rounded backdrop-blur-xs shrink-0 tabular-nums">
               {Math.max(1, Math.round(meta.size / 1024))} KB
             </span>
           </div>
@@ -260,8 +277,8 @@ export function FilePreview({ fileId, className = "" }: { fileId: string; classN
         </div>
         <div className="min-w-0">
           <p className="text-xs font-semibold text-slate-800 truncate">{meta.original_filename}</p>
-          <p className="text-[11px] text-muted-foreground tabular-nums">
-            {isPdf ? "PDF Document" : meta.content_type} ·{" "}
+          <p className="type-meta text-muted-foreground tabular-nums">
+            {isPdf ? t("file_pdf_document") : meta.content_type} ·{" "}
             {Math.max(1, Math.round(meta.size / 1024))} KB
           </p>
         </div>
@@ -280,9 +297,9 @@ export function FilePreview({ fileId, className = "" }: { fileId: string; classN
           download={meta.original_filename}
           onClick={() => toast.success(t("downloading_file"))}
         >
-          <Button variant="secondary" size="sm" className="h-8 gap-1.5 text-xs">
+          <Button variant="secondary" size="sm" className="min-h-10 sm:h-8 gap-1.5 text-xs">
             <Download className="h-3.5 w-3.5" />
-            <span>PDF</span>
+            <span>{t("download")}</span>
           </Button>
         </a>
       </div>

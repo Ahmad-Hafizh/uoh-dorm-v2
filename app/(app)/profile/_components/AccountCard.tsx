@@ -104,7 +104,7 @@ export function AccountCard({ state }: { state: ProfilePageState }) {
       {isViewingStudent && profile && (
         <div className="grid grid-cols-3 divide-x rtl:divide-x-reverse divide-slate-200/80 border-t border-slate-100 bg-slate-50/70">
           <div className="min-w-0 px-3.5 py-3.5 sm:px-6 sm:py-4">
-            <div className="truncate text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="truncate type-badge font-semibold uppercase tracking-wider text-slate-500">
               <span className="sm:hidden">{t("profile_glance_id_short")}</span>
               <span className="hidden sm:inline">{t("university_id")}</span>
             </div>
@@ -117,7 +117,7 @@ export function AccountCard({ state }: { state: ProfilePageState }) {
           </div>
 
           <div className="min-w-0 px-3.5 py-3.5 sm:px-6 sm:py-4">
-            <div className="truncate text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="truncate type-badge font-semibold uppercase tracking-wider text-slate-500">
               <span className="sm:hidden">{t("room")}</span>
               <span className="hidden sm:inline">{t("profile_glance_room_housing")}</span>
             </div>
@@ -128,7 +128,7 @@ export function AccountCard({ state }: { state: ProfilePageState }) {
           </div>
 
           <div className="min-w-0 px-3.5 py-3.5 sm:px-6 sm:py-4">
-            <div className="truncate text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="truncate type-badge font-semibold uppercase tracking-wider text-slate-500">
               <span className="sm:hidden">{t("profile_glance_year_short")}</span>
               <span className="hidden sm:inline">{t("profile_glance_academic_program")}</span>
             </div>
