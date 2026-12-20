@@ -2758,6 +2758,13 @@ export const translations = {
     staff_revoke_access_btn: "Revoke Access",
     staff_revoke_confirm_title: "Revoke Staff Desk Access?",
     staff_revoke_confirm_desc: "This removes all Staff Desk scopes from {name}. Their student account, dormitory profile, and academic records will remain completely intact.",
+    // Error & Not Found Boundaries
+    error_boundary_title: "Something went wrong",
+    error_boundary_desc: "An unexpected error occurred while loading this page. Please try again or return home.",
+    error_retry: "Try Again",
+    error_back_home: "Back to Home",
+    error_not_found_title: "Page Not Found",
+    error_not_found_desc: "The page you are looking for does not exist or may have been moved.",
   },
   ar: {
     app_name: "سكن حائل",
@@ -5497,5 +5504,12 @@ export const translations = {
     staff_revoke_access_btn: "سحب الصلاحيات",
     staff_revoke_confirm_title: "سحب صلاحيات مكتب الموظفين؟",
     staff_revoke_confirm_desc: "سيتم إزالة جميع صلاحيات مكتب الموظفين عن {name}. سيبقى حسابه الطلابي وملفه السكني وبياناته الأكاديمية سليمة بالكامل.",
+    // Error & Not Found Boundaries
+    error_boundary_title: "حدث خطأ غير متوقع",
+    error_boundary_desc: "تعذّر تحميل هذه الصفحة بسبب خطأ غير متوقع. يرجى المحاولة مرة أخرى أو العودة إلى الرئيسية.",
+    error_retry: "حاول مرة أخرى",
+    error_back_home: "العودة للرئيسية",
+    error_not_found_title: "الصفحة غير موجودة",
+    error_not_found_desc: "الصفحة التي تبحث عنها غير موجودة أو تم نقلها.",
   },
 };

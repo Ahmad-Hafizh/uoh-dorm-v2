@@ -1,11 +1,23 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import crypto from "node:crypto";
 import { headers } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import { NextResponse } from "next/server";
+import * as Sentry from "@sentry/nextjs";
 import { isAPIError } from "better-auth/api";
 import { z } from "zod";
 import { Prisma } from "@/prisma/generated/prisma/client";
 import { auth, type Session } from "@/lib/auth";
 import type { AppRole } from "@/lib/permissions";
+
+type RequestContext = {
+  requestId: string;
+  method?: string;
+  pathname?: string;
+  userId?: string;
+};
+
+const requestContextStore = new AsyncLocalStorage<RequestContext>();
 
 /** Error with an HTTP status. The UI reads `detail` (see formatApiError in lib/api.ts). */
 export class HttpError extends Error {
@@ -39,6 +51,8 @@ export async function requireSession(
     query: { disableCookieCache: true },
   });
   if (!session) throw new HttpError(401, "Not authenticated");
+  const ctx = requestContextStore.getStore();
+  if (ctx) ctx.userId = session.user.id;
   if (session.user.mustChangePassword && !opts.allowPasswordChange) {
     throw forbidden(PASSWORD_CHANGE_REQUIRED);
   }
@@ -92,20 +106,74 @@ function requireSameOrigin(req: Request) {
 /** Wraps a route handler: enforces same-origin CSRF checks on mutations and turns thrown errors into `{ detail }` JSON. */
 export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response>) {
   return async (...args: A): Promise<Response> => {
-    const method = args[0] instanceof Request ? args[0].method.toUpperCase() : undefined;
-    try {
-      if (args[0] instanceof Request) {
-        requireSameOrigin(args[0]);
+    const req = args[0] instanceof Request ? args[0] : undefined;
+    const method = req?.method.toUpperCase();
+    let pathname: string | undefined;
+    if (req) {
+      try {
+        pathname = new URL(req.url).pathname;
+      } catch {
+        pathname = undefined;
       }
-      return await fn(...args);
-    } catch (e) {
-      unstable_rethrow(e);
-      return toErrorResponse(e, method);
     }
+    const ctx: RequestContext = {
+      requestId:
+        req?.headers.get("x-request-id") ||
+        req?.headers.get("x-nf-request-id") ||
+        crypto.randomUUID(),
+      method,
+      pathname,
+    };
+
+    return requestContextStore.run(ctx, async () => {
+      try {
+        if (req) {
+          requireSameOrigin(req);
+        }
+        return await fn(...args);
+      } catch (e) {
+        unstable_rethrow(e);
+        return toErrorResponse(e, ctx);
+      }
+    });
   };
 }
 
-function toErrorResponse(e: unknown, method?: string): Response {
+function logAndCaptureServerError(
+  e: unknown,
+  ctx: RequestContext,
+  status: number,
+  errorCode?: string,
+) {
+  const errObj = e instanceof Error ? e : null;
+  console.error(
+    JSON.stringify({
+      level: "error",
+      status,
+      requestId: ctx.requestId,
+      method: ctx.method,
+      pathname: ctx.pathname,
+      userId: ctx.userId,
+      errorName: errObj?.name ?? typeof e,
+      errorCode,
+      message: errObj?.message ?? String(e),
+    }),
+  );
+  Sentry.captureException(e, {
+    tags: {
+      ...(ctx.pathname ? { route: ctx.pathname } : {}),
+      ...(ctx.method ? { method: ctx.method } : {}),
+      status: String(status),
+    },
+    extra: {
+      requestId: ctx.requestId,
+      ...(errorCode ? { errorCode } : {}),
+    },
+  });
+}
+
+function toErrorResponse(e: unknown, ctx: RequestContext): Response {
+  const method = ctx.method;
   if (e instanceof HttpError) return NextResponse.json({ detail: e.detail }, { status: e.status });
   if (e instanceof z.ZodError) {
     const detail = e.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; ");
@@ -136,8 +204,32 @@ function toErrorResponse(e: unknown, method?: string): Response {
       );
     }
     if (e.code === "P2025") return NextResponse.json({ detail: "Not found" }, { status: 404 });
+    if (e.code === "P1001" || e.code === "P2024") {
+      logAndCaptureServerError(e, ctx, 503, e.code);
+      return NextResponse.json(
+        { detail: "Service temporarily unavailable. Please try again." },
+        { status: 503 },
+      );
+    }
   }
-  console.error(e);
+  if (
+    e instanceof Prisma.PrismaClientInitializationError &&
+    e.errorCode === "P1001"
+  ) {
+    logAndCaptureServerError(e, ctx, 503, e.errorCode);
+    return NextResponse.json(
+      { detail: "Service temporarily unavailable. Please try again." },
+      { status: 503 },
+    );
+  }
+  if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) {
+    logAndCaptureServerError(e, ctx, 504, e.name);
+    return NextResponse.json(
+      { detail: "Upstream storage request timed out. Please try again." },
+      { status: 504 },
+    );
+  }
+  logAndCaptureServerError(e, ctx, 500);
   return NextResponse.json({ detail: "Internal server error" }, { status: 500 });
 }
 
